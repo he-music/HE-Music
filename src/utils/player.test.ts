@@ -6,10 +6,11 @@ const mocks = vi.hoisted(() => ({
   sourceFormat: "",
   callbacks: new Map<string, (event: unknown) => void>(),
   audio: {
+    engineId: "web-audio",
     on: vi.fn(),
     off: vi.fn(),
     play: vi.fn(),
-    pause: vi.fn(),
+    pause: vi.fn(async () => {}),
     clearSource: vi.fn(),
     setVolume: vi.fn(),
     setRate: vi.fn(),
@@ -221,7 +222,8 @@ describe("media buffering state", () => {
     listener?.(new Event(name));
   };
 
-  it("keeps a pending start loading until actual playing, not merely canplay", () => {
+  it("keeps a pending start loading until actual playing, not merely canplay", async () => {
+    await player.createPlayer("https://audio.example/a.mp3");
     mocks.audio.paused = false;
     emit("play");
     expect(mocks.status.playStatus).toBe(true);
@@ -236,7 +238,8 @@ describe("media buffering state", () => {
 
   it.each(["waiting", "stalled"])(
     "shows %s as buffering and clears it on playback or pause",
-    (event) => {
+    async (event) => {
+      await player.createPlayer("https://audio.example/a.mp3");
       mocks.audio.paused = false;
       mocks.status.playStatus = true;
       emit(event);
@@ -313,25 +316,22 @@ describe("HTTP playback recovery", () => {
     expect(window.open).not.toHaveBeenCalled();
   });
 
-  it("preserves normal recovery for decode errors", async () => {
+  it("keeps the current song when a decode error occurs without a next track", async () => {
     await failHttp(3);
     expect(mocks.warning).not.toHaveBeenCalled();
-    expect(window.$message.error).toHaveBeenCalledWith("message.no_playable_song");
+    expect(window.$message.error).toHaveBeenCalledWith("message.song_play_fail");
   });
 
-  it("deduplicates dialogs and resumes recovery on dismissal without prompting the same URL again", async () => {
+  it("deduplicates dialogs and stops on dismissal", async () => {
     const refresh = vi.spyOn(player, "initPlayer").mockResolvedValue(undefined);
-    const now = vi.spyOn(Date, "now").mockReturnValue(1000);
     await failHttp(2);
     mocks.callbacks.get("error")?.({ detail: { errorCode: 2 } });
     expect(mocks.warning).toHaveBeenCalledTimes(1);
     dialog.onClose();
     dialog.onEsc();
-    expect(refresh).toHaveBeenCalledTimes(1);
-    now.mockReturnValue(1200);
-    await failHttp(2);
+    expect(refresh).not.toHaveBeenCalled();
     expect(mocks.warning).toHaveBeenCalledTimes(1);
-    expect(refresh).toHaveBeenCalledTimes(2);
+    expect(window.$message.error).toHaveBeenCalledExactlyOnceWith("message.song_play_fail");
   });
 
   it("routes HTTPS retry failures through normal error recovery", async () => {
@@ -342,7 +342,7 @@ describe("HTTP playback recovery", () => {
     });
     dialog.onNegativeClick();
     await vi.waitFor(() =>
-      expect(window.$message.error).toHaveBeenCalledWith("message.no_playable_song"),
+      expect(window.$message.error).toHaveBeenCalledWith("message.song_play_fail"),
     );
     expect(mocks.warning).toHaveBeenCalledTimes(1);
   });

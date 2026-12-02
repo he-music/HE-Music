@@ -244,3 +244,96 @@ func TestMpvBundledProductionGatewayContainers(t *testing.T) {
 		})
 	}
 }
+
+func TestMpvBundledReloadAfterEOFAndHTTPFailure(t *testing.T) {
+	api := mpvIntegrationLibrary(t)
+	dir := t.TempDir()
+	file := filepath.Join(dir, "song.mp3")
+	generate := exec.CommandContext(t.Context(), "ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=1", file)
+	if output, err := generate.CombinedOutput(); err != nil {
+		t.Fatalf("生成合成 MP3: %v\n%s", err, output)
+	}
+	files, owner, epoch, ref := metadataTestService(t, dir)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/denied" {
+			http.Error(w, "synthetic response body", http.StatusForbidden)
+			return
+		}
+		http.ServeFile(w, r, file)
+	}))
+	t.Cleanup(upstream.Close)
+	prefix, err := newDirectoryToken()
+	requireTestNoError(t, err)
+	gateway := &NetworkGateway{prefix: "/" + prefix, media: newDesktopGatewayClient()}
+	server := httptest.NewUnstartedServer(http.HandlerFunc(gateway.serveHTTP))
+	gateway.host = server.Listener.Addr().String()
+	server.Start()
+	t.Cleanup(server.Close)
+	p := &MpvPlayback{checkOwner: func(ctx context.Context) error { return ctx.Err() }}
+	p.createResource = func(ctx, owner context.Context, request MpvLoadRequest) (*mpvResource, error) {
+		return mpvResources.create(ctx, owner, files, gateway, request)
+	}
+	s := &p.session
+	s.mu.Lock()
+	err = s.initializeLocked(owner, api, "null")
+	lifecycle := s.snapshot.Lifecycle
+	s.mu.Unlock()
+	requireTestNoError(t, err)
+	t.Cleanup(func() { s.mu.Lock(); s.destroyLocked(); s.mu.Unlock() })
+	wait := func(t *testing.T, state MpvState, match func(MpvSnapshot) bool) MpvSnapshot {
+		t.Helper()
+		var snapshot MpvSnapshot
+		deadline := time.Now().Add(8 * time.Second)
+		for time.Now().Before(deadline) {
+			var err error
+			snapshot, err = p.Snapshot(owner, lifecycle)
+			requireTestNoError(t, err)
+			if snapshot.State == state && match(snapshot) {
+				return snapshot
+			}
+			if snapshot.Error != nil {
+				t.Fatalf("等待 %s 时原生播放失败: %v", state, snapshot.Error)
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		t.Fatalf("等待 %s 超时: state=%s position=%f", state, snapshot.State, snapshot.Position)
+		return MpvSnapshot{}
+	}
+	online := MpvLoadRequest{URL: server.URL + gateway.prefix + "/__proxy/" + upstream.URL + "/song.mp3", Format: "mp3"}
+	for _, route := range []struct {
+		name    string
+		request MpvLoadRequest
+	}{
+		{"online", online},
+		{"local", MpvLoadRequest{Format: "mp3", FileEpoch: epoch, LocalRef: &ref}},
+	} {
+		t.Run(route.name, func(t *testing.T) {
+			var previous uint64
+			for range 3 { // 首播 + 两次重开；生产配置 keep-open=no。
+				loaded, err := p.Load(owner, lifecycle, route.request)
+				requireTestNoError(t, err)
+				if loaded.Session <= previous {
+					t.Fatal("重开未切换到新音源代次")
+				}
+				previous = loaded.Session
+				wait(t, MpvStatePaused, func(value MpvSnapshot) bool { return value.Duration > 0 && value.Position < 0.1 })
+				requireTestNoError(t, p.Play(owner, lifecycle, loaded.Session))
+				wait(t, MpvStatePlaying, func(value MpvSnapshot) bool { return value.Position > 0.1 })
+				wait(t, MpvStateEnded, func(value MpvSnapshot) bool { return value.Session == loaded.Session })
+			}
+		})
+	}
+	t.Run("HTTP 403 then fresh URL", func(t *testing.T) {
+		denied := MpvLoadRequest{URL: server.URL + gateway.prefix + "/__proxy/" + upstream.URL + "/denied?proof=synthetic", Format: "mp3"}
+		_, err := p.Load(owner, lifecycle, denied)
+		requireTestNoError(t, err)
+		failure := wait(t, MpvStateError, func(MpvSnapshot) bool { return true }).Error
+		if failure == nil || failure.Kind != MpvFailureNetwork || failure.Message != "HTTP 403 (libmpv -13)" {
+			t.Fatalf("错误没有保留经网关确认的 HTTP 状态及 libmpv 码: %+v", failure)
+		}
+		loaded, err := p.Load(owner, lifecycle, online)
+		requireTestNoError(t, err)
+		requireTestNoError(t, p.Play(owner, lifecycle, loaded.Session))
+		wait(t, MpvStatePlaying, func(value MpvSnapshot) bool { return value.Error == nil && value.Position > 0.1 })
+	})
+}

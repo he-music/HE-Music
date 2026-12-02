@@ -1,3 +1,4 @@
+import { PLAYBACK_ENGINE_ID } from "@/core/audio-player/IPlaybackEngine";
 import { createSettingState, type SettingState } from "@/stores/setting";
 import { immersiveSkins } from "@/theme/skins";
 import { migratePlaybackSettings } from "@/utils/playbackSettings";
@@ -150,15 +151,23 @@ const settingSchema: Schema<SettingState> = {
   proxyPort: number,
   songLevel: string,
   playDevice: string,
-  playbackEngine: enumeration("web-audio", "mpv"),
+  playbackEngine: enumeration(PLAYBACK_ENGINE_ID.WEB_AUDIO, PLAYBACK_ENGINE_ID.MPV),
   replayGainEnabled: bool,
   preferDownloaded: bool,
   outputDevices: (value) => {
     const input = object(value);
     const device = (value: unknown) =>
       decode({ id: "default", label: "" }, { id: string, label: string }, value);
-    if (Object.keys(input).some((key) => key !== "web-audio" && key !== "mpv")) return invalid();
-    return { "web-audio": device(input["web-audio"]), mpv: device(input.mpv) };
+    if (
+      Object.keys(input).some(
+        (key) => key !== PLAYBACK_ENGINE_ID.WEB_AUDIO && key !== PLAYBACK_ENGINE_ID.MPV,
+      )
+    )
+      return invalid();
+    return {
+      [PLAYBACK_ENGINE_ID.WEB_AUDIO]: device(input[PLAYBACK_ENGINE_ID.WEB_AUDIO]),
+      [PLAYBACK_ENGINE_ID.MPV]: device(input[PLAYBACK_ENGINE_ID.MPV]),
+    };
   },
   autoPlay: bool,
   songVolumeFade: bool,

@@ -142,6 +142,7 @@ serverHemusic.interceptors.response.use(
   async (error: AxiosError) => {
     if (error instanceof CanceledError) return Promise.reject(error);
     const { response, config } = error;
+    const options: HemusicRequestConfig | undefined = config;
     // 状态码处理
     switch (response?.status) {
       case 400:
@@ -149,7 +150,6 @@ serverHemusic.interceptors.response.use(
         // 执行客户端错误的处理逻辑
         break;
       case 401: {
-        const options: HemusicRequestConfig | undefined = config;
         if (options?.skipAuthRefresh) break;
         const dataStore = useDataStore();
         const identityRevision = dataStore.identityRevision;
@@ -236,7 +236,10 @@ serverHemusic.interceptors.response.use(
               }
               openUserLogin();
             }
-            console.error("Token 刷新失败", refreshError);
+            console.error(
+              "Token 刷新失败",
+              axios.isAxiosError(refreshError) ? refreshError.response?.status : undefined,
+            );
           } finally {
             isRefreshing = false;
           }
@@ -288,11 +291,13 @@ serverHemusic.interceptors.response.use(
         // 执行服务器错误的处理逻辑
         break;
       default:
-        // 处理其他状态码或错误条件
-        console.error("未处理的请求错误", error);
+        // 调用方自行提示的请求不输出可能包含凭证的 Axios 配置及响应。
+        if (!options?.skipErrorMessage) {
+          console.error("未处理的请求错误", response?.status);
+        }
     }
 
-    if (!(config as HemusicRequestConfig | undefined)?.skipErrorMessage) {
+    if (!options?.skipErrorMessage) {
       window.$message.error(
         (response && (response.data as { message?: string }).message) || error.message,
       );

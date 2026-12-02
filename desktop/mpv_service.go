@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
@@ -56,6 +57,12 @@ var (
 )
 
 const mpvReplayGainLimit = 60
+
+// libmpv client.h：加载失败不保证是解码错误；无可播放轨道也不说明读取失败。
+const (
+	mpvErrorLoadingFailed = -13
+	mpvErrorNothingToPlay = -16
+)
 
 // 所有 C 调用（包括零超时 WaitEvent）均持有 mu；在下一次 WaitEvent 或销毁前
 // 完成事件和 node 数据复制，原生裸指针不得跨调用保存。
@@ -432,6 +439,7 @@ func (s *mpvSession) stopLocked() error {
 	}
 	s.entry, s.loaded, s.seeking = -1, false, false
 	s.snapshot.State, s.snapshot.Source, s.snapshot.Position, s.snapshot.Duration = "idle", "", 0, 0
+	s.snapshot.Error = nil
 	return nil
 }
 
@@ -711,8 +719,8 @@ func (s *mpvSession) drainLocked(deliver bool) bool {
 					s.seeking = false
 					s.emitLocked("seeked")
 				}
-				if s.intent {
-					s.emitLocked("playing")
+				if s.awaitingPlay {
+					s.syncPlaybackStateLocked()
 				}
 			}
 		case 24:
@@ -735,7 +743,8 @@ func (s *mpvSession) fileLoadedLocked() {
 	s.emitLocked("durationchange")
 	s.emitLocked("loadeddata")
 	s.emitLocked("canplay")
-	if s.start > 0 {
+	// 切换容器后时长可能不同；越界起点不能让新音源直接落在尾部。
+	if s.start > 0 && (s.snapshot.Duration <= 0 || s.start < s.snapshot.Duration) {
 		s.seeking = true
 		if err := s.api.run(s.handle, "seek", strconv.FormatFloat(s.start, 'f', 6, 64), "absolute+exact"); err != nil {
 			s.failLocked(err)
@@ -761,13 +770,23 @@ func (s *mpvSession) fileEndedLocked(end mpvNativeEnd) {
 		s.snapshot.State = "ended"
 		s.emitLocked("ended")
 	case 4:
-		kind := MpvFailureDecode
-		if s.snapshot.Device != "auto" {
-			kind = "device"
-		}
-		s.failLocked(mpvFail(kind, "libmpv playback failed: "+strconv.Itoa(int(end.code))))
+		s.failLocked(s.endFailureLocked(end.code))
 	case 5:
 		s.failLocked(mpvFail("source", "secondary resources are not allowed"))
+	}
+}
+
+func (s *mpvSession) endFailureLocked(code int32) error {
+	if status := s.resource.lastMediaStatus.Load(); status >= 400 && status < 600 {
+		return mpvFail(MpvFailureNetwork, fmt.Sprintf("HTTP %d (libmpv %d)", status, code))
+	}
+	switch code {
+	case mpvErrorLoadingFailed:
+		return mpvFail(MpvFailureSource, "libmpv -13: loading failed")
+	case mpvErrorNothingToPlay:
+		return mpvFail(MpvFailureSource, "libmpv -16: no playable audio or video")
+	default:
+		return mpvFail(MpvFailureEngine, fmt.Sprintf("libmpv playback failed: %d", code))
 	}
 }
 

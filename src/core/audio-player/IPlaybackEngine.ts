@@ -1,6 +1,11 @@
 import type { AudioSourceInfo } from "@/utils/audioCapability";
 
-export type PlaybackEngineId = "web-audio" | "mpv";
+export const PLAYBACK_ENGINE_ID = {
+  WEB_AUDIO: "web-audio",
+  MPV: "mpv",
+} as const;
+
+export type PlaybackEngineId = (typeof PLAYBACK_ENGINE_ID)[keyof typeof PLAYBACK_ENGINE_ID];
 
 export interface EngineCapabilities {
   readonly supportsRate: boolean;

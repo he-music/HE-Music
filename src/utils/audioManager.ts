@@ -16,7 +16,7 @@ export {
 } from "@/core/audio-player/playbackCapabilities";
 import { BrowserPlaybackEngine } from "@/core/audio-player/BrowserPlaybackEngine";
 import { MpvPlaybackEngine } from "@/core/audio-player/MpvPlaybackEngine";
-import type { PlaybackEngineId } from "@/core/audio-player/IPlaybackEngine";
+import { PLAYBACK_ENGINE_ID, type PlaybackEngineId } from "@/core/audio-player/IPlaybackEngine";
 import {
   audioEventTypes,
   type AudioEventType,
@@ -63,7 +63,7 @@ export class AudioManager {
       playbackDecryption.value = null;
       await this.engine.clearSource();
       await this.engine.destroy();
-      if (id === "mpv") {
+      if (id === PLAYBACK_ENGINE_ID.MPV) {
         const { platform } = await import("@/platform");
         if (!platform.mpvPlayback) throw new Error("mpv unavailable");
         this.engine = new MpvPlaybackEngine(platform.mpvPlayback);
@@ -274,6 +274,9 @@ export class AudioManager {
               originalEvent: event.originalEvent,
               errorCode: this.getErrorCode(),
               errorMessage: event.error?.message ?? "",
+              ...(this.engine.id === PLAYBACK_ENGINE_ID.MPV
+                ? { errorKind: event.error?.kind }
+                : {}),
             },
           })
         : (event.originalEvent ?? new Event(event.type));

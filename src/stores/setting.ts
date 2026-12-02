@@ -1,7 +1,7 @@
 import { applicationStorage } from "@/platform/applicationStorage";
 import type { LocalLyricSource } from "@/platform/localResource";
 import { getImmersiveSkin, type ImmersiveSkin } from "@/theme/skins";
-import type { PlaybackEngineId } from "@/core/audio-player/IPlaybackEngine";
+import { PLAYBACK_ENGINE_ID, type PlaybackEngineId } from "@/core/audio-player/IPlaybackEngine";
 import {
   defaultOutputDevices,
   migratePlaybackSettings,
@@ -183,7 +183,7 @@ export const createSettingState = (): SettingState => ({
   // 播放
   songLevel: "320mp3", // 音质
   playDevice: "default", // 播放设备
-  playbackEngine: "web-audio",
+  playbackEngine: PLAYBACK_ENGINE_ID.WEB_AUDIO,
   replayGainEnabled: false,
   preferDownloaded: true,
   outputDevices: defaultOutputDevices(),

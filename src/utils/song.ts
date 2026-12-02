@@ -3,7 +3,7 @@ import type { Link, SongInfo } from "@/types/main.hemusic";
 import { getActivePinia } from "pinia";
 import { useSettingStore } from "@/stores/setting";
 import { isMyGo } from "mygo-runtime";
-import type { PlaybackEngineId } from "@/core/audio-player/IPlaybackEngine";
+import { PLAYBACK_ENGINE_ID, type PlaybackEngineId } from "@/core/audio-player/IPlaybackEngine";
 
 /** 创建与来源数据隔离且可写入 IndexedDB 的播放歌曲副本。 */
 export const createPlaybackSongSnapshot = (song: SongInfo): SongInfo => {
@@ -61,20 +61,20 @@ export const getSongCanPlayLinks = (
   { links }: SongInfo,
   engine: PlaybackEngineId = isMyGo() && getActivePinia()
     ? useSettingStore().playbackEngine
-    : "web-audio",
+    : PLAYBACK_ENGINE_ID.WEB_AUDIO,
 ) => {
   const res: Link[] = [];
   links.forEach((item) => {
     const { name, format } = item;
     if (
       name === "96wma" ||
-      (engine !== "mpv" &&
+      (engine !== PLAYBACK_ENGINE_ID.MPV &&
         (name === "dsd" || ["dsd", "dsf", "dff"].includes(format?.toLowerCase())))
     ) {
       return;
     }
     // ape暂时不支持播放
-    if (engine !== "mpv" && (name === "ape" || format?.toLowerCase() === "ape")) {
+    if (engine !== PLAYBACK_ENGINE_ID.MPV && (name === "ape" || format?.toLowerCase() === "ape")) {
       return;
     }
     res.push(item);

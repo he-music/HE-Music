@@ -1,3 +1,4 @@
+import { PLAYBACK_ENGINE_ID } from "@/core/audio-player/IPlaybackEngine";
 import { useDataStore, useMusicStore, useSettingStore, useStatusStore } from "@/stores";
 import { platform } from "@/platform";
 import { usePlayer } from "@/utils/player";
@@ -9,7 +10,7 @@ import { activePlaybackEngine } from "@/core/audio-player/playbackCapabilities";
 export function createShellSystemMediaSession(): SystemMediaSession | undefined {
   const native = platform.systemMedia;
   if (!native) return;
-  const useWebKit = () => activePlaybackEngine.value === "web-audio";
+  const useWebKit = () => activePlaybackEngine.value === PLAYBACK_ENGINE_ID.WEB_AUDIO;
   const provider =
     platform.kind === "mygo" && platform.os === "darwin"
       ? createWebKitSystemMedia(native, useWebKit)

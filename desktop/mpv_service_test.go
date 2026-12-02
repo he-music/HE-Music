@@ -228,6 +228,55 @@ func TestMpvReplayGainIsIndependentOfVolume(t *testing.T) {
 	}
 }
 
+func TestMpvEndFailurePreservesNativeSemantics(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		code   int32
+		status int32
+		kind   MpvFailureKind
+		want   string
+	}{
+		{"loading", -13, 0, MpvFailureSource, "libmpv -13: loading failed"},
+		{"no playable tracks", -16, 0, MpvFailureSource, "libmpv -16: no playable audio or video"},
+		{"unknown", -20, 0, MpvFailureEngine, "libmpv playback failed: -20"},
+		{"HTTP", -13, 403, MpvFailureNetwork, "HTTP 403 (libmpv -13)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture := newMpvFixture(t)
+			p, ctx := fixture.player, t.Context()
+			loaded, err := p.Load(ctx, 1, MpvLoadRequest{Format: "wav"})
+			requireTestNoError(t, err)
+			fixture.drain()
+			s := &p.session
+			s.snapshot.Device = "coreaudio/explicit"
+			s.resource.lastMediaStatus.Store(tc.status)
+			s.fileEndedLocked(mpvNativeEnd{reason: 4, code: tc.code, entry: s.entry})
+			if got := s.snapshot.Error; got == nil || got.Kind != tc.kind || got.Message != tc.want {
+				t.Fatalf("期望 %s: %q，实际 %+v", tc.kind, tc.want, got)
+			}
+			cleared, err := p.ClearSource(ctx, 1, loaded.Session)
+			requireTestNoError(t, err)
+			if cleared.Error != nil || cleared.State != MpvStateIdle {
+				t.Fatalf("清源后仍有旧错误: %+v", cleared)
+			}
+		})
+	}
+}
+
+func TestMpvOutOfRangeLoadStartFallsBackToBeginning(t *testing.T) {
+	fixture := newMpvFixture(t)
+	p := fixture.player
+	_, err := p.Load(t.Context(), 1, MpvLoadRequest{Format: "wav", Start: 1000})
+	requireTestNoError(t, err)
+	fixture.drain()
+	s := &p.session
+	position, err := s.api.number(s.handle, "time-pos")
+	requireTestNoError(t, err)
+	if position != 0 || s.snapshot.State != MpvStatePaused || s.snapshot.Error != nil {
+		t.Fatalf("越界起点未回退: position=%v, snapshot=%+v", position, s.snapshot)
+	}
+}
+
 func TestMpvPlayConfirmsPlayingWithoutPlaybackRestart(t *testing.T) {
 	fixture := newMpvFixture(t)
 	p, ctx := fixture.player, t.Context()

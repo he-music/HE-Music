@@ -1,3 +1,4 @@
+import { PLAYBACK_ENGINE_ID } from "@/core/audio-player/IPlaybackEngine";
 import { useSettingStore, useStatusStore } from "@/stores";
 import { openFontManager, openThemeConfig } from "@/utils/modal";
 import { SettingConfig } from "@/types/settings";
@@ -395,7 +396,7 @@ export const useAppearanceSettings = (): SettingConfig => {
             type: "switch",
             description: () =>
               t(
-                activePlaybackEngine.value === "mpv"
+                activePlaybackEngine.value === PLAYBACK_ENGINE_ID.MPV
                   ? "setting.play.show_spectrum_mpv_unsupported"
                   : "setting.play.show_spectrum_tip",
               ),

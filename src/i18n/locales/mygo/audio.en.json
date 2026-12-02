@@ -9,6 +9,8 @@
     "compatibility_hint": "Web Audio could not play this source. The format may be incompatible. Try playing it with mpv.",
     "switch_to_mpv": "Switch to mpv and retry",
     "engine_change_failed": "Failed to change playback engine. Playback stopped.",
+    "address_failed": "Could not get a playback link. Please try again.",
+    "source_read_failed": "Could not read the audio source: {detail}",
     "device_unavailable": "The selected output device is unavailable. Select an output device.",
     "unavailable": "Unavailable",
     "output_devices_empty": "No output devices were returned."

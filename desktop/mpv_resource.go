@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/he-music/HE-Music/desktop/internal/audiodecrypt/transform"
@@ -29,6 +30,8 @@ type mpvResource struct {
 	closeOnce sync.Once
 	readers   sync.WaitGroup
 	stopLease func() bool
+
+	lastMediaStatus atomic.Int32
 }
 
 type mpvResourceRegistry struct {
@@ -198,16 +201,26 @@ func (registry *mpvResourceRegistry) serve(gateway *NetworkGateway, w http.Respo
 	}
 	upstream.Header = request.Header.Clone()
 	upstream.Host = upstream.URL.Host
-	gateway.serveHTTP(&mpvMediaWriter{ResponseWriter: w}, upstream)
+	gateway.serveHTTP(&mpvMediaWriter{ResponseWriter: w, status: &resource.lastMediaStatus}, upstream)
 }
 
 // 网关负责上游重定向与播放列表重写；原生入口仅接受独立音频，禁止向 libmpv 透传重定向和清单。
 type mpvMediaWriter struct {
 	http.ResponseWriter
-	rejected bool
+	status      *atomic.Int32
+	rejected    bool
+	wroteHeader bool
 }
 
 func (w *mpvMediaWriter) WriteHeader(status int) {
+	if w.wroteHeader {
+		return
+	}
+	if status >= 200 {
+		w.wroteHeader = true
+		// 只保存当前音源最后一个最终 HTTP 状态，不保存 URL、响应体或请求头。
+		w.status.Store(int32(status))
+	}
 	header := w.Header()
 	mime := strings.ToLower(header.Get("Content-Type"))
 	if status >= 300 && status < 400 || strings.Contains(mime, "mpegurl") || strings.Contains(mime, "dash+xml") {
@@ -223,6 +236,10 @@ func (w *mpvMediaWriter) WriteHeader(status int) {
 }
 
 func (w *mpvMediaWriter) Write(data []byte) (int, error) {
+	if !w.wroteHeader {
+		w.wroteHeader = true
+		w.status.Store(http.StatusOK)
+	}
 	if w.rejected {
 		return len(data), nil
 	}

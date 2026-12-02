@@ -13,6 +13,7 @@
 </template>
 
 <script setup lang="ts">
+import { PLAYBACK_ENGINE_ID } from "@/core/audio-player/IPlaybackEngine";
 import { useI18n } from "vue-i18n";
 import { useMusicStore } from "@/stores";
 import { activePlaybackEngine, playbackDecryption } from "@/core/audio-player/playbackCapabilities";
@@ -24,7 +25,7 @@ const musicStore = useMusicStore();
 const badges = computed(() => {
   if (!musicStore.isHasPlayer) return [];
   const items: { key: string; icon: string; label: string; tip: string }[] = [];
-  if (activePlaybackEngine.value === "mpv") {
+  if (activePlaybackEngine.value === PLAYBACK_ENGINE_ID.MPV) {
     items.push({ key: "mpv", icon: "Code", label: "mpv", tip: t("play.mpv_decoder") });
   }
   if (musicStore.isLocalSong) {

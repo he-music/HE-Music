@@ -30,6 +30,7 @@ afterEach(async () => {
   );
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 });
 
 it("真实fetch传输仅向后端发送实例Header，拒绝跟随跨域redirect", async () => {
@@ -63,4 +64,24 @@ it("真实fetch传输仅向后端发送实例Header，拒绝跟随跨域redirect
   expect(received[0]).toMatch(/^[!-~]{1,128}$/);
   expect(received[1]).toBe(received[0]);
   expect(externalCalls).toBe(0);
+});
+
+it("取址由播放器提示时，真实 fetch 失败不重复弹窗或记录原始响应", async () => {
+  const backend = await listen(
+    createServer((_, response) => {
+      response.writeHead(502, { "Content-Type": "application/json" });
+      response.end(JSON.stringify({ message: "synthetic private response" }));
+    }),
+  );
+  const toast = vi.fn();
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.stubEnv("VITE_API_URL", backend);
+  vi.stubGlobal("window", { $message: { error: toast } });
+  vi.resetModules();
+  const { songUrl } = await import("@/api/song");
+  await expect(songUrl("A", "test", 128, "mp3", { skipErrorMessage: true })).rejects.toMatchObject({
+    response: { status: 502 },
+  });
+  expect(toast).not.toHaveBeenCalled();
+  expect(log).not.toHaveBeenCalled();
 });

@@ -9,6 +9,8 @@
     "compatibility_hint": "Web Audio 无法播放此音源，可能存在格式兼容问题。可以尝试切换到 mpv 播放。",
     "switch_to_mpv": "切换到 mpv 并重试",
     "engine_change_failed": "切换播放引擎失败，已停止播放。",
+    "address_failed": "获取歌曲播放地址失败，请重试。",
+    "source_read_failed": "读取音源失败：{detail}",
     "device_unavailable": "所选输出设备不可用，请重新选择。",
     "unavailable": "不可用",
     "output_devices_empty": "未读取到输出设备。"

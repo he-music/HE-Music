@@ -2,6 +2,7 @@ import type { PlatformMpvPlayback, MpvSnapshot, MpvEvent } from "@/platform/mpvP
 import { trackReplayGainDb } from "@/utils/replayGain";
 import { MpvPlaybackClock } from "./MpvPlaybackClock";
 import {
+  PLAYBACK_ENGINE_ID,
   audioEventTypes,
   type IPlaybackEngine,
   type PlaybackEvent,
@@ -11,7 +12,7 @@ import {
 
 /** 单一原生实例；源命令串行发送，播放意图独立于异步源所有权。 */
 export class MpvPlaybackEngine implements IPlaybackEngine {
-  readonly id = "mpv";
+  readonly id = PLAYBACK_ENGINE_ID.MPV;
   readonly capabilities = {
     supportsRate: true,
     supportsSinkId: true,

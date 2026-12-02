@@ -10,7 +10,7 @@ import { readOutputDevices } from "@/utils/audioOutputDevices";
 import { computed, getCurrentScope, onScopeDispose, ref } from "vue";
 import { usePlayer } from "@/utils/player";
 import { t } from "@/i18n";
-import type { PlaybackEngineId } from "@/core/audio-player/IPlaybackEngine";
+import { PLAYBACK_ENGINE_ID, type PlaybackEngineId } from "@/core/audio-player/IPlaybackEngine";
 import { defaultOutputDevices } from "@/utils/playbackSettings";
 
 export const usePlaySettings = (): SettingConfig => {
@@ -19,7 +19,9 @@ export const usePlaySettings = (): SettingConfig => {
   const player = usePlayer();
   const isDesktop = isMygo;
 
-  const selectedEngine = computed(() => settingStore.playbackEngine ?? "web-audio");
+  const selectedEngine = computed(
+    () => settingStore.playbackEngine ?? PLAYBACK_ENGINE_ID.WEB_AUDIO,
+  );
   const rememberedDevice = computed(
     () =>
       settingStore.outputDevices?.[selectedEngine.value] ?? {
@@ -45,7 +47,7 @@ export const usePlaySettings = (): SettingConfig => {
   const browserEnumerationUnsupported = ref(false);
   const canReadOutputDevices = computed(
     () =>
-      selectedEngine.value === "mpv" ||
+      selectedEngine.value === PLAYBACK_ENGINE_ID.MPV ||
       (!browserEnumerationUnsupported.value &&
         typeof navigator !== "undefined" &&
         typeof navigator.mediaDevices?.enumerateDevices === "function"),
@@ -66,7 +68,7 @@ export const usePlaySettings = (): SettingConfig => {
     const current = () => active && revision === operation;
     readingOutputs.value = true;
     try {
-      if (selectedEngine.value === "mpv") {
+      if (selectedEngine.value === PLAYBACK_ENGINE_ID.MPV) {
         if (!platform.mpvPlayback) throw new Error("mpv unavailable");
         const snapshot = await platform.mpvPlayback.initialize();
         const devices = await platform.mpvPlayback.getOutputDevices(snapshot.lifecycle);
@@ -105,7 +107,7 @@ export const usePlaySettings = (): SettingConfig => {
     } catch (error) {
       if (!current()) return;
       if (
-        selectedEngine.value === "web-audio" &&
+        selectedEngine.value === PLAYBACK_ENGINE_ID.WEB_AUDIO &&
         !requestAccess &&
         error instanceof DOMException &&
         error.name === "NotSupportedError"
@@ -280,7 +282,7 @@ export const usePlaySettings = (): SettingConfig => {
             key: "songVolumeFade",
             label: t("setting.play.song_volume_fade"),
             type: "switch",
-            disabled: computed(() => selectedEngine.value === "mpv"),
+            disabled: computed(() => selectedEngine.value === PLAYBACK_ENGINE_ID.MPV),
             value: computed({
               get: () => settingStore.songVolumeFade,
               set: (v) => (settingStore.songVolumeFade = v),
@@ -345,8 +347,8 @@ export const usePlaySettings = (): SettingConfig => {
             type: "select",
             show: isDesktop,
             options: [
-              { label: "Web Audio", value: "web-audio" },
-              { label: "mpv", value: "mpv" },
+              { label: "Web Audio", value: PLAYBACK_ENGINE_ID.WEB_AUDIO },
+              { label: "mpv", value: PLAYBACK_ENGINE_ID.MPV },
             ],
             value: computed({
               get: () => selectedEngine.value,

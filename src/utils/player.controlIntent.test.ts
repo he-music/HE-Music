@@ -5,6 +5,7 @@ import type { PlatformMpvPlayback, MpvSnapshot, MpvEvent } from "@/platform/mpvP
 import { AxiosError, AxiosHeaders } from "axios";
 
 import type { ControlCommand, ControlProvider } from "@/platform/controlSession";
+import type { DownloadedPlayback } from "@/platform/downloadedPlayback";
 
 interface PlaybackWarning {
   title?: string;
@@ -21,6 +22,8 @@ const mocks = vi.hoisted(() => ({
   mygo: true,
   destroyDialog: vi.fn(),
   engine: "web-audio" as "web-audio" | "mpv",
+  downloaded: vi.fn<() => Promise<DownloadedPlayback | undefined>>(),
+  preferDownloaded: false,
   mpv: undefined as PlatformMpvPlayback | undefined,
   music: {
     playSong: { id: "A", platform: "test", name: "A", path: "", links: [] as SongInfo["links"] },
@@ -45,7 +48,7 @@ const mocks = vi.hoisted(() => ({
     playQuality: "128mp3",
     selectedQuality: "128mp3",
     eqEnabled: false,
-    autoClose: { enable: false },
+    autoClose: { enable: false, waitSongEnd: false, remainTime: 0, time: 0 },
   },
   data: { playList: [] as SongInfo[], setHistory: vi.fn(), playListOriginal: [] as SongInfo[] },
   url: vi.fn<() => Promise<string>>(),
@@ -70,6 +73,9 @@ vi.mock("@/stores", () => ({
     },
     smtcOpen: false,
     showSpectrums: true,
+    get preferDownloaded() {
+      return mocks.preferDownloaded;
+    },
     get playDevice() {
       return mocks.device();
     },
@@ -98,7 +104,9 @@ vi.mock("./songManager", () => ({
     getCoverColor: mocks.cover,
   },
 }));
-vi.mock("./lyricManager", () => ({ default: { handleLyric: mocks.lyrics } }));
+vi.mock("./lyricManager", () => ({
+  default: { handleLyric: mocks.lyrics, calculateLyricIndex: () => -1 },
+}));
 vi.mock("./env", () => ({
   isElectron: false,
   get isMygo() {
@@ -117,6 +125,9 @@ vi.mock("@/platform/gateway", () => ({
 }));
 vi.mock("@/platform/localResource", () => ({
   localResourceURL: () => "http://127.0.0.1:1234/session/__local/audio?path=B.mp3",
+}));
+vi.mock("@/platform/downloadedPlayback", () => ({
+  resolveDownloadedPlayback: mocks.downloaded,
 }));
 vi.mock("@/platform/localFilesSession", () => ({
   nativeLocalEntry: () => ({ path: `/fixture/${mocks.ref.fileId}.mp3`, ref: mocks.ref }),
@@ -182,6 +193,8 @@ beforeEach(async () => {
   mocks.mygo = true;
   mocks.engine = "web-audio";
   mocks.mpv = undefined;
+  mocks.preferDownloaded = false;
+  mocks.downloaded.mockReset();
   mocks.music = reactive({
     playSong: { ...song("A"), path: "" },
     songCover: "cover",
@@ -341,15 +354,25 @@ describe("Player 切换输出时的音质选择", () => {
     expect(mocks.status.playQuality).toBe("128mp3");
   });
 
-  it("手动切换音质仍显示操作反馈", async () => {
-    await player.changeQuality("flac");
+  it("手动切换音质在播放确认后显示操作反馈", async () => {
+    vi.mocked(manager.play).mockRestore();
+    mocks.data.playList[0].links.push({
+      name: "320mp3",
+      quality: 320,
+      format: "mp3",
+      size: "1",
+      url: "synthetic",
+    });
+    await player.changeQuality("320mp3");
 
-    expect(mocks.status.playQuality).toBe("flac");
+    expect(mocks.status.playQuality).toBe("320mp3");
+    expect(window.$message.success).not.toHaveBeenCalled();
+    currentMedia().dispatchEvent(new Event("playing"));
     expect(window.$message.success).toHaveBeenCalledWith("message.change_quality_to");
   });
 });
 
-function mpvProvider(): PlatformMpvPlayback {
+function mpvProvider() {
   let snapshot: MpvSnapshot = {
     lifecycle: 1,
     session: 0,
@@ -364,11 +387,11 @@ function mpvProvider(): PlatformMpvPlayback {
     error: null,
   };
   let listener: ((event: MpvEvent) => void) | undefined;
-  const emit = (type: "play" | "pause" | "playing") =>
-    listener?.({ type, snapshot: update({ state: type === "pause" ? "paused" : "playing" }) });
+  const emit = (type: MpvEvent["type"], patch: Partial<MpvSnapshot>) =>
+    listener?.({ type, snapshot: update(patch) });
   const update = (patch: Partial<MpvSnapshot>) =>
     (snapshot = { ...snapshot, ...patch, sequence: snapshot.sequence + 1 });
-  return {
+  const provider: PlatformMpvPlayback = {
     capabilities: {
       supportsRate: true,
       supportsSinkId: true,
@@ -383,17 +406,24 @@ function mpvProvider(): PlatformMpvPlayback {
         source: request.url,
         position: request.start,
         state: "paused",
+        error: null,
       }),
     ),
     play: vi.fn(async () => {
-      emit("play");
-      emit("playing");
+      emit("play", { state: "playing" });
+      emit("playing", { state: "playing" });
     }),
     pause: vi.fn(async () => {
-      emit("pause");
+      if (snapshot.state === "playing") emit("pause", { state: "paused" });
     }),
     clearSource: vi.fn(async () =>
-      update({ session: snapshot.session + 1, source: "", state: "idle", position: 0 }),
+      update({
+        session: snapshot.session + 1,
+        source: "",
+        state: "idle",
+        position: 0,
+        error: null,
+      }),
     ),
     stop: vi.fn(async () => update({ source: "", state: "idle", position: 0 })),
     seek: vi.fn(async (_lifecycle, _session, position) => {
@@ -414,6 +444,7 @@ function mpvProvider(): PlatformMpvPlayback {
     }),
     teardown: vi.fn(),
   };
+  return { ...provider, emit, send: (event: MpvEvent) => listener?.(event) };
 }
 
 function currentMedia() {
@@ -662,7 +693,11 @@ describe("real Player + MpvPlaybackEngine errors", () => {
       expect(mocks.status.playStatus).toBe(false);
       expect(mocks.status.playLoading).toBe(false);
       expect(provider.play).not.toHaveBeenCalled();
-      expect(window.$message.error).toHaveBeenCalledWith("message.song_play_fail");
+      expect(window.$message.error).toHaveBeenCalledWith(
+        failure === "online-url" || failure === "online-empty"
+          ? "mygo.audio.address_failed"
+          : "message.song_play_fail",
+      );
       expect(provider.load).toHaveBeenCalledTimes(
         failure === "online-url" || failure === "online-empty" ? 0 : 1,
       );
@@ -670,8 +705,212 @@ describe("real Player + MpvPlaybackEngine errors", () => {
   );
 });
 
+describe.each(["web-audio", "mpv"] as const)("%s 续播失败策略", (engine) => {
+  let provider: ReturnType<typeof mpvProvider>;
+
+  beforeEach(() => {
+    provider = mpvProvider();
+    mocks.engine = engine;
+    mocks.mpv = provider;
+    mocks.data.playList.push(song("C"));
+  });
+
+  function playing() {
+    if (engine === "web-audio") currentMedia().dispatchEvent(new Event("playing"));
+  }
+
+  function endTrack() {
+    if (engine === "mpv") provider.emit("ended", { state: "ended", position: 180 });
+    else currentMedia().dispatchEvent(new Event("ended"));
+  }
+
+  function decodeFailure() {
+    if (engine === "mpv")
+      provider.emit("error", { state: "error", error: { kind: "decode", message: "decode" } });
+    else failMedia(3);
+  }
+
+  async function startNextTrack() {
+    await player.initPlayer();
+    endTrack();
+    await flush();
+    expect(mocks.music.playSong.id).toBe("B");
+  }
+
+  it("自然续播中刷新临时失败，确认解码失败后直接跳过", async () => {
+    await player.initPlayer();
+    mocks.url.mockRejectedValueOnce(new AxiosError("timeout", "ETIMEDOUT"));
+    endTrack();
+    await flush();
+    expect(mocks.music.playSong.id).toBe("B");
+    expect(mocks.url).toHaveBeenCalledTimes(3);
+    decodeFailure();
+    await flush();
+    expect(mocks.music.playSong.id).toBe("C");
+    expect(mocks.url).toHaveBeenCalledTimes(4);
+    expect(window.$message.error).toHaveBeenCalledExactlyOnceWith("当前歌曲播放失败，已跳至下一首");
+  });
+
+  it("连续坏歌即使短暂触发 playing 也受总预算限制", async () => {
+    await startNextTrack();
+    for (let i = 0; i < 15; i++) {
+      playing();
+      decodeFailure();
+      await flush();
+    }
+    expect(mocks.url).toHaveBeenCalledTimes(16);
+    expect(window.$message.error).toHaveBeenCalledTimes(15);
+    expect(window.$message.error).toHaveBeenLastCalledWith("播放错误次数过多，已停止播放");
+    expectPaused();
+  });
+
+  it("暂停优先于正在进行的续播取址和后续音源失败", async () => {
+    await player.initPlayer();
+    const pending = deferred<string>();
+    mocks.url.mockReturnValueOnce(pending.promise);
+    endTrack();
+    await flush();
+    expect(mocks.music.playSong.id).toBe("B");
+    await player.pause();
+    pending.resolve("https://synthetic.invalid/B");
+    await flush();
+    decodeFailure();
+    await flush();
+    expect(mocks.music.playSong.id).toBe("B");
+    expect(mocks.url).toHaveBeenCalledTimes(2);
+    expectPaused();
+  });
+
+  it("实际播放确认后出错可续播，手动重试同一首仍失败时保留曲目", async () => {
+    await player.initPlayer();
+    playing();
+    decodeFailure();
+    await flush();
+    expect(mocks.music.playSong.id).toBe("B");
+
+    await player.pause();
+    decodeFailure();
+    await flush();
+    await player.play();
+    playing();
+    decodeFailure();
+    await flush();
+    expect(mocks.music.playSong.id).toBe("B");
+    expectPaused();
+    expect(mocks.url).toHaveBeenCalledTimes(3);
+  });
+
+  it.each(["repeat-once", "quality-change", "paused"])(
+    "%s 失败时保留当前曲目",
+    async (scenario) => {
+      await startNextTrack();
+      if (scenario === "repeat-once") mocks.status.playSongMode = "repeat-once";
+      if (scenario === "paused") await player.pause();
+      if (scenario === "quality-change") {
+        mocks.data.playList[1].links.push({
+          name: "flac",
+          quality: 1000,
+          format: "flac",
+          size: "1",
+          url: "synthetic",
+        });
+        if (engine === "mpv") vi.mocked(provider.play).mockResolvedValueOnce(undefined);
+        await player.changeQuality("flac");
+      }
+      decodeFailure();
+      await flush();
+      expect(mocks.music.playSong.id).toBe("B");
+      expectPaused();
+      expect(window.$message.success).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["device", "engine", "unknown", "auth", "service"] as const)(
+    "%s 错误停止并保留曲目",
+    async (kind) => {
+      if (kind === "auth" || kind === "service") {
+        const error = new AxiosError("request failed", "ERR_BAD_RESPONSE", undefined, undefined, {
+          status: kind === "auth" ? 401 : 503,
+          statusText: "Error",
+          data: null,
+          headers: {},
+          config: { headers: new AxiosHeaders() },
+        });
+        await player.initPlayer();
+        mocks.url.mockRejectedValue(error);
+        endTrack();
+      } else {
+        await startNextTrack();
+        if (engine === "mpv") {
+          provider.emit("error", {
+            state: "error",
+            error: { kind: kind === "unknown" ? "source" : kind, message: "libmpv -16" },
+          });
+        } else {
+          if (kind !== "unknown")
+            vi.spyOn(manager, "error", "get").mockReturnValue({ kind, message: "failure" });
+          failMedia(kind === "unknown" ? 4 : 3);
+        }
+      }
+      await flush();
+      expect(mocks.music.playSong.id).toBe("B");
+      expectPaused();
+      expect(mocks.url).toHaveBeenCalledTimes(kind === "service" ? 4 : 2);
+    },
+  );
+
+  it("显式切歌后忽略旧音源错误和 EOF", async () => {
+    await startNextTrack();
+    const old = engine === "mpv" ? await provider.snapshot(1) : undefined;
+    const element = engine === "web-audio" ? currentMedia() : undefined;
+    await player.nextOrPrev("next");
+    if (old) {
+      provider.send({
+        type: "error",
+        snapshot: {
+          ...old,
+          state: "error",
+          sequence: 999,
+          error: { kind: "decode", message: "old" },
+        },
+      });
+      provider.send({ type: "ended", snapshot: { ...old, state: "ended", sequence: 1000 } });
+    } else if (element) {
+      element.error = { code: 3 };
+      element.dispatchEvent(new Event("error"));
+      element.dispatchEvent(new Event("ended"));
+    }
+    await flush();
+    expect(mocks.music.playSong.id).toBe("C");
+    expect(mocks.url).toHaveBeenCalledTimes(3);
+    expect(window.$message.error).not.toHaveBeenCalled();
+  });
+
+  it("先回退在线音源，再对当前歌曲应用续播策略", async () => {
+    await player.initPlayer();
+    mocks.preferDownloaded = true;
+    mocks.downloaded.mockResolvedValueOnce({
+      entry: { ref: mocks.ref } as DownloadedPlayback["entry"],
+      key: "B:download",
+      url: "https://synthetic.invalid/download-B",
+      source: { platform: "local", format: "mp3" },
+    });
+    endTrack();
+    await flush();
+    expect(mocks.url).toHaveBeenCalledOnce();
+    decodeFailure();
+    await flush();
+    expect(mocks.music.playSong.id).toBe("B");
+    expect(mocks.url).toHaveBeenCalledTimes(2);
+    expect(window.$message.error).not.toHaveBeenCalled();
+    decodeFailure();
+    await flush();
+    expect(mocks.music.playSong.id).toBe("C");
+  });
+});
+
 describe("mpv 自动切歌与失败恢复", () => {
-  let provider: PlatformMpvPlayback;
+  let provider: ReturnType<typeof mpvProvider>;
 
   function networkError(status?: number) {
     return new AxiosError(
@@ -691,14 +930,8 @@ describe("mpv 自动切歌与失败恢复", () => {
     );
   }
 
-  async function endCurrent(provider: PlatformMpvPlayback) {
-    const snapshot = await provider.snapshot(1);
-    const listener = vi.mocked(provider.onEvent).mock.calls[0]?.[0];
-    if (!listener) throw new Error("Missing mpv event listener");
-    listener({
-      type: "ended",
-      snapshot: { ...snapshot, sequence: snapshot.sequence + 1, state: "ended" },
-    });
+  async function endCurrent() {
+    provider.emit("ended", { state: "ended", position: 180 });
     await flush();
   }
 
@@ -706,7 +939,232 @@ describe("mpv 自动切歌与失败恢复", () => {
     mocks.engine = "mpv";
     provider = mpvProvider();
     mocks.mpv = provider;
-    mocks.status.autoClose = { enable: false };
+    mocks.status.autoClose = { enable: false, waitSongEnd: false, remainTime: 0, time: 0 };
+  });
+
+  it.each([404, 410])("音源 HTTP %s 用完适用预算后续播", async (status) => {
+    mocks.data.playList.push(song("C"));
+    await player.initPlayer();
+    await endCurrent();
+    const attempts = status === 404 ? 3 : 1;
+    for (let i = 0; i < attempts; i++) {
+      expect(mocks.music.playSong.id).toBe("B");
+      provider.emit("error", {
+        state: "error",
+        error: {
+          kind: "network",
+          message: `HTTP ${status} (libmpv -13)`,
+        },
+      });
+      await flush();
+    }
+    expect(mocks.music.playSong.id).toBe("C");
+    expect(mocks.url).toHaveBeenCalledTimes(attempts + 2);
+  });
+
+  it.each([
+    [false, 1],
+    [false, 2],
+    [true, 1],
+    [true, 2],
+  ])("本地=%s、列表长度=%s 自然结束两次都重新加载同曲", async (local, length) => {
+    mocks.data.playList = mocks.data.playList.slice(0, length);
+    mocks.status.playSongMode = length === 1 ? "repeat" : "repeat-once";
+    if (local) {
+      mocks.data.playList[0] = song("A", "/fixture/A.mp3");
+      mocks.ref.fileId = "A";
+    } else {
+      mocks.data.playList[0].links.push({
+        name: "flac",
+        quality: 1000,
+        format: "flac",
+        size: "1",
+        url: "synthetic",
+      });
+    }
+    await player.initPlayer(true, 9000, local ? "" : "flac");
+    for (const count of [2, 3]) {
+      await endCurrent();
+      await vi.waitFor(() => expect(provider.play).toHaveBeenCalledTimes(count));
+      expect(provider.load).toHaveBeenLastCalledWith(
+        1,
+        expect.objectContaining({ start: 0, format: local ? "mp3" : "flac" }),
+      );
+    }
+    expect(mocks.status.playIndex).toBe(0);
+    expect(mocks.music.playSong.id).toBe("A");
+    expect(mocks.url).toHaveBeenCalledTimes(local ? 0 : 3);
+  });
+
+  it("定时播完停止优先于循环", async () => {
+    mocks.status.playSongMode = "repeat-once";
+    mocks.status.autoClose = { enable: true, waitSongEnd: true, remainTime: 0, time: 10 };
+    await player.initPlayer();
+    await endCurrent();
+    expect(provider.load).toHaveBeenCalledOnce();
+    expect(provider.play).toHaveBeenCalledOnce();
+    expectPaused();
+    expect(mocks.status.autoClose.enable).toBe(false);
+  });
+
+  it("暂停之后迟到的 EOF 不循环", async () => {
+    mocks.status.playSongMode = "repeat-once";
+    await player.initPlayer();
+    await player.pause();
+    await endCurrent();
+    expect(provider.load).toHaveBeenCalledOnce();
+    expect(provider.play).toHaveBeenCalledOnce();
+    expectPaused();
+  });
+
+  it("循环取址期间能暂停，手动切歌后旧 EOF 不复活上一首", async () => {
+    mocks.status.playSongMode = "repeat-once";
+    await player.initPlayer();
+    const snapshot = await provider.snapshot(1);
+    const replay = deferred<string>();
+    mocks.url.mockReturnValueOnce(replay.promise);
+    await endCurrent();
+    await vi.waitFor(() => expect(mocks.url).toHaveBeenCalledTimes(2));
+    await player.pause();
+    replay.resolve("https://synthetic.invalid/replay-A");
+    await vi.waitFor(() => expect(provider.load).toHaveBeenCalledTimes(2));
+    expect(provider.play).toHaveBeenCalledOnce();
+    expectPaused();
+    await player.nextOrPrev("next");
+    provider.send({ type: "ended", snapshot: { ...snapshot, state: "ended", sequence: 999 } });
+    await flush();
+    expect(mocks.music.playSong.id).toBe("B");
+    expect(provider.load).toHaveBeenCalledTimes(3);
+    await player.nextOrPrev("prev");
+    expect(mocks.music.playSong.id).toBe("A");
+  });
+
+  it("原档失败后重新取址并从 0 加载；只在播放确认后提示", async () => {
+    await player.initPlayer();
+    provider.emit("timeupdate", { position: 180 });
+    provider.emit("error", {
+      state: "error",
+      position: 180,
+      error: { kind: "source", message: "libmpv -13" },
+    });
+    mocks.url.mockResolvedValueOnce("https://synthetic.invalid/retry-A");
+    vi.mocked(provider.play).mockResolvedValueOnce(undefined);
+    await player.changeQuality("128mp3");
+    expect(mocks.url).toHaveBeenCalledTimes(2);
+    expect(provider.load).toHaveBeenLastCalledWith(
+      1,
+      expect.objectContaining({
+        url: "https://synthetic.invalid/retry-A",
+        format: "mp3",
+        start: 0,
+      }),
+    );
+    expect(manager.error).toBeUndefined();
+    expect(window.$message.error).toHaveBeenCalledExactlyOnceWith("libmpv -13");
+    expect(window.$message.success).not.toHaveBeenCalled();
+    provider.emit("playing", { state: "playing" });
+    expect(window.$message.success).toHaveBeenCalledExactlyOnceWith("message.change_quality_to");
+    await player.changeQuality("128mp3");
+    expect(provider.load).toHaveBeenCalledTimes(2);
+  });
+
+  it("快速切档保留有效位置和最新 URL/格式，忽略上一档的迟到错误", async () => {
+    mocks.data.playList[0].links.push({
+      name: "flac",
+      quality: 1000,
+      format: "flac",
+      size: "1",
+      url: "synthetic",
+    });
+    await player.initPlayer();
+    provider.emit("timeupdate", { position: 12, state: "paused" });
+    mocks.url.mockResolvedValueOnce("https://synthetic.invalid/A.flac");
+    vi.mocked(provider.play).mockResolvedValueOnce(undefined);
+    await player.changeQuality("flac");
+    expect(window.$message.success).not.toHaveBeenCalled();
+    expect(provider.load).toHaveBeenLastCalledWith(
+      1,
+      expect.objectContaining({
+        url: "https://synthetic.invalid/A.flac",
+        format: "flac",
+        start: 12,
+      }),
+    );
+    const flac = await provider.snapshot(1);
+    mocks.url.mockResolvedValueOnce("https://synthetic.invalid/new-A.mp3");
+    await player.changeQuality("128mp3");
+    provider.send({
+      type: "error",
+      snapshot: {
+        ...flac,
+        sequence: 999,
+        state: "error",
+        error: { kind: "source", message: "old" },
+      },
+    });
+    expect(provider.load).toHaveBeenLastCalledWith(
+      1,
+      expect.objectContaining({
+        url: "https://synthetic.invalid/new-A.mp3",
+        format: "mp3",
+        start: 12,
+      }),
+    );
+    expect(manager.error).toBeUndefined();
+    expect(window.$message.error).not.toHaveBeenCalled();
+    expect(window.$message.success).toHaveBeenCalledExactlyOnceWith("message.change_quality_to");
+  });
+
+  it("有 HTTP 证据时提示音源读取，失败后能换档并从 0 重开", async () => {
+    mocks.data.playList[0].links.push({
+      name: "flac",
+      quality: 1000,
+      format: "flac",
+      size: "1",
+      url: "synthetic",
+    });
+    await player.initPlayer();
+    provider.emit("error", {
+      state: "error",
+      position: 120,
+      error: { kind: "network", message: "HTTP 403 (libmpv -13)" },
+    });
+    expect(window.$message.error).toHaveBeenCalledExactlyOnceWith("mygo.audio.source_read_failed");
+    mocks.url.mockResolvedValueOnce("https://synthetic.invalid/recovery.flac");
+    await player.changeQuality("flac");
+    expect(provider.load).toHaveBeenLastCalledWith(
+      1,
+      expect.objectContaining({
+        url: "https://synthetic.invalid/recovery.flac",
+        format: "flac",
+        start: 0,
+      }),
+    );
+    expect(manager.error).toBeUndefined();
+    expect(mocks.music.playSong.id).toBe("A");
+  });
+
+  it("取址中再次切档时保留起点，旧取址失败不影响当前档", async () => {
+    mocks.data.playList[0].links.push({
+      name: "flac",
+      quality: 1000,
+      format: "flac",
+      size: "1",
+      url: "synthetic",
+    });
+    await player.initPlayer();
+    provider.emit("timeupdate", { position: 12, state: "paused" });
+    let reject!: (error: unknown) => void;
+    mocks.url.mockReturnValueOnce(new Promise((_resolve, fail) => (reject = fail)));
+    const stale = player.changeQuality("flac");
+    await vi.waitFor(() => expect(mocks.url).toHaveBeenCalledTimes(2));
+    await player.changeQuality("128mp3");
+    reject(networkError(502));
+    await stale;
+    expect(provider.load).toHaveBeenCalledTimes(2);
+    expect(provider.load).toHaveBeenLastCalledWith(1, expect.objectContaining({ start: 12 }));
+    expect(window.$message.error).not.toHaveBeenCalled();
+    expect(window.$message.success).toHaveBeenCalledOnce();
   });
 
   it.each([undefined, 502, 503])("自动切歌获取地址遇到 %s 时重试当前歌曲", async (status) => {
@@ -715,7 +1173,7 @@ describe("mpv 自动切歌与失败恢复", () => {
       .mockRejectedValueOnce(networkError(status))
       .mockResolvedValueOnce("https://synthetic.invalid/B");
 
-    await endCurrent(provider);
+    await endCurrent();
     await vi.waitFor(() => expect(provider.play).toHaveBeenCalledTimes(2));
 
     expect(mocks.status.playIndex).toBe(1);
@@ -728,9 +1186,10 @@ describe("mpv 自动切歌与失败恢复", () => {
   it("连续网络失败只有限重试，点击播放可重新加载当前歌曲", async () => {
     await player.initPlayer();
     mocks.url.mockRejectedValue(networkError(502));
-    await endCurrent(provider);
+    await endCurrent();
     await vi.waitFor(() => expect(mocks.status.playLoading).toBe(false));
     expect(mocks.url).toHaveBeenCalledTimes(4);
+    expect(window.$message.error).toHaveBeenCalledExactlyOnceWith("mygo.audio.address_failed");
     expect(manager.src).toBe("");
     expect(mocks.music.playSong.id).toBe("B");
 
@@ -747,6 +1206,7 @@ describe("mpv 自动切歌与失败恢复", () => {
     await player.initPlayer();
     expect(mocks.url).toHaveBeenCalledOnce();
     expect(manager.src).toBe("");
+    expect(window.$message.error).not.toHaveBeenCalled();
 
     await player.play();
 
@@ -1008,28 +1468,21 @@ describe("real Player HTTP control autoplay intent", () => {
     },
   );
 
-  it.each([2, 3])(
-    "web error %s retries preserve pause rather than restore old autoplay",
-    async (code) => {
-      mocks.mygo = false;
-      await player.initPlayer();
-      await player.pause();
-      const url = deferred<string>();
-      mocks.url.mockReturnValueOnce(url.promise);
-      const current = elements.find((element) => element.src === manager.src);
-      if (!current) throw new Error("No current media");
-      current.error = { code };
-      current.dispatchEvent(new Event("error"));
-      await flush();
-      expect(mocks.url).toHaveBeenCalledTimes(2);
-      url.resolve("https://synthetic.invalid/retry");
-      await flush();
-      expect(manager.src).toBe("https://synthetic.invalid/retry");
-      expectPaused();
-      await player.play();
-      expect(manager.paused).toBe(false);
-    },
-  );
+  it.each([2, 3])("web error %s keeps the current track after an explicit pause", async (code) => {
+    mocks.mygo = false;
+    await player.initPlayer();
+    await player.pause();
+    const current = elements.find((element) => element.src === manager.src);
+    if (!current) throw new Error("No current media");
+    current.error = { code };
+    current.dispatchEvent(new Event("error"));
+    await flush();
+    expect(mocks.url).toHaveBeenCalledOnce();
+    expect(mocks.music.playSong.id).toBe("A");
+    expectPaused();
+    await player.play();
+    expect(manager.paused).toBe(false);
+  });
   it.each(["pause", "owner", "internal-pause"])(
     "preserves %s while a radio next request is deferred",
     async (reason) => {
@@ -1299,6 +1752,7 @@ describe("real Player HTTP control autoplay intent", () => {
     let owner = true;
     const canAutoPlay = () => owner;
     await player.initPlayer(true, 0, "", canAutoPlay);
+    currentMedia().dispatchEvent(new Event("playing"));
     mocks.status.radioMode = true;
     mocks.music.radio.list = [song("A")];
     const result = deferred<{ list: SongInfo[]; page_index: number }>();

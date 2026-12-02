@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
     on: vi.fn(),
     off: vi.fn(),
     play: vi.fn<(src?: string, options?: { autoPlay?: boolean }) => Promise<void>>(),
-    pause: vi.fn(),
+    pause: vi.fn(async () => {}),
     seek: vi.fn(),
     setVolume: vi.fn(),
     setRate: vi.fn(),
@@ -218,21 +218,27 @@ describe("Player HTMLAudio compatibility", () => {
     expect(mocks.message).not.toHaveBeenCalled();
   });
 
-  it.each([2, 3, 4])("retains normal media-error recovery for code %s", async (code) => {
-    await loadPlayer();
-    const next = vi.spyOn(player, "nextOrPrev").mockResolvedValue(undefined);
-    const initialize = vi.spyOn(player, "initPlayer").mockResolvedValue(undefined);
-    mocks.callbacks.get("error")?.(new CustomEvent("error", { detail: { errorCode: code } }));
-    if (code === 2) expect(initialize).toHaveBeenCalledWith(true, 0);
-    else expect(next).toHaveBeenCalledWith("next");
-  });
+  it.each([2, 3, 4])(
+    "keeps the directly selected track when it fails to start with code %s",
+    async (code) => {
+      await loadPlayer();
+      await player.initPlayer();
+      const next = vi.spyOn(player, "nextOrPrev").mockResolvedValue(undefined);
+      const initialize = vi.spyOn(player, "initPlayer").mockResolvedValue(undefined);
+      mocks.callbacks.get("error")?.(new CustomEvent("error", { detail: { errorCode: code } }));
+      expect(initialize).not.toHaveBeenCalled();
+      expect(next).not.toHaveBeenCalled();
+      expect(mocks.status.playStatus).toBe(false);
+    },
+  );
 
   it("does not mistake a generic failure for a policy rejection", async () => {
     await loadPlayer();
     const next = vi.spyOn(player, "nextOrPrev").mockResolvedValue(undefined);
     mocks.audio.play.mockRejectedValueOnce(new Error("decode failure"));
     await player.initPlayer();
-    expect(next).toHaveBeenCalledWith("next");
+    expect(next).not.toHaveBeenCalled();
+    expect(mocks.message).toHaveBeenCalledWith("message.song_play_fail");
     expect(mocks.lyrics).not.toHaveBeenCalled();
   });
 

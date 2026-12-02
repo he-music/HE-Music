@@ -18,7 +18,11 @@ import type { ScanEntry } from "@/platform/mygo.bindings";
 import lyricManager from "./lyricManager";
 import audioManager, { AudioEventType } from "./audioManager";
 import type { AudioSourceInfo } from "./audioCapability";
-import type { PlaybackEngineId } from "@/core/audio-player/IPlaybackEngine";
+import {
+  PLAYBACK_ENGINE_ID,
+  type PlaybackEngineId,
+  type PlaybackError,
+} from "@/core/audio-player/IPlaybackEngine";
 import { filesSession } from "@/platform/filesSession";
 import { selectPlaybackQuality } from "./playbackQuality";
 import { listRadioSongs } from "@/api/radio";
@@ -34,6 +38,8 @@ import { resolveDownloadedPlayback, type DownloadedPlayback } from "@/platform/d
 import { gatewayProxyUrl } from "@/platform/gateway";
 
 class PlaybackOutputError extends Error {}
+class PlaybackAddressError extends Error {}
+type PlaybackReason = "continuation" | "quality-change" | "manual-retry";
 
 interface CuePlayback {
   entry: ScanEntry;
@@ -72,6 +78,12 @@ class Player {
   private playRequestId = 0;
   /** 独立于界面加载状态，防止获取音源期间重复初始化。 */
   private initializingRequestId?: number;
+  private failedRequestId?: number;
+  private sourceRequestId?: number;
+  private playingRequestId?: number;
+  private playbackReason?: PlaybackReason;
+  /** 加载受理不等于播放；等同一请求的 playing 再反馈切档成功。 */
+  private qualityChange?: { requestId: number; seek: number };
   private authBlockedPlayback?: { requestId: number; seek: number; quality: string };
   private lyricTrackRequestId?: number;
   /** radio API 等待期尚无新 source request，须单独标识这次操作。 */
@@ -86,27 +98,57 @@ class Player {
     isMygo: () => isMygo,
     getRequestId: () => this.playRequestId,
     hasRadioOperation: () => !!this.radioOperation,
-    clearRadioOperation: () => {
-      this.radioOperation = undefined;
-    },
-    getAutoPlayIntent: () => this.autoPlayIntent,
     getAutoPlayOwner: () => this.autoPlayOwner,
     revokeAutoPlay: () => {
       this.autoPlayIntent = false;
+      this.failedRequestId = this.playRequestId;
     },
     getStatus: () => useStatusStore(),
     getSong: () => songManager.getPlaySongData(),
-    getPlaylistLength: () => useDataStore().playList.length,
+    canContinue: (requestId) => this.canRecoverContinuously(requestId),
+    hasNextTrack: () => this.hasNextTrack(),
+    reloadSource: () =>
+      this.initPlayer(
+        true,
+        this.getSeek(),
+        useStatusStore().playQuality,
+        this.autoPlayOwner,
+        false,
+        "continuation",
+      ),
     getSeek: () => this.getSeek(),
     getSongLogInfo: () => this.getSongLogInfo(),
     logError: (message, error) => this.logPlaybackError(message, error),
     selectMpv: () => {
-      useSettingStore().playbackEngine = "mpv";
+      useSettingStore().playbackEngine = PLAYBACK_ENGINE_ID.MPV;
     },
-    initPlayer: (...args) => this.initPlayer(...args),
-    createPlayer: (...args) => this.createPlayer(...args),
-    next: (...args) => this.nextOrPrev("next", ...args),
+    initPlayer: (...args) => this.initPlayer(...args, "manual-retry"),
+    createPlayer: (...args) => {
+      this.playbackReason = "manual-retry";
+      return this.createPlayer(...args);
+    },
+    next: (play, auto, owner) => this.nextOrPrev("next", play, auto, owner),
   });
+
+  private canRecoverContinuously(requestId: number): boolean {
+    return (
+      requestId === this.playRequestId &&
+      this.autoPlayIntent &&
+      !this.radioOperation &&
+      this.autoPlayOwner?.() !== false &&
+      useStatusStore().playSongMode !== "repeat-once" &&
+      (this.playbackReason === "continuation" ||
+        (!this.playbackReason && this.playingRequestId === requestId))
+    );
+  }
+
+  private hasNextTrack(): boolean {
+    const status = useStatusStore();
+    const { radio, playSong } = useMusicStore();
+    if (!status.radioMode && useDataStore().playList.length < 2) return false;
+    const list = status.radioMode ? radio.list.slice(radio.playIndex + 1) : useDataStore().playList;
+    return list.some((song) => song.id !== playSong.id || song.platform !== playSong.platform);
+  }
 
   private nativeModes?: ReturnType<typeof createNativePlayModeCoordinator>;
 
@@ -192,10 +234,25 @@ class Player {
     audioManager.on("play", playCallback);
     this.eventCallbacks.set("play", playCallback);
     const playingCallback = () => {
-      if (audioManager.paused) return;
+      if (
+        audioManager.paused ||
+        this.sourceRequestId !== this.playRequestId ||
+        !this.autoPlayIntent ||
+        this.autoPlayOwner?.() === false ||
+        this.radioOperation ||
+        this.failedRequestId === this.playRequestId
+      )
+        return;
+      this.playingRequestId = this.playRequestId;
       const statusStore = useStatusStore();
       statusStore.playStatus = true;
       statusStore.playLoading = false;
+      if (this.qualityChange?.requestId === this.playRequestId) {
+        this.qualityChange = undefined;
+        window.$message.success(
+          t("message.change_quality_to", { quality: statusStore.playQuality }),
+        );
+      }
       this.scheduleCueBoundary();
     };
     audioManager.on("playing", playingCallback);
@@ -224,6 +281,14 @@ class Player {
     this.eventCallbacks.set("pause", pauseCallback);
     // 结束
     const endedCallback = () => {
+      if (
+        !this.autoPlayIntent ||
+        this.radioOperation ||
+        this.autoPlayOwner?.() === false ||
+        this.sourceRequestId !== this.playRequestId ||
+        this.failedRequestId === this.playRequestId
+      )
+        return;
       console.log(`⏹️ song end: ${this.getSongLogInfo()}`);
       this.cancelCueTimer();
       if (this.cueScrub) {
@@ -236,12 +301,30 @@ class Player {
     this.eventCallbacks.set("ended", endedCallback);
     // 错误
     const errorCallback = (e: Event) => {
+      if (
+        this.sourceRequestId !== this.playRequestId ||
+        this.radioOperation ||
+        this.failedRequestId === this.playRequestId
+      )
+        return;
       const customEvent = e as CustomEvent<{
         originalEvent: Event;
         errorCode: number;
         errorMessage?: string;
+        errorKind?: PlaybackError["kind"];
       }>;
-      const { errorCode, errorMessage } = customEvent.detail;
+      const { errorCode, errorMessage, errorKind } = customEvent.detail;
+      if (audioManager.engineId === PLAYBACK_ENGINE_ID.MPV) {
+        this.logPlaybackError("❌ mpv 播放错误:", errorMessage);
+        if (this.retryDownloadedOnline()) return;
+        this.qualityChange = undefined;
+        const message =
+          errorKind === "network" && errorMessage
+            ? t("mygo.audio.source_read_failed", { detail: errorMessage })
+            : errorMessage;
+        this.recovery.handleMediaError(errorCode, message);
+        return;
+      }
       const reasons: Record<number, string> = {
         1: "加载被中止",
         2: "网络错误或音源过期",
@@ -253,6 +336,7 @@ class Player {
         `code=${errorCode}; ${reasons[errorCode] || "未知媒体错误"}${errorMessage ? `; ${errorMessage}` : ""}`,
       );
       if (this.retryDownloadedOnline()) return;
+      this.qualityChange = undefined;
       this.recovery.handleMediaError(errorCode, errorMessage);
     };
     audioManager.on("error", errorCallback);
@@ -284,8 +368,6 @@ class Player {
     const canplayCallback = () => {
       const statusStore = useStatusStore();
       if (audioManager.paused) statusStore.playLoading = false;
-      const playSongData = songManager.getPlaySongData();
-      this.recovery.onCanPlay(`${playSongData?.id}-${playSongData?.platform}`);
       console.log(`▶️ song canplay: ${this.getSongLogInfo()}`);
       // 恢复均衡器
       if (statusStore.eqEnabled) {
@@ -361,6 +443,7 @@ class Player {
   private handleTrackEnd(cueBoundary: boolean) {
     const status = useStatusStore();
     const cue = this.cuePlayback;
+    this.recovery.resetBudget();
     if (
       status.autoClose.enable &&
       status.autoClose.waitSongEnd &&
@@ -374,6 +457,8 @@ class Player {
       const data = useDataStore();
       if (status.playSongMode === "repeat-once" || data.playList.length === 1) {
         if (cueBoundary) this.setSeek(0);
+        else if (audioManager.engineId === PLAYBACK_ENGINE_ID.MPV)
+          void this.restartTrack(true, this.autoPlayOwner);
         else void this.initPlayer(true);
         return;
       }
@@ -401,7 +486,14 @@ class Player {
         return;
       }
     }
-    void this.nextOrPrev("next", true, true);
+    void this.nextOrPrev("next", true, true, this.autoPlayOwner);
+  }
+
+  private restartTrack(autoPlay: boolean, canAutoPlay?: () => boolean, reason?: PlaybackReason) {
+    const status = useStatusStore();
+    status.currentTime = 0;
+    status.progress = 0;
+    return this.initPlayer(autoPlay, 0, status.playQuality, canAutoPlay, false, reason);
   }
   /**
    * 创建播放器并播放
@@ -424,21 +516,24 @@ class Player {
     await this.toggleOutputDevice();
     await audioManager.setVolume(statusStore.playVolume);
     await audioManager.setRate(statusStore.playRate);
-    if (requestId !== this.playRequestId) return;
+    if (requestId !== this.playRequestId || this.radioOperation) return;
     this.recovery.recordAttempt({ src, autoPlay, seek, requestId, canAutoPlay, source });
     const pending = this.pendingAutoPlay;
     if (pending && pending.owner === canAutoPlay && pending.requestId === requestId) {
-      pending.src = audioManager.engineId === "mpv" ? (source?.identity ?? src) : src;
+      pending.src =
+        audioManager.engineId === PLAYBACK_ENGINE_ID.MPV ? (source?.identity ?? src) : src;
     }
     const allowsAutoPlay = () =>
       autoPlay &&
       this.autoPlayIntent &&
+      !this.radioOperation &&
       requestId === this.playRequestId &&
       (!this.autoPlayOwner || this.autoPlayOwner());
     // 加载并播放
     try {
       // AudioManager reads autoPlay after its asynchronous source probe/load.
       // A getter keeps explicit pause and owner revocation effective during it.
+      this.sourceRequestId = requestId;
       await audioManager.play(src, {
         fadeIn: false,
         ...(sourceSeek > 0 ? { seek: sourceSeek } : {}),
@@ -447,10 +542,11 @@ class Player {
           return allowsAutoPlay();
         },
       });
-      if (requestId !== this.playRequestId) return;
+      if (requestId !== this.playRequestId || this.failedRequestId === requestId) return;
       // 恢复进度
       if (sourceSeek > 0) {
-        if (!cue) await audioManager.seek(sourceSeek);
+        if (!cue && audioManager.engineId !== PLAYBACK_ENGINE_ID.MPV)
+          await audioManager.seek(sourceSeek);
         this.notifySeek();
       }
     } catch (error) {
@@ -460,7 +556,7 @@ class Player {
         throw error;
       }
       if (sourceSeek > 0) {
-        if (!cue) audioManager.seek(sourceSeek);
+        if (!cue && audioManager.engineId !== PLAYBACK_ENGINE_ID.MPV) audioManager.seek(sourceSeek);
         this.notifySeek();
       }
     }
@@ -554,16 +650,25 @@ class Player {
       const oldest = this.failedDownloads.values().next().value;
       if (oldest) this.failedDownloads.delete(oldest);
     }
-    const seek = this.getSeek();
+    const seek =
+      audioManager.engineId === PLAYBACK_ENGINE_ID.MPV && audioManager.error ? 0 : this.getSeek();
+    const requestId = this.playRequestId + 1;
+    const reason = this.canRecoverContinuously(this.playRequestId)
+      ? "continuation"
+      : this.playbackReason;
     void this.initPlayer(
       this.autoPlayIntent,
       seek,
       useStatusStore().playQuality,
       this.autoPlayOwner,
       true,
+      reason,
     ).catch((error: unknown) => {
+      if (requestId !== this.playRequestId) return;
       this.logPlaybackError("已下载文件回退在线失败:", error);
-      window.$message.error(t("message.song_play_fail"));
+      window.$message.error(
+        error instanceof PlaybackAddressError ? error.message : t("message.song_play_fail"),
+      );
     });
     return true;
   }
@@ -581,11 +686,14 @@ class Player {
     quality: string = "",
     canAutoPlay?: () => boolean,
     preserveIntent = false,
+    reason?: PlaybackReason,
   ) {
     this.radioOperation = undefined;
     if (!preserveIntent) this.autoPlayIntent = autoPlay;
     this.autoPlayOwner = canAutoPlay;
     const currentRequestId = ++this.playRequestId;
+    this.playbackReason = reason;
+    if (reason !== "continuation" && !preserveIntent) this.recovery.resetBudget();
     this.authBlockedPlayback = undefined;
     this.clearCuePlayback();
     this.initializingRequestId = currentRequestId;
@@ -598,10 +706,14 @@ class Player {
     const musicStore = useMusicStore();
     const statusStore = useStatusStore();
     try {
-      const engine = isMygo ? (useSettingStore().playbackEngine ?? "web-audio") : "web-audio";
+      const engine = isMygo
+        ? (useSettingStore().playbackEngine ?? PLAYBACK_ENGINE_ID.WEB_AUDIO)
+        : PLAYBACK_ENGINE_ID.WEB_AUDIO;
+      this.qualityChange =
+        reason === "quality-change" ? { requestId: currentRequestId, seek } : undefined;
       if (
-        engine === "mpv" ||
-        audioManager.engineId === "mpv" ||
+        engine === PLAYBACK_ENGINE_ID.MPV ||
+        audioManager.engineId === PLAYBACK_ENGINE_ID.MPV ||
         preserveIntent ||
         useMusicStore().playSong.path ||
         this.downloadedPlayback
@@ -610,7 +722,10 @@ class Player {
         if (currentRequestId !== this.playRequestId) return;
       }
       this.downloadedPlayback = undefined;
-      if (engine === "mpv" || (audioManager.engineId && audioManager.engineId !== engine))
+      if (
+        engine === PLAYBACK_ENGINE_ID.MPV ||
+        (audioManager.engineId && audioManager.engineId !== engine)
+      )
         await audioManager.setEngine(engine);
       if (currentRequestId !== this.playRequestId) return;
       // 获取播放数据
@@ -649,7 +764,7 @@ class Player {
           const replayGain = nativeEntry.metadata?.replayGain;
           const format = nativeEntry.path.split(".").pop()?.toLowerCase() ?? "";
           const source: AudioSourceInfo | undefined =
-            engine === "mpv"
+            engine === PLAYBACK_ENGINE_ID.MPV
               ? {
                   platform: "local",
                   format,
@@ -666,16 +781,15 @@ class Player {
           await this.createPlayer(url, autoPlay, seek, this.autoPlayOwner, source);
         } catch (error) {
           if (currentRequestId !== this.playRequestId) return;
-          if (engine === "mpv" || preserveIntent || error instanceof PlaybackOutputError)
+          if (
+            engine === PLAYBACK_ENGINE_ID.MPV ||
+            preserveIntent ||
+            error instanceof PlaybackOutputError
+          )
             throw error;
           this.logPlaybackError("播放器初始化错误（本地）：", error);
-          // createPlayer 内部已触发 handlePlaybackError，这里只记录日志
-          // 如果 createPlayer 没有触发错误处理，则手动触发
-          const errCode = audioManager.getErrorCode();
-          if (errCode === 0) {
-            // 如果没有错误码，可能是其他类型的错误，触发通用错误处理
-            await this.recovery.handlePlaybackError(undefined);
-          }
+          if (audioManager.getErrorCode() === 0)
+            await this.recovery.handlePlaybackError(t("message.song_play_fail"));
         }
       }
       // 在线歌曲
@@ -684,46 +798,52 @@ class Player {
         let playerUrl: string | null = null;
         let source: AudioSourceInfo | undefined;
 
-        // 获取歌曲 URL 单独 try-catch
-        try {
-          const link = this.selectPlayQuality(playSongData, quality);
-          if (isMygo && useSettingStore().preferDownloaded && !localAudioBlocked()) {
-            const owner = filesSession.value;
-            const downloaded = await resolveDownloadedPlayback(
-              playSongData,
-              link?.name || quality || statusStore.selectedQuality,
-              engine,
-              owner,
-              () => currentRequestId === this.playRequestId && filesSession.value === owner,
-              this.failedDownloads,
-            );
-            if (currentRequestId !== this.playRequestId) return;
-            if (downloaded) {
-              this.downloadedPlayback = downloaded;
-              statusStore.playQuality = link?.name || quality || statusStore.selectedQuality;
-              try {
-                await this.createPlayer(
-                  downloaded.url,
-                  autoPlay,
-                  seek,
-                  this.autoPlayOwner,
-                  downloaded.source,
-                );
-              } catch (error) {
-                if (currentRequestId !== this.playRequestId) return;
-                if (error instanceof PlaybackOutputError || !this.retryDownloadedOnline())
-                  throw error;
-              }
-              return;
+        const link = this.selectPlayQuality(playSongData, quality);
+        if (isMygo && useSettingStore().preferDownloaded && !localAudioBlocked()) {
+          const owner = filesSession.value;
+          const downloaded = await resolveDownloadedPlayback(
+            playSongData,
+            link?.name || quality || statusStore.selectedQuality,
+            engine,
+            owner,
+            () => currentRequestId === this.playRequestId && filesSession.value === owner,
+            this.failedDownloads,
+          );
+          if (currentRequestId !== this.playRequestId) return;
+          if (downloaded) {
+            this.downloadedPlayback = downloaded;
+            statusStore.playQuality = link?.name || quality || statusStore.selectedQuality;
+            try {
+              await this.createPlayer(
+                downloaded.url,
+                autoPlay,
+                seek,
+                this.autoPlayOwner,
+                downloaded.source,
+              );
+            } catch (error) {
+              if (currentRequestId !== this.playRequestId) return;
+              if (error instanceof PlaybackOutputError || !this.retryDownloadedOnline())
+                throw error;
             }
+            return;
           }
+        }
+
+        // 只把取址阶段的错误归为取址失败，不混入本地读取或原生加载错误。
+        try {
           if (!link) throw new Error("Get song link error");
           statusStore.playQuality = link.name;
           console.log(`Getting online song url: ${this.getSongLogInfo()}; quality=${link.name}`);
           let resolved;
           for (let retry = 0; ; retry++) {
             try {
-              resolved = await songManager.getOnlineSource(id, platform, link);
+              resolved = await songManager.getOnlineSource(
+                id,
+                platform,
+                link,
+                engine === PLAYBACK_ENGINE_ID.MPV || reason === "continuation",
+              );
               break;
             } catch (error) {
               if (currentRequestId !== this.playRequestId) return;
@@ -733,16 +853,26 @@ class Player {
                 (status !== undefined
                   ? status === 408 || status === 429 || status >= 500
                   : ["ERR_NETWORK", "ECONNABORTED", "ETIMEDOUT"].includes(error.code ?? ""));
-              if (engine !== "mpv" || retry >= 2 || !retryable) throw error;
-              this.logPlaybackError(`获取歌曲地址失败，正在重试（${retry + 1}/2）：`, error);
+              if (
+                retry >= 2 ||
+                !retryable ||
+                this.radioOperation ||
+                (engine !== PLAYBACK_ENGINE_ID.MPV &&
+                  !this.canRecoverContinuously(currentRequestId))
+              )
+                throw error;
+              this.logPlaybackError(
+                `获取歌曲地址失败，正在重试（${retry + 1}/2）：`,
+                status ? `HTTP ${status}` : "网络请求失败",
+              );
             }
           }
           playerUrl = resolved?.url ?? null;
-          if (engine === "mpv" && !playerUrl) throw new Error("Get song URL error");
+          if (!playerUrl) throw new Error("Get song URL error");
           const format = resolved?.format;
           const replayGain = resolved?.replay_gain;
           if (
-            engine === "mpv" ||
+            engine === PLAYBACK_ENGINE_ID.MPV ||
             replayGain ||
             format === "flac" ||
             (platform === "migu" && format === "m4a") ||
@@ -752,14 +882,14 @@ class Player {
               platform,
               format: format || link.format || "",
               ...(replayGain ? { replayGain } : {}),
-              ...(engine === "mpv" ? { identity: `${platform}:${id}` } : {}),
+              ...(engine === PLAYBACK_ENGINE_ID.MPV ? { identity: `${platform}:${id}` } : {}),
             };
           }
         } catch (err) {
-          if (currentRequestId !== this.playRequestId) return;
-          if (preserveIntent) throw err;
-          if (err instanceof AxiosError && err.response?.status === 401) {
-            this.logPlaybackError("❌ 获取歌曲地址出错：", err);
+          if (currentRequestId !== this.playRequestId || this.radioOperation) return;
+          const status = err instanceof AxiosError ? err.response?.status : undefined;
+          if (status === 401) {
+            this.logPlaybackError("❌ 获取歌曲地址出错：", "HTTP 401");
             // 请求层已完成鉴权处理，不把 401 当作媒体错误自动切歌。
             if (audioManager.src) {
               await audioManager
@@ -772,58 +902,64 @@ class Player {
             statusStore.playLoading = false;
             return;
           }
-          if (engine === "mpv") throw err;
-          this.logPlaybackError("❌ 获取歌曲地址出错：", err);
-          window.$message.error(t("message.no_song_link"));
-          await this.recovery.handlePlaybackError(undefined);
+          if (engine === PLAYBACK_ENGINE_ID.MPV) {
+            if (status) this.logPlaybackError("❌ 获取歌曲地址出错：", `HTTP ${status}`);
+            throw new PlaybackAddressError(t("mygo.audio.address_failed"));
+          }
+          if (preserveIntent) throw err;
+          this.logPlaybackError("❌ 获取歌曲地址出错：", status ? "HTTP " + status : "取址失败");
+          await this.recovery.handlePlaybackError(t("message.no_song_link"));
           return;
         }
-        if (currentRequestId !== this.playRequestId) return;
+        if (currentRequestId !== this.playRequestId || this.radioOperation) return;
         if (playerUrl) playerUrl = gatewayProxyUrl(playerUrl);
         // 有有效 URL 才创建播放器
         if (playerUrl) {
           try {
             await this.createPlayer(playerUrl, autoPlay, seek, undefined, source);
             if (currentRequestId !== this.playRequestId) return;
-            if (quality && !preserveIntent) {
-              window.$message.success(t("message.change_quality_to", { quality }));
-            }
           } catch (error) {
             if (currentRequestId !== this.playRequestId) return;
-            if (engine === "mpv" || preserveIntent || error instanceof PlaybackOutputError)
+            if (
+              engine === PLAYBACK_ENGINE_ID.MPV ||
+              preserveIntent ||
+              error instanceof PlaybackOutputError
+            )
               throw error;
             this.logPlaybackError("播放器初始化错误（在线）：", error);
-            // createPlayer 内部已触发 handlePlaybackError，这里只记录日志
-            // 如果 createPlayer 没有触发错误处理，则手动触发
-            const errCode = audioManager.getErrorCode();
-            if (errCode === 0) {
-              // 如果没有错误码，可能是其他类型的错误，触发通用错误处理
-              await this.recovery.handlePlaybackError(undefined);
-            }
+            if (audioManager.getErrorCode() === 0)
+              await this.recovery.handlePlaybackError(t("message.song_play_fail"));
           }
         }
       }
     } catch (error) {
-      if (currentRequestId !== this.playRequestId) return;
+      if (currentRequestId !== this.playRequestId || this.radioOperation) return;
       if (
         error instanceof PlaybackOutputError ||
         preserveIntent ||
-        (isMygo && useSettingStore().playbackEngine === "mpv")
+        (isMygo && useSettingStore().playbackEngine === PLAYBACK_ENGINE_ID.MPV)
       ) {
         this.logPlaybackError("初始化播放器失败：", error);
         this.autoPlayIntent = false;
         statusStore.playStatus = false;
         statusStore.playLoading = false;
-        await audioManager.clearSource();
+        const alreadyReported = this.failedRequestId === currentRequestId;
+        this.failedRequestId = currentRequestId;
+        this.qualityChange = undefined;
+        await audioManager
+          .clearSource()
+          .catch((clearError: unknown) => this.logPlaybackError("清除旧音源失败：", clearError));
+        if (currentRequestId !== this.playRequestId || alreadyReported) return;
         if (preserveIntent) throw error;
         window.$message.error(
-          error instanceof PlaybackOutputError ? error.message : t("message.song_play_fail"),
+          error instanceof PlaybackOutputError || error instanceof PlaybackAddressError
+            ? error.message
+            : t("message.song_play_fail"),
         );
         return;
       }
       this.logPlaybackError("❌ 初始化音乐播放器出错：", error);
-      window.$message.error(t("message.song_play_fail"));
-      await this.recovery.handlePlaybackError(undefined);
+      await this.recovery.handlePlaybackError(t("message.song_play_fail"));
     } finally {
       if (this.initializingRequestId === currentRequestId) {
         this.initializingRequestId = undefined;
@@ -835,7 +971,14 @@ class Player {
   public retryAfterLogin(): void {
     const blocked = this.authBlockedPlayback;
     if (blocked?.requestId !== this.playRequestId || this.radioOperation) return;
-    void this.initPlayer(this.autoPlayIntent, blocked.seek, blocked.quality, this.autoPlayOwner);
+    void this.initPlayer(
+      this.autoPlayIntent,
+      blocked.seek,
+      blocked.quality,
+      this.autoPlayOwner,
+      false,
+      "manual-retry",
+    );
   }
   /**
    * 播放
@@ -848,10 +991,25 @@ class Player {
     if (pendingRadio) statusStore.playLoading = false;
     this.autoPlayIntent = true;
     this.autoPlayOwner = canAutoPlay;
-    if (this.initializingRequestId !== undefined && !audioManager.src) return;
+    if (this.initializingRequestId === this.playRequestId && !audioManager.src) return;
     const blocked = this.authBlockedPlayback;
     if (blocked?.requestId === this.playRequestId) {
-      await this.initPlayer(true, blocked.seek, blocked.quality, canAutoPlay);
+      await this.initPlayer(
+        true,
+        blocked.seek,
+        blocked.quality,
+        canAutoPlay,
+        false,
+        "manual-retry",
+      );
+      return;
+    }
+    if (
+      this.failedRequestId === this.playRequestId ||
+      !!audioManager.error ||
+      (audioManager.engineId === PLAYBACK_ENGINE_ID.MPV && audioManager.state === "ended")
+    ) {
+      await this.restartTrack(true, canAutoPlay, "manual-retry");
       return;
     }
     const cue = this.cuePlayback;
@@ -973,7 +1131,7 @@ class Player {
       const { playSongMode } = statusStore;
       // 若为私人FM
       if (statusStore.radioMode) {
-        await this.nextRadio(false, true, canAutoPlay, play);
+        await this.nextRadio(false, true, canAutoPlay, play, autoEnd ? "continuation" : undefined);
         return;
       }
       // 列表长度
@@ -983,15 +1141,15 @@ class Player {
         window.$message.error("播放列表为空，请添加歌曲");
         return;
       }
-      // 只有一首歌的特殊处理
-      if (playListLength === 1) {
-        statusStore.playLoading = false;
-        this.setSeek(0);
-        await this.play(canAutoPlay);
-        return;
-      }
-      // 单曲循环
-      if (playSongMode === "repeat-once" && autoEnd) {
+      // mpv keep-open=no：自然结束后文件已关闭，seek/play 不能重开。
+      if (playListLength === 1 || (playSongMode === "repeat-once" && autoEnd)) {
+        if (
+          audioManager.engineId === PLAYBACK_ENGINE_ID.MPV &&
+          (autoEnd || audioManager.state === "ended")
+        ) {
+          await this.restartTrack(play, canAutoPlay);
+          return;
+        }
         statusStore.playLoading = false;
         this.setSeek(0);
         await this.play(canAutoPlay);
@@ -1017,7 +1175,7 @@ class Player {
       statusStore.currentTime = 0;
       statusStore.progress = 0;
       // 初始化播放器（不传入seek参数，确保从头开始播放）
-      await this.initPlayer(play, 0, "", canAutoPlay);
+      await this.initPlayer(play, 0, "", canAutoPlay, false, autoEnd ? "continuation" : undefined);
     } catch (error) {
       this.logPlaybackError("Error in nextOrPrev:", error);
       statusStore.playLoading = false;
@@ -1524,11 +1682,18 @@ class Player {
     const status = useStatusStore();
     if (!status.playLoading) this.autoPlayIntent = status.playStatus;
     if (songManager.getPlaySongData()) {
-      await this.initPlayer(true, seek, status.playQuality, this.autoPlayOwner, true);
+      await this.initPlayer(
+        true,
+        seek,
+        status.playQuality,
+        this.autoPlayOwner,
+        true,
+        "manual-retry",
+      );
     } else {
       ++this.playRequestId;
       await audioManager.clearSource();
-      await audioManager.setEngine(isMygo ? setting.playbackEngine : "web-audio");
+      await audioManager.setEngine(isMygo ? setting.playbackEngine : PLAYBACK_ENGINE_ID.WEB_AUDIO);
       await this.toggleOutputDevice();
     }
   }
@@ -1538,11 +1703,18 @@ class Player {
    */
   public async toggleOutputDevice(deviceId?: string) {
     const settingStore = useSettingStore();
-    const engine = isMygo ? (settingStore.playbackEngine ?? "web-audio") : "web-audio";
+    const engine = isMygo
+      ? (settingStore.playbackEngine ?? PLAYBACK_ENGINE_ID.WEB_AUDIO)
+      : PLAYBACK_ENGINE_ID.WEB_AUDIO;
     const selected =
       deviceId ?? settingStore.outputDevices?.[engine]?.id ?? settingStore.playDevice;
     if (typeof selected !== "string") return;
-    const id = !selected || selected === "default" ? (engine === "mpv" ? "auto" : "") : selected;
+    const id =
+      !selected || selected === "default"
+        ? engine === PLAYBACK_ENGINE_ID.MPV
+          ? "auto"
+          : ""
+        : selected;
     try {
       if (id && id !== "auto") {
         const devices = await audioManager.getOutputDevices();
@@ -1623,16 +1795,52 @@ class Player {
   async changeQuality(quality: string) {
     const statusStore = useStatusStore();
     statusStore.selectedQuality = quality;
-    if (statusStore.playQuality === quality) return;
+    if (isMygo && useSettingStore().playbackEngine === PLAYBACK_ENGINE_ID.MPV) {
+      const failed =
+        this.failedRequestId === this.playRequestId || (!!audioManager.src && !!audioManager.error);
+      if (
+        statusStore.playQuality === quality &&
+        !failed &&
+        (audioManager.src || this.initializingRequestId === this.playRequestId)
+      )
+        return;
+      const pending = this.qualityChange;
+      let seek = 0;
+      if (!failed) {
+        if (pending?.requestId === this.playRequestId) seek = pending.seek;
+        else {
+          const position = this.getSeek();
+          if (Number.isFinite(position) && position >= 0 && position < this.getDuration()) {
+            seek = position;
+          }
+        }
+      }
+      if (seek === 0) {
+        statusStore.currentTime = 0;
+        statusStore.progress = 0;
+      }
+      statusStore.playQuality = quality;
+      await this.initPlayer(true, seek, quality, undefined, false, "quality-change");
+      return;
+    }
+    const failed = this.failedRequestId === this.playRequestId || !!audioManager.error;
+    if (statusStore.playQuality === quality && !failed) return;
     statusStore.playQuality = quality;
-    await this.initPlayer(true, statusStore.currentTime, quality);
+    await this.initPlayer(
+      true,
+      failed ? 0 : statusStore.currentTime,
+      quality,
+      undefined,
+      false,
+      "quality-change",
+    );
   }
 
   selectPlayQuality(songInfo: SongInfo, quality: string): Link | null {
     const statusStore = useStatusStore();
     const settingStore = useSettingStore();
     return selectPlaybackQuality(songInfo, {
-      engine: isMygo ? settingStore.playbackEngine : "web-audio",
+      engine: isMygo ? settingStore.playbackEngine : PLAYBACK_ENGINE_ID.WEB_AUDIO,
       requested: quality,
       configured: settingStore.songLevel,
       current: statusStore.playQuality,
@@ -1650,9 +1858,11 @@ class Player {
     playNext: boolean = false,
     canAutoPlay?: () => boolean,
     autoPlay: boolean = true,
+    reason?: "continuation",
   ) {
     const operation = Symbol("radio");
     this.radioOperation = operation;
+    this.recovery.closeHttpDialog();
     this.recovery.closeMpvDialog();
     this.autoPlayIntent = autoPlay;
     this.autoPlayOwner = canAutoPlay;
@@ -1693,7 +1903,7 @@ class Player {
       this.resetStatus(isCurrent);
       if (!isCurrent()) return;
       // initPlayer consumes the token as it acquires a new source request.
-      await this.initPlayer(this.autoPlayIntent, 0, "", canAutoPlay);
+      await this.initPlayer(this.autoPlayIntent, 0, "", canAutoPlay, false, reason);
     } catch (error) {
       if (isCurrent()) this.logPlaybackError("Failed to initialize radio:", error);
     }

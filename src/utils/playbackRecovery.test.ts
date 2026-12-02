@@ -30,17 +30,19 @@ function setup() {
     isMygo: () => true,
     getRequestId: () => context.requestId,
     hasRadioOperation: () => context.radio,
-    clearRadioOperation: vi.fn(() => {
-      context.radio = false;
-    }),
-    getAutoPlayIntent: () => context.autoPlay,
     getAutoPlayOwner: () => context.owner,
     revokeAutoPlay: vi.fn(() => {
       context.autoPlay = false;
     }),
     getStatus: () => status,
     getSong: () => context.song,
-    getPlaylistLength: () => 2,
+    canContinue: (requestId: number) =>
+      requestId === context.requestId &&
+      context.autoPlay &&
+      !context.radio &&
+      context.owner?.() !== false,
+    hasNextTrack: () => true,
+    reloadSource: vi.fn(async () => {}),
     getSeek: () => 12000,
     getSongLogInfo: () => "test song",
     logError: vi.fn(),
@@ -77,100 +79,107 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function fail(recovery: PlaybackRecovery, code = 3) {
-  await recovery.handlePlaybackError(code);
-  vi.advanceTimersByTime(200);
-}
-
 describe("PlaybackRecovery retry budget", () => {
-  it("deduplicates errors before 200ms and admits the exact boundary", async () => {
-    const { recovery, deps } = setup();
-    await recovery.handlePlaybackError(2);
-    vi.advanceTimersByTime(199);
-    await recovery.handlePlaybackError(2);
-    expect(deps.initPlayer).toHaveBeenCalledTimes(1);
-    vi.advanceTimersByTime(1);
-    await recovery.handlePlaybackError(2);
-    expect(deps.initPlayer).toHaveBeenCalledTimes(2);
+  it("deduplicates by request and immediately admits a new source request", async () => {
+    const { recovery, context, deps } = setup();
+    await recovery.handlePlaybackError("network", { refresh: true });
+    await recovery.handlePlaybackError("network", { refresh: true });
+    expect(deps.reloadSource).toHaveBeenCalledTimes(1);
+    context.requestId++;
+    await recovery.handlePlaybackError("network", { refresh: true });
+    expect(deps.reloadSource).toHaveBeenCalledTimes(2);
     expect(deps.next).not.toHaveBeenCalled();
   });
 
-  it("refreshes only the first two network errors and stops the fourth song failure", async () => {
-    const { recovery, deps, error } = setup();
-    for (let i = 0; i < 4; i++) await fail(recovery, 2);
-    expect(deps.initPlayer).toHaveBeenCalledTimes(2);
-    expect(deps.next).toHaveBeenCalledTimes(1);
-    expect(error).toHaveBeenLastCalledWith("播放错误次数过多，已停止播放");
+  it("refreshes ambiguous network errors twice and stops on the current song", async () => {
+    const { recovery, context, deps, error, status } = setup();
+    for (let i = 0; i < 4; i++) {
+      context.requestId++;
+      await recovery.handlePlaybackError("network", { refresh: true });
+    }
+    expect(deps.reloadSource).toHaveBeenCalledTimes(2);
+    expect(deps.next).not.toHaveBeenCalled();
+    expect(error).toHaveBeenLastCalledWith("network");
+    expect(status).toMatchObject({ playStatus: false, playLoading: false });
   });
 
-  it("preserves the existing equality check for the per-song limit", async () => {
-    const { recovery, deps } = setup();
-    for (let i = 0; i < 5; i++) await fail(recovery);
-    expect(deps.next).toHaveBeenCalledTimes(4);
+  it("refreshes a confirmed source failure twice, then skips within the same budget", async () => {
+    const { recovery, context, deps, error } = setup();
+    for (let i = 0; i < 4; i++) {
+      context.requestId++;
+      await recovery.handlePlaybackError("missing", { trackFailure: true, refresh: true });
+    }
+    expect(deps.reloadSource).toHaveBeenCalledTimes(2);
+    expect(deps.next).toHaveBeenCalledExactlyOnceWith(true, true, undefined);
+    expect(error).toHaveBeenLastCalledWith("播放错误次数过多，已停止播放");
   });
 
   it("resets the song budget by both id and platform but stops at total 15", async () => {
     const { recovery, context, deps, error } = setup();
     for (let i = 0; i < 15; i++) {
       context.song = { id: "same-id", platform: `platform-${i}` };
-      await fail(recovery);
+      context.requestId++;
+      await recovery.handlePlaybackError("decode", { trackFailure: true });
     }
     expect(deps.next).toHaveBeenCalledTimes(14);
     expect(error).toHaveBeenLastCalledWith("播放错误次数过多，已停止播放");
     context.song.id = "sixteenth";
-    await fail(recovery);
+    context.requestId++;
+    await recovery.handlePlaybackError("decode", { trackFailure: true });
     expect(deps.next).toHaveBeenCalledTimes(14);
   });
 
-  it("canplay resets both budgets while closing dialogs and clearing attempts does not", async () => {
-    const { recovery, deps, error } = setup();
-    for (let i = 0; i < 3; i++) await fail(recovery);
+  it("an explicit reset clears both budgets while closing dialogs and clearing attempts does not", async () => {
+    const { recovery, context, deps, error } = setup();
+    for (let i = 0; i < 3; i++) {
+      context.requestId++;
+      await recovery.handlePlaybackError("decode", { trackFailure: true });
+    }
     recovery.closeHttpDialog();
     recovery.closeMpvDialog();
     recovery.clearAttempt();
-    await fail(recovery);
+    context.requestId++;
+    await recovery.handlePlaybackError("decode", { trackFailure: true });
     expect(deps.next).toHaveBeenCalledTimes(3);
     expect(error).toHaveBeenLastCalledWith("播放错误次数过多，已停止播放");
-    recovery.onCanPlay("a-test");
-    await fail(recovery, 2);
-    expect(deps.initPlayer).toHaveBeenCalledTimes(1);
-    for (let i = 0; i < 14; i++) {
-      const song = deps.getSong();
-      song.id = `song-${i}`;
-      await fail(recovery);
-    }
-    expect(deps.next).toHaveBeenCalledTimes(16);
-    expect(error).toHaveBeenLastCalledWith("播放错误次数过多，已停止播放");
+    recovery.resetBudget();
+    context.autoPlay = true;
+    context.requestId++;
+    await recovery.handlePlaybackError("network", { refresh: true });
+    expect(deps.reloadSource).toHaveBeenCalledTimes(1);
   });
 
   it("reads the latest pause and owner intent when refreshing or skipping", async () => {
     const { recovery, context, deps } = setup();
     context.autoPlay = false;
     context.owner = () => true;
-    await fail(recovery, 2);
-    expect(deps.initPlayer).toHaveBeenLastCalledWith(false, 12000, "", context.owner);
-    await fail(recovery, 3);
-    expect(deps.next).toHaveBeenLastCalledWith(false, false, context.owner);
+    await recovery.handlePlaybackError("network", { refresh: true });
+    expect(deps.reloadSource).not.toHaveBeenCalled();
+    context.requestId++;
+    context.autoPlay = true;
+    context.owner = () => false;
+    await recovery.handlePlaybackError("decode", { trackFailure: true });
+    expect(deps.next).not.toHaveBeenCalled();
   });
 });
 
 describe("PlaybackRecovery dialog contracts", () => {
   it("prioritizes HTTPS, deduplicates it, and settles dismissal only once", () => {
-    const { recovery, record, warning, dialog, deps } = setup();
+    const { recovery, context, record, warning, dialog, deps } = setup();
     record();
     recovery.handleMediaError(4);
     recovery.handleMediaError(4);
     expect(warning).toHaveBeenCalledTimes(1);
     dialog().onClose();
     dialog().onEsc();
-    expect(deps.next).toHaveBeenCalledTimes(1);
-    vi.advanceTimersByTime(200);
+    expect(deps.next).not.toHaveBeenCalled();
+    context.requestId++;
     recovery.closeHttpDialog();
     recovery.clearAttempt();
     record();
     recovery.handleMediaError(2);
     expect(warning).toHaveBeenCalledTimes(1);
-    expect(deps.initPlayer).toHaveBeenCalledTimes(1);
+    expect(deps.initPlayer).not.toHaveBeenCalled();
   });
 
   it("rejects destroyed HTTPS callbacks after a newer request", () => {
@@ -190,17 +199,14 @@ describe("PlaybackRecovery dialog contracts", () => {
     expect(deps.next).not.toHaveBeenCalled();
   });
 
-  it("keeps HTTPS validity based on request alone and retries using the latest attempt intent", () => {
+  it("retries HTTPS using the latest attempt intent", () => {
     const { recovery, context, record, dialog, deps } = setup();
     record();
     recovery.handleMediaError(4);
     recovery.cancelAttemptAutoplay(0);
     recovery.updateAttemptIntent(true, () => context.autoPlay);
     recovery.cancelAttemptAutoplay(1);
-    context.radio = true;
-    deps.audio.engineId = "mpv";
     dialog().onNegativeClick();
-    expect(deps.clearRadioOperation).toHaveBeenCalledTimes(1);
     expect(deps.createPlayer).toHaveBeenCalledWith(
       "https://audio.example/a.mp3",
       false,
@@ -208,6 +214,16 @@ describe("PlaybackRecovery dialog contracts", () => {
       expect.any(Function),
       undefined,
     );
+  });
+
+  it.each(["radio", "engine"])("ignores a pending HTTPS retry after %s changes", (change) => {
+    const { recovery, context, record, dialog, deps } = setup();
+    record();
+    recovery.handleMediaError(4);
+    if (change === "radio") context.radio = true;
+    else deps.audio.engineId = "mpv";
+    dialog().onNegativeClick();
+    expect(deps.createPlayer).not.toHaveBeenCalled();
   });
 
   it.each(["request", "radio", "engine"])(

@@ -1,5 +1,5 @@
 import type { Ref } from "vue";
-import type { PlaybackEngineId } from "@/core/audio-player/IPlaybackEngine";
+import { PLAYBACK_ENGINE_ID, type PlaybackEngineId } from "@/core/audio-player/IPlaybackEngine";
 import type { SongInfo } from "@/types/main.hemusic";
 import type { AudioSourceInfo } from "@/utils/audioCapability";
 import type { DirectoryGrant, ScanEntry } from "./mygo.bindings";
@@ -57,7 +57,8 @@ export async function resolveDownloadedPlayback(
     const key = `${task.id}:${entry.ref.version}`;
     if (excluded.has(key)) continue;
     const format = entry.path.split(".").pop()?.toLowerCase() ?? "";
-    if (engine !== "mpv" && ["ape", "dsf", "dff", "dsd", "wma"].includes(format)) continue;
+    if (engine !== PLAYBACK_ENGINE_ID.MPV && ["ape", "dsf", "dff", "dsd", "wma"].includes(format))
+      continue;
     const url = localResourceURL("audio", entry);
     if (!url) continue;
     const remaining = deadline - Date.now();
@@ -93,7 +94,7 @@ export async function resolveDownloadedPlayback(
           platform: "local",
           format,
           ...(entry.metadata?.replayGain ? { replayGain: entry.metadata.replayGain } : {}),
-          ...(engine === "mpv"
+          ...(engine === PLAYBACK_ENGINE_ID.MPV
             ? {
                 localRef: entry.ref,
                 fileEpoch: grant.epoch,

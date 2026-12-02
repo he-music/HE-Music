@@ -5,6 +5,7 @@ import {
 } from "@/utils/audioCapability";
 import { AudioOutputRouter } from "@/utils/audioOutput";
 import {
+  PLAYBACK_ENGINE_ID,
   audioEventTypes,
   type AudioOutputDevice,
   type EngineCapabilities,
@@ -28,7 +29,7 @@ export interface BrowserPlaybackEngineOptions extends Partial<
 
 /** 浏览器播放、处理图谱与输出路由的唯一所有者。 */
 export class BrowserPlaybackEngine implements IPlaybackEngine {
-  readonly id = "web-audio";
+  readonly id = PLAYBACK_ENGINE_ID.WEB_AUDIO;
 
   private readonly output: AudioOutputRouter;
   private readonly driver: AudioProcessingDriver;
