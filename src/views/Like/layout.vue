@@ -19,7 +19,7 @@
     <!-- 标签页 -->
     <n-tabs
       v-model:value="likeType"
-      class="tabs"
+      class="tabs apricot-detail-tabs"
       :type="isSmall ? 'line' : 'segment'"
       justify-content="space-evenly"
       @update:value="(name: string) => router.push({ name })"

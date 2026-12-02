@@ -167,7 +167,12 @@
       </Transition>
     </AsyncContent>
     <!-- 标签页 -->
-    <n-tabs v-model:value="artistType" class="tabs" type="segment" @update:value="tabChange">
+    <n-tabs
+      v-model:value="artistType"
+      class="tabs apricot-detail-tabs"
+      type="segment"
+      @update:value="tabChange"
+    >
       <n-tab name="artist-songs">
         {{ t("common.songs") }}
       </n-tab>
