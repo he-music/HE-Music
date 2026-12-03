@@ -74,6 +74,7 @@ afterEach(async () => {
   windowAppearanceSession.value?.dispose();
   mocks.platform.capabilities.windowControls = false;
   Reflect.deleteProperty(mocks.platform, "window");
+  Reflect.deleteProperty(mocks.platform, "miniPlayer");
 });
 
 function mountNav(
@@ -234,7 +235,11 @@ describe("Nav native lifecycle setup", () => {
     expect(nav.service.ready).toHaveBeenCalledWith(
       expect.objectContaining({
         language: "zh-CN",
-        labels: expect.objectContaining({ play: "zh-CN:common.play" }),
+        labels: expect.objectContaining({
+          play: "zh-CN:common.play",
+          openMiniPlayer: "zh-CN:miniPlayer.open",
+          closeMiniPlayer: "zh-CN:miniPlayer.close",
+        }),
       }),
     );
     for (const language of ["en", "zh-CN"]) {
@@ -249,7 +254,11 @@ describe("Nav native lifecycle setup", () => {
       expect(nav.service.syncConfig).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({
           language,
-          labels: expect.objectContaining({ play: `${language}:common.play` }),
+          labels: expect.objectContaining({
+            play: `${language}:common.play`,
+            openMiniPlayer: `${language}:miniPlayer.open`,
+            closeMiniPlayer: `${language}:miniPlayer.close`,
+          }),
         }),
       );
     }
@@ -616,6 +625,43 @@ describe("Nav native lifecycle setup", () => {
     nav.unmount();
     await flush();
   });
+  it("托盘无歌曲也能打开迷你播放器，沿用最小化设置并拒绝旧会话事件", async () => {
+    const open = vi.fn().mockResolvedValue(1);
+    Reflect.set(mocks.platform, "miniPlayer", {
+      open,
+      publish: vi.fn().mockResolvedValue(undefined),
+      onClosed: () => () => {},
+      onCommand: () => () => {},
+    });
+    const nav = mountNav();
+    mocks.music.playSong = { id: "", path: "" };
+    await flush();
+    await vi.dynamicImportSettled();
+    await flush();
+    expect(nav.service.ready).toHaveBeenCalledWith(
+      expect.objectContaining({ miniPlayerAvailable: false }),
+    );
+    expect(nav.service.syncConfig).toHaveBeenCalledWith(
+      expect.objectContaining({ miniPlayerAvailable: true }),
+    );
+    const request = (epoch: number) => {
+      nav.actions.forEach((handler) =>
+        handler({ epoch, revision: 0, trackKey: "", action: "open-mini-player" }),
+      );
+    };
+    request(2);
+    expect(open).not.toHaveBeenCalled();
+    request(1);
+    expect(open).toHaveBeenLastCalledWith(expect.objectContaining({ trackKey: "" }), false);
+    await flush();
+    mocks.setting.miniPlayerMinimizeMain = true;
+    request(1);
+    expect(open).toHaveBeenLastCalledWith(expect.objectContaining({ trackKey: "" }), true);
+    nav.unmount();
+    request(1);
+    expect(open).toHaveBeenCalledTimes(2);
+  });
+
   it("托盘设置不依赖歌曲，卸载后的迟到导入不会打开设置", async () => {
     mocks.openSetting.mockClear();
     const nav = mountNav();

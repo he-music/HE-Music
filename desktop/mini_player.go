@@ -109,6 +109,7 @@ func (m *DesktopMiniPlayer) Open(ctx context.Context, snapshot MiniPlayerSnapsho
 			minimizeMainOnShow: minimizeMain,
 		}
 		m.current = current
+		defer desktopLifecycle.updateMenu()
 		return m.openWindow(current)
 	})
 	return generation, err
@@ -327,6 +328,7 @@ func (m *DesktopMiniPlayer) closeWindow(current *miniPlayerWindow, failed bool) 
 		return
 	}
 	m.current = nil
+	desktopLifecycle.updateMenu()
 	if current.timer != nil {
 		current.timer.Stop()
 		current.timer = nil

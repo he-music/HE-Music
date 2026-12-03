@@ -86,6 +86,38 @@ func TestTrayMenuCapturedStateAndRecovery(t *testing.T) {
 	}
 }
 
+func TestTrayMiniPlayerCommandUsesWindowIdentityNotPlayback(t *testing.T) {
+	for _, command := range []trayMenuCommand{trayOpenMiniPlayer, trayCloseMiniPlayer} {
+		captured := trayMenuState{
+			ready: true, miniPlayerAvailable: true,
+			playback: TrayPlaybackState{Epoch: 1, Revision: 1},
+		}
+		if command == trayCloseMiniPlayer {
+			captured.miniPlayerGeneration = 1
+		}
+		current := captured
+		current.playback.Revision++
+		current.playback.TrackKey = "new track"
+		if !trayMenuCommandCurrent(captured, current, command) {
+			t.Fatal("playback change invalidated a mini player command")
+		}
+		current.miniPlayerGeneration++
+		if trayMenuCommandCurrent(captured, current, command) {
+			t.Fatal("mini player command survived a window replacement")
+		}
+		current = captured
+		current.playback.Epoch++
+		if trayMenuCommandCurrent(captured, current, command) {
+			t.Fatal("mini player command survived a shell replacement")
+		}
+		current = captured
+		current.miniPlayerAvailable = false
+		if trayMenuCommandCurrent(captured, current, command) {
+			t.Fatal("mini player command survived loss of availability")
+		}
+	}
+}
+
 func TestTrayMenuCommandMapping(t *testing.T) {
 	var session traySession
 	epoch, err := session.begin()

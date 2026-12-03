@@ -302,6 +302,10 @@ func (l *DesktopLifecycle) hide() error {
 	if !l.state.ready() || !l.state.tray || l.main == nil || l.main.IsDestroyed() {
 		return errors.New("hiding requires a ready main page and an available tray")
 	}
+	// Hiding explicitly supersedes any minimization owned by the mini player.
+	if current := desktopMiniPlayer.current; current != nil {
+		current.minimizedMain = false
+	}
 	l.main.Hide()
 	return nil
 }
@@ -411,17 +415,21 @@ func (l *DesktopLifecycle) updateMenu() {
 	}
 	playback := l.traySession.snapshot()
 	state := trayMenuState{
-		playback:        playback,
-		labels:          l.state.config.Labels,
-		ready:           l.state.ready(),
-		hasSong:         playback.HasSong,
-		playing:         playback.Playing,
-		canHide:         l.state.ready() && l.state.tray,
-		lyricsAvailable: l.lyricsReady(),
-		lyricsVisible:   desktopLyrics.state.window.Visible,
-		lyricsPending:   desktopLyrics.state.window.Pending,
-		lyricsLocked:    desktopLyrics.state.window.Locked,
-		icons:           l.menuIcons.get(trayMenuIconStyleForPlatform(runtime.GOOS, mygo.Theme.IsDark())),
+		playback:            playback,
+		labels:              l.state.config.Labels,
+		ready:               l.state.ready(),
+		hasSong:             playback.HasSong,
+		playing:             playback.Playing,
+		canHide:             l.state.ready() && l.state.tray,
+		miniPlayerAvailable: l.state.ready() && l.state.config.MiniPlayerAvailable,
+		lyricsAvailable:     l.lyricsReady(),
+		lyricsVisible:       desktopLyrics.state.window.Visible,
+		lyricsPending:       desktopLyrics.state.window.Pending,
+		lyricsLocked:        desktopLyrics.state.window.Locked,
+		icons:               l.menuIcons.get(trayMenuIconStyleForPlatform(runtime.GOOS, mygo.Theme.IsDark())),
+	}
+	if current := desktopMiniPlayer.current; current != nil && l.state.owns(current.owner) {
+		state.miniPlayerGeneration = current.view.Generation
 	}
 	if l.menu != nil && l.menuState == state {
 		return
@@ -430,7 +438,7 @@ func (l *DesktopLifecycle) updateMenu() {
 		if !trayMenuCommandCurrent(state, l.menuState, command) {
 			return
 		}
-		l.dispatchTrayCommand(command, state.playback)
+		l.dispatchTrayCommand(command, state)
 	}))
 	l.menuState = state
 	l.tray.SetMenu(l.menu)

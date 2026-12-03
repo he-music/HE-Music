@@ -7,6 +7,8 @@ type trayMenuCommand uint8
 const (
 	trayShowMain trayMenuCommand = iota
 	trayHideMain
+	trayOpenMiniPlayer
+	trayCloseMiniPlayer
 	trayPrevious
 	trayToggle
 	trayNext
@@ -23,17 +25,19 @@ const (
 )
 
 type trayMenuState struct {
-	playback        TrayPlaybackState
-	labels          LifecycleLabels
-	ready           bool
-	hasSong         bool
-	playing         bool
-	canHide         bool
-	lyricsAvailable bool
-	lyricsVisible   bool
-	lyricsPending   bool
-	lyricsLocked    bool
-	icons           *trayMenuIcons
+	playback             TrayPlaybackState
+	labels               LifecycleLabels
+	ready                bool
+	hasSong              bool
+	playing              bool
+	canHide              bool
+	miniPlayerAvailable  bool
+	miniPlayerGeneration uint64
+	lyricsAvailable      bool
+	lyricsVisible        bool
+	lyricsPending        bool
+	lyricsLocked         bool
+	icons                *trayMenuIcons
 }
 
 // This constructs data only: focused windows and native resources are not consulted.
@@ -52,6 +56,10 @@ func buildTrayMenuItems(state trayMenuState, dispatch func(trayMenuCommand)) []*
 		}
 	}
 	labels := state.labels
+	miniPlayerLabel, miniPlayerCommand := label(labels.OpenMiniPlayer, "打开迷你播放器"), trayOpenMiniPlayer
+	if state.miniPlayerGeneration != 0 {
+		miniPlayerLabel, miniPlayerCommand = label(labels.CloseMiniPlayer, "关闭迷你播放器"), trayCloseMiniPlayer
+	}
 	playingLabel, playingIcon := label(labels.Play, "播放"), "play"
 	if state.playing {
 		playingLabel, playingIcon = label(labels.Pause, "暂停"), "pause"
@@ -70,6 +78,7 @@ func buildTrayMenuItems(state trayMenuState, dispatch func(trayMenuCommand)) []*
 	return []*mygo.MenuItem{
 		{Label: label(labels.Show, "显示主窗口"), Icon: state.icons.get("music", false), Click: click(trayShowMain)},
 		{Label: label(labels.Hide, "隐藏主窗口"), Disabled: !state.canHide, Icon: state.icons.get("music", !state.canHide), Click: click(trayHideMain)},
+		{Label: miniPlayerLabel, Disabled: !state.miniPlayerAvailable, Icon: state.icons.get("music", !state.miniPlayerAvailable), Click: click(miniPlayerCommand)},
 		mygo.Separator(),
 		{Label: label(labels.Previous, "上一首"), Disabled: !playbackEnabled, Icon: state.icons.get("prev", !playbackEnabled), Click: click(trayPrevious)},
 		{Label: playingLabel, Disabled: !playbackEnabled, Icon: state.icons.get(playingIcon, !playbackEnabled), Click: click(trayToggle)},
@@ -90,7 +99,7 @@ func (l *DesktopLifecycle) lyricsReady() bool {
 		desktopLyrics.main == l.main && l.state.owns(desktopLyrics.state.owner)
 }
 
-func (l *DesktopLifecycle) dispatchTrayCommand(command trayMenuCommand, captured TrayPlaybackState) {
+func (l *DesktopLifecycle) dispatchTrayCommand(command trayMenuCommand, captured trayMenuState) {
 	// Unlock remains a native recovery action even while renderer revocation is queued.
 	switch command {
 	case trayShowMain:
@@ -103,14 +112,22 @@ func (l *DesktopLifecycle) dispatchTrayCommand(command trayMenuCommand, captured
 		_ = desktopLyrics.setLocked(false)
 		return
 	}
-	if !l.state.ready() || l.main == nil || l.main.IsDestroyed() || !l.traySession.matches(captured) {
+	if !l.state.ready() || l.main == nil || l.main.IsDestroyed() {
+		return
+	}
+	switch command {
+	case trayOpenMiniPlayer, trayCloseMiniPlayer:
+		l.dispatchTrayMiniPlayerCommand(command, captured)
+		return
+	}
+	if !l.traySession.matches(captured.playback) {
 		return
 	}
 	switch command {
 	case trayHideMain:
 		_ = l.hide()
 	case trayPrevious, trayToggle, trayNext, trayFavorite, trayModeRepeat, trayModeRepeatOnce, trayModeShuffle, traySettings:
-		request, err := trayRequestForCommand(&l.traySession, captured, command)
+		request, err := trayRequestForCommand(&l.traySession, captured.playback, command)
 		if err != nil {
 			return
 		}
@@ -129,6 +146,20 @@ func (l *DesktopLifecycle) dispatchTrayCommand(command trayMenuCommand, captured
 	case trayLockLyrics:
 		if l.lyricsReady() {
 			_ = desktopLyrics.setLocked(true)
+		}
+	}
+}
+
+func (l *DesktopLifecycle) dispatchTrayMiniPlayerCommand(command trayMenuCommand, captured trayMenuState) {
+	current := desktopMiniPlayer.current
+	switch command {
+	case trayOpenMiniPlayer:
+		if current == nil {
+			_ = desktopTrayAction.EmitPage(l.main.Page(), TrayRequest{Epoch: captured.playback.Epoch, Action: TrayOpenMiniPlayer})
+		}
+	case trayCloseMiniPlayer:
+		if current != nil && current.view.Generation == captured.miniPlayerGeneration && l.state.owns(current.owner) {
+			desktopMiniPlayer.closeWindow(current, false)
 		}
 	}
 }

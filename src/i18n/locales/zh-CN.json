@@ -629,6 +629,8 @@
   },
   "miniPlayer": {
     "title": "迷你播放器",
+    "open": "打开迷你播放器",
+    "close": "关闭迷你播放器",
     "minimize_main": "打开迷你播放器时最小化主窗口",
     "no_song": "暂无播放",
     "pin": "窗口置顶",

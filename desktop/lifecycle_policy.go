@@ -12,12 +12,13 @@ const (
 type TrayAction string
 
 const (
-	TrayPrevious     TrayAction = "previous"
-	TrayToggle       TrayAction = "toggle"
-	TrayNext         TrayAction = "next"
-	TrayOpenSettings TrayAction = "open-settings"
-	TrayFavorite     TrayAction = "set-favorite"
-	TraySetPlayMode  TrayAction = "set-play-mode"
+	TrayPrevious       TrayAction = "previous"
+	TrayToggle         TrayAction = "toggle"
+	TrayNext           TrayAction = "next"
+	TrayOpenSettings   TrayAction = "open-settings"
+	TrayOpenMiniPlayer TrayAction = "open-mini-player"
+	TrayFavorite       TrayAction = "set-favorite"
+	TraySetPlayMode    TrayAction = "set-play-mode"
 )
 
 type CloseResolution string
@@ -31,6 +32,8 @@ const (
 type LifecycleLabels struct {
 	Show                string `json:"show"`
 	Hide                string `json:"hide,omitempty"`
+	OpenMiniPlayer      string `json:"openMiniPlayer,omitempty"`
+	CloseMiniPlayer     string `json:"closeMiniPlayer,omitempty"`
 	Play                string `json:"play"`
 	Pause               string `json:"pause"`
 	Previous            string `json:"previous"`
@@ -49,11 +52,12 @@ type LifecycleLabels struct {
 }
 
 type LifecycleConfig struct {
-	ShowCloseAppTip bool            `json:"showCloseAppTip"`
-	CloseAppMethod  CloseAppMethod  `json:"closeAppMethod"`
-	Language        string          `json:"language,omitempty"`
-	ThemeSource     string          `json:"themeSource,omitempty"`
-	Labels          LifecycleLabels `json:"labels"`
+	ShowCloseAppTip     bool            `json:"showCloseAppTip"`
+	CloseAppMethod      CloseAppMethod  `json:"closeAppMethod"`
+	Language            string          `json:"language,omitempty"`
+	ThemeSource         string          `json:"themeSource,omitempty"`
+	MiniPlayerAvailable bool            `json:"miniPlayerAvailable,omitzero"`
+	Labels              LifecycleLabels `json:"labels"`
 }
 
 type LifecycleStatus struct {

@@ -184,12 +184,15 @@ export interface LifecycleConfig {
   closeAppMethod: CloseAppMethod;
   language?: string;
   themeSource?: string;
+  miniPlayerAvailable?: boolean;
   labels: LifecycleLabels;
 }
 
 export interface LifecycleLabels {
   show: string;
   hide?: string;
+  openMiniPlayer?: string;
+  closeMiniPlayer?: string;
   play: string;
   pause: string;
   previous: string;
@@ -737,7 +740,7 @@ export interface TaskbarState {
   labels: TaskbarLabels;
 }
 
-export type TrayAction = "previous" | "toggle" | "next" | "open-settings" | "set-favorite" | "set-play-mode";
+export type TrayAction = "previous" | "toggle" | "next" | "open-settings" | "open-mini-player" | "set-favorite" | "set-play-mode";
 
 export type TrayPlayMode = "repeat" | "repeat-once" | "shuffle";
 

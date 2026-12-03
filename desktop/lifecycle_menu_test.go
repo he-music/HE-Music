@@ -70,11 +70,16 @@ func TestLifecycleMenuStateAndNativeRecovery(t *testing.T) {
 func TestLifecycleMenuLocalizedLabels(t *testing.T) {
 	labels := LifecycleLabels{
 		Show: "show", Hide: "hide", Play: "play", Pause: "pause", Previous: "previous", Next: "next",
+		OpenMiniPlayer: "open mini player", CloseMiniPlayer: "close mini player",
 		ShowLyrics: "show lyrics", HideLyrics: "hide lyrics", LockLyrics: "lock lyrics", UnlockLyrics: "unlock lyrics",
 		Settings: "settings", Quit: "quit",
 	}
 	for _, locked := range []bool{false, true} {
-		items := buildTrayMenuItems(trayMenuState{labels: labels, lyricsVisible: locked, lyricsLocked: locked, playing: locked}, nil)
+		state := trayMenuState{labels: labels, lyricsVisible: locked, lyricsLocked: locked, playing: locked}
+		if locked {
+			state.miniPlayerGeneration = 1
+		}
+		items := buildTrayMenuItems(state, nil)
 		seen := map[string]bool{}
 		for _, item := range items {
 			if item.Label != "" {
@@ -83,14 +88,42 @@ func TestLifecycleMenuLocalizedLabels(t *testing.T) {
 		}
 		want := []string{"show", "hide", "previous", "next", "settings", "quit"}
 		if locked {
-			want = append(want, "pause", "hide lyrics", "unlock lyrics")
+			want = append(want, "pause", "hide lyrics", "unlock lyrics", "close mini player")
 		} else {
-			want = append(want, "play", "show lyrics", "lock lyrics")
+			want = append(want, "play", "show lyrics", "lock lyrics", "open mini player")
 		}
 		for _, label := range want {
 			if !seen[label] {
 				t.Fatalf("missing localized label %q", label)
 			}
 		}
+	}
+}
+
+func TestTrayMiniPlayerMenuItem(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		available  bool
+		generation uint64
+		label      string
+		command    trayMenuCommand
+	}{
+		{"unavailable", false, 0, "打开迷你播放器", trayOpenMiniPlayer},
+		{"closed without a song", true, 0, "打开迷你播放器", trayOpenMiniPlayer},
+		{"open or opening", true, 1, "关闭迷你播放器", trayCloseMiniPlayer},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			state := trayMenuState{ready: tc.available, miniPlayerAvailable: tc.available, miniPlayerGeneration: tc.generation}
+			var commands []trayMenuCommand
+			items := buildTrayMenuItems(state, func(command trayMenuCommand) { commands = append(commands, command) })
+			item := items[2]
+			requireTestEqual(t, item.Label, tc.label)
+			requireTestEqual(t, item.Disabled, !tc.available)
+			if tc.available {
+				item.Click(item, nil)
+				requireTestEqual(t, len(commands), 1)
+				requireTestEqual(t, commands[0], tc.command)
+			}
+		})
 	}
 }

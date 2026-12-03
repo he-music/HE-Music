@@ -629,6 +629,8 @@
   },
   "miniPlayer": {
     "title": "Mini player",
+    "open": "Open mini player",
+    "close": "Close mini player",
     "minimize_main": "Minimize the main window when opening the mini player",
     "no_song": "Nothing playing",
     "pin": "Keep on top",

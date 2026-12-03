@@ -7,6 +7,10 @@ func trayMenuCommandCurrent(captured, current trayMenuState, command trayMenuCom
 	switch command {
 	case trayShowMain, trayQuit, trayUnlockLyrics:
 		return true
+	case trayOpenMiniPlayer, trayCloseMiniPlayer:
+		return current.ready && current.miniPlayerAvailable && captured.miniPlayerAvailable &&
+			validTrayNumber(current.playback.Epoch) && captured.playback.Epoch == current.playback.Epoch &&
+			captured.miniPlayerGeneration == current.miniPlayerGeneration
 	default:
 		// A palette change rebuilds the menu without changing its command owner.
 		captured.icons = current.icons

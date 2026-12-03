@@ -1,4 +1,13 @@
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, watch, type Ref } from "vue";
+import {
+  computed,
+  inject,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  shallowRef,
+  watch,
+  type Ref,
+} from "vue";
 import { useI18n } from "vue-i18n";
 import { useSettingStore, useStatusStore } from "@/stores";
 import { platform } from "@/platform";
@@ -101,19 +110,24 @@ export function useDesktopLifecycle(ui: {
   const subscriptions: Array<() => void> = [];
   const reportFailure = (error: unknown) => console.error("桌面生命周期操作失败", error);
   const appearanceThemeSource = inject(appearanceThemeSourceKey, undefined);
-  let miniPlayer: typeof miniPlayerSession.value;
+  const miniPlayer = shallowRef<typeof miniPlayerSession.value>();
+  let trayEpoch = 0;
   const stopMiniPlayer = () => {
-    miniPlayer?.dispose();
-    if (miniPlayerSession.value === miniPlayer) miniPlayerSession.value = undefined;
+    miniPlayer.value?.dispose();
+    if (miniPlayerSession.value === miniPlayer.value) miniPlayerSession.value = undefined;
+    miniPlayer.value = undefined;
   };
   const config = computed<LifecycleConfig>(() => ({
     showCloseAppTip: setting.showCloseAppTip,
     closeAppMethod: setting.closeAppMethod === "hide" ? "hide" : "exit",
     language: locale.value,
     themeSource: appearanceThemeSource?.value ?? "system",
+    miniPlayerAvailable: miniPlayer.value !== undefined,
     labels: {
       show: t("nav.show_main_window"),
       hide: t("nav.hide_main_window"),
+      openMiniPlayer: t("miniPlayer.open"),
+      closeMiniPlayer: t("miniPlayer.close"),
       showLyrics: t("nav.show_desktop_lyrics"),
       hideLyrics: t("nav.hide_desktop_lyrics"),
       lockLyrics: t("nav.lock_desktop_lyrics"),
@@ -174,16 +188,26 @@ export function useDesktopLifecycle(ui: {
               reportFailure(error);
             });
           }),
-          lifecycle.onTrayAction(tray.handle),
+          lifecycle.onTrayAction((request) => {
+            if (request.action === "open-mini-player") {
+              // 窗口操作只关联主壳会话，不受托盘歌曲快照更新影响。
+              if (!disposed && trayEpoch > 0 && request.epoch === trayEpoch) {
+                void miniPlayer.value?.open(setting.miniPlayerMinimizeMain === true);
+              }
+              return;
+            }
+            tray.handle(request);
+          }),
         );
         const initialConfig = config.value;
         const nativeStatus = await lifecycle.ready(initialConfig);
         if (disposed) return;
+        trayEpoch = nativeStatus.epoch;
         if (platform.kind === "mygo" && platform.miniPlayer) {
           try {
             const { createShellMiniPlayerSession } = await import("./shellMiniPlayer");
             if (disposed) return;
-            miniPlayer = createShellMiniPlayerSession(
+            miniPlayer.value = createShellMiniPlayerSession(
               platform.miniPlayer,
               () => ({ language: locale.value, theme: appearanceThemeSource?.value ?? "system" }),
               (error) => {
@@ -191,7 +215,7 @@ export function useDesktopLifecycle(ui: {
                 window.$message?.error(t("miniPlayer.operation_failed"));
               },
             );
-            miniPlayerSession.value = miniPlayer;
+            miniPlayerSession.value = miniPlayer.value;
           } catch (error) {
             console.error("迷你播放器初始化失败", error);
           }
