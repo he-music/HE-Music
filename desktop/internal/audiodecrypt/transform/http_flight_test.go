@@ -1,4 +1,4 @@
-// 与后端 pkg/um/soda/http_flight_test.go 同步的并发回归测试。
+// 保留整文件回退时的并发取消回归测试。
 package transform
 
 import (
@@ -15,6 +15,21 @@ import (
 type flightRoundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f flightRoundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func loadFallbackFixture(ctx context.Context, s *AudioServer, auth string) ([]byte, error) {
+	p, err := Parse(auth)
+	if err != nil {
+		return nil, err
+	}
+	return s.load(ctx, [32]byte{}, func() ([]byte, error) {
+		res, err := s.fetch(ctx, http.MethodGet, "http://audio.example/song", p)
+		if err != nil {
+			return nil, err
+		}
+		defer res.Body.Close()
+		return s.decodeSampleFallback(ctx, &boundedAudioReader{src: res.Body, remaining: maxAudioBytes}, p)
+	})
+}
 
 func TestAudioFlightCancellation(t *testing.T) {
 	for _, test := range []struct {
@@ -55,7 +70,7 @@ func TestAudioFlightCancellation(t *testing.T) {
 				waiter, cancelWaiter := context.WithCancel(context.Background())
 				defer cancelWaiter()
 				load := func(ctx context.Context, results chan<- result) {
-					data, err := server.load(ctx, [32]byte{}, "http://audio.example/song", auth)
+					data, err := loadFallbackFixture(ctx, server, auth)
 					results <- result{data, err}
 				}
 				go load(owner, ownerResult)
@@ -113,7 +128,7 @@ func TestAudioFlightPanicReleasesWaiters(t *testing.T) {
 				t.Error("expected upstream panic")
 			}
 		}()
-		_, _ = server.load(context.Background(), [32]byte{}, "http://audio.example/song", auth)
+		_, _ = loadFallbackFixture(t.Context(), server, auth)
 	}()
 	if flight == nil || len(server.flights) != 0 || len(server.decode) != 0 {
 		t.Fatal("panicking flight was not released")

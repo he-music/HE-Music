@@ -175,7 +175,7 @@ func sampleGatewayFixture(t *testing.T) ([]byte, string) {
 	return file, encoded
 }
 
-func TestGatewayAudioSodaDownloadsOnceThenServesPlaintextRanges(t *testing.T) {
+func TestGatewayAudioSodaFullStreamThenServesPlaintextRanges(t *testing.T) {
 	file, auth := sampleGatewayFixture(t)
 	params, err := transform.Parse(auth)
 	if err != nil {
@@ -207,6 +207,10 @@ func TestGatewayAudioSodaDownloadsOnceThenServesPlaintextRanges(t *testing.T) {
 	if response.StatusCode != http.StatusOK || data != "" || downloads.Load() != 0 {
 		t.Fatal("HEAD downloaded soda samples")
 	}
+	response, data = gatewayRequest(t, http.MethodGet, local, "", map[string]string{"Range": "bytes=0-"})
+	if response.StatusCode != http.StatusPartialContent || data != string(expected) {
+		t.Fatal("invalid full soda plaintext range")
+	}
 	for _, interval := range [][2]int{{10, 20}, {30, 40}} {
 		response, data = gatewayRequest(t, http.MethodGet, local, "", map[string]string{"Range": fmt.Sprintf("bytes=%d-%d", interval[0], interval[1]-1)})
 		if response.StatusCode != http.StatusPartialContent || data != string(expected[interval[0]:interval[1]]) {
@@ -231,7 +235,7 @@ func TestGatewayAudioConcurrentSampleCacheLifecycle(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		g := &NetworkGateway{}
 		var downloads atomic.Int32
-		for batch, wantDownloads := range []int32{1, 1, 2} {
+		for batch, wantDownloads := range []int32{4, 5, 9} {
 			if batch == 2 {
 				// 与网关重新启动时相同，下一批请求使用新的音频缓存。
 				g.mu.Lock()
@@ -254,7 +258,7 @@ func TestGatewayAudioConcurrentSampleCacheLifecycle(t *testing.T) {
 					g.serveAudio(responses[i], r, media)
 				})
 			}
-			// 首次加载停在上游，其他请求应等待同一次加载；缓存命中则直接完成。
+			// 冷缓存短 Range 独立流式返回，不等待别的请求下载整首；热缓存不访问上游。
 			synctest.Wait()
 			gotDownloads := downloads.Load()
 			close(release)
@@ -265,6 +269,14 @@ func TestGatewayAudioConcurrentSampleCacheLifecycle(t *testing.T) {
 			for i, response := range responses {
 				if response.Code != http.StatusPartialContent || !bytes.Equal(response.Body.Bytes(), expected[10:20]) {
 					t.Fatalf("batch %d request %d: status=%d data=%q", batch, i, response.Code, response.Body.Bytes())
+				}
+			}
+			if batch == 0 {
+				full := httptest.NewRecorder()
+				r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, gatewayAudioURL("http://gateway", "https://audio.example/song", auth, "m4a"), nil)
+				g.serveAudio(full, r, media)
+				if full.Code != http.StatusOK || !bytes.Equal(full.Body.Bytes(), expected) || downloads.Load() != wantDownloads+1 {
+					t.Fatal("full response did not populate the audio cache")
 				}
 			}
 		}

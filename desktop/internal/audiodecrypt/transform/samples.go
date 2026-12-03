@@ -21,57 +21,21 @@ func DecryptSamples(data []byte, p Parameters, inPlace bool) ([]byte, error) {
 }
 
 func decryptAudio(fileData, keyBytes []byte, inPlace bool) ([]byte, error) {
-	moov, err := findBox(fileData, "moov", 0, len(fileData))
-	if err != nil {
-		return nil, errors.New("moov box not found")
-	}
-
-	stbl, err := findSampleTable(fileData, moov)
+	layout, err := parseSampleLayout(fileData)
 	if err != nil {
 		return nil, err
 	}
-
-	stsz, err := findBox(fileData, "stsz", stbl.offset+stbl.headerSize, stbl.offset+stbl.size)
-	if err != nil {
-		return nil, errors.New("stsz box not found")
-	}
-	sampleSizes := parseStsz(stsz.data)
-	if len(sampleSizes) == 0 {
-		return nil, errors.New("invalid MP4 sample sizes")
-	}
-
-	senc, err := findBox(fileData, "senc", moov.offset+moov.headerSize, moov.offset+moov.size)
-	if err != nil {
-		senc, err = findBox(fileData, "senc", stbl.offset+stbl.headerSize, stbl.offset+stbl.size)
-	}
-	if err != nil {
-		return nil, errors.New("senc box not found")
-	}
-	sencSamples := parseSenc(senc.data, defaultPerSampleIVSize(fileData, stbl.offset, stbl.offset+stbl.size))
-	if len(sencSamples) != len(sampleSizes) {
-		return nil, errors.New("invalid MP4 sample encryption table")
-	}
-
 	mdat, err := findBox(fileData, "mdat", 0, len(fileData))
 	if err != nil {
 		return nil, errors.New("mdat box not found")
 	}
-
 	block, err := aes.NewCipher(keyBytes)
 	if err != nil {
 		return nil, err
 	}
-
 	// 先校验全部样本边界，失败时不修改输入，也不复制整份无效文件。
-	remaining := mdat.size - mdat.headerSize
-	for _, size := range sampleSizes {
-		if uint64(size) > uint64(remaining) {
-			return nil, errors.New("MP4 sample exceeds audio data")
-		}
-		remaining -= int(size)
-	}
-	if remaining != 0 {
-		return nil, errors.New("decrypted size mismatch")
+	if _, err := validateSampleSizes(layout.sizes, int64(mdat.size-mdat.headerSize)); err != nil {
+		return nil, err
 	}
 
 	decryptedData := fileData
@@ -79,21 +43,78 @@ func decryptAudio(fileData, keyBytes []byte, inPlace bool) ([]byte, error) {
 		decryptedData = bytes.Clone(fileData)
 	}
 	readPtr := mdat.offset + mdat.headerSize
-	for i, size := range sampleSizes {
+	for i, size := range layout.sizes {
 		chunk := decryptedData[readPtr : readPtr+int(size)]
-		decryptSencSampleInto(block, chunk, chunk, &sencSamples[i])
+		decryptSencSampleInto(block, chunk, chunk, &layout.encryption[i])
 		readPtr += int(size)
 	}
-	stsd, err := findBox(fileData, "stsd", stbl.offset+stbl.headerSize, stbl.offset+stbl.size)
-	if err == nil {
-		stsdOffset := stsd.offset
-		stsdData := decryptedData[stsdOffset : stsdOffset+stsd.size]
-		if idx := bytes.Index(stsdData, []byte("enca")); idx != -1 {
-			copy(stsdData[idx:], encryptedSampleOriginalFormat(stsdData))
-		}
-	}
-
+	layout.restoreFormat(decryptedData)
 	return decryptedData, nil
+}
+
+type sampleLayout struct {
+	table      *mp4Box
+	sizes      []uint32
+	encryption []encryptedSample
+}
+
+func parseSampleLayout(data []byte) (sampleLayout, error) {
+	moov, err := findBox(data, "moov", 0, len(data))
+	if err != nil {
+		return sampleLayout{}, errors.New("moov box not found")
+	}
+	stbl, err := findSampleTable(data, moov)
+	if err != nil {
+		return sampleLayout{}, err
+	}
+	tableStart, tableEnd := stbl.offset+stbl.headerSize, stbl.offset+stbl.size
+	stsz, err := findBox(data, "stsz", tableStart, tableEnd)
+	if err != nil {
+		return sampleLayout{}, errors.New("stsz box not found")
+	}
+	sizes := parseStsz(stsz.data)
+	if len(sizes) == 0 {
+		return sampleLayout{}, errors.New("invalid MP4 sample sizes")
+	}
+	senc, err := findBox(data, "senc", moov.offset+moov.headerSize, moov.offset+moov.size)
+	if err != nil {
+		senc, err = findBox(data, "senc", tableStart, tableEnd)
+	}
+	if err != nil {
+		return sampleLayout{}, errors.New("senc box not found")
+	}
+	encryption := parseSenc(senc.data, defaultPerSampleIVSize(data, stbl.offset, tableEnd))
+	if len(encryption) != len(sizes) {
+		return sampleLayout{}, errors.New("invalid MP4 sample encryption table")
+	}
+	return sampleLayout{table: stbl, sizes: sizes, encryption: encryption}, nil
+}
+
+func validateSampleSizes(sizes []uint32, remaining int64) (int, error) {
+	var largest uint32
+	for _, size := range sizes {
+		remaining -= int64(size)
+		if remaining < 0 {
+			return 0, errors.New("MP4 sample exceeds audio data")
+		}
+		largest = max(largest, size)
+	}
+	if remaining != 0 {
+		return 0, errors.New("decrypted size mismatch")
+	}
+	return int(largest), nil
+}
+
+func (layout sampleLayout) restoreFormat(data []byte) {
+	stbl := layout.table
+	stsd, err := findBox(data, "stsd", stbl.offset+stbl.headerSize, stbl.offset+stbl.size)
+	if err != nil {
+		return
+	}
+	stsdData := data[stsd.offset : stsd.offset+stsd.size]
+	if idx := bytes.Index(stsdData, []byte("enca")); idx != -1 {
+		copy(stsdData[idx:], encryptedSampleOriginalFormat(stsdData))
+	}
 }
 
 func findSampleTable(fileData []byte, moov *mp4Box) (*mp4Box, error) {

@@ -31,7 +31,7 @@ func ServeAudioRequest(w http.ResponseWriter, r *http.Request, client *http.Clie
 			http.Error(w, "audio unavailable", http.StatusServiceUnavailable)
 			return
 		}
-		samples.ServeAudio(w, r, target.String(), r.URL.Query().Get("audio_params"))
+		samples.serveAudio(w, r, target.String(), r.URL.Query().Get("audio_params"), &p)
 		return
 	}
 	serveStreamAudio(w, r, client, target, p)

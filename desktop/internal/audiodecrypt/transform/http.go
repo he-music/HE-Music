@@ -8,11 +8,11 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -33,15 +33,16 @@ type audioEntry struct {
 // AudioServer bounds both decoding and slow response readers. Cached plaintext
 // is immutable and keyed by the complete upstream URL and all prepared parameters.
 type AudioServer struct {
-	client   *http.Client
-	options  AudioOptions
-	requests chan struct{}
-	decode   chan struct{}
-	mu       sync.Mutex
-	entries  map[[32]byte]*list.Element
-	flights  map[[32]byte]*audioFlight
-	lru      *list.List
-	bytes    int64
+	client         *http.Client
+	options        AudioOptions
+	requests       chan struct{}
+	decode         chan struct{}
+	mu             sync.Mutex
+	entries        map[[32]byte]*list.Element
+	flights        map[[32]byte]*audioFlight
+	lru            *list.List
+	bytes          int64
+	cacheFillBytes atomic.Int64
 }
 
 func NewAudioServer(client *http.Client, options AudioOptions) (*AudioServer, error) {
@@ -66,6 +67,10 @@ func ServeAudio(w http.ResponseWriter, r *http.Request, client *http.Client, raw
 }
 
 func (s *AudioServer) ServeAudio(w http.ResponseWriter, r *http.Request, rawURL, auth string) {
+	s.serveAudio(w, r, rawURL, auth, nil)
+}
+
+func (s *AudioServer) serveAudio(w http.ResponseWriter, r *http.Request, rawURL, auth string, prepared *Parameters) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -80,19 +85,26 @@ func (s *AudioServer) ServeAudio(w http.ResponseWriter, r *http.Request, rawURL,
 		return
 	}
 	key := sha256.Sum256([]byte(rawURL + "\x00" + auth))
-	data := s.cached(key)
-	if data == nil && r.Method == http.MethodHead {
-		s.serveHead(w, r, rawURL, auth)
+	if data := s.cached(key); data != nil {
+		serveDecodedAudio(w, r, data)
 		return
 	}
-	if data == nil {
-		var err error
-		data, err = s.load(r.Context(), key, rawURL, auth)
-		if err != nil {
-			http.Error(w, "audio upstream or decryption unavailable", http.StatusBadGateway)
+	if prepared == nil {
+		p, err := Parse(auth)
+		if err != nil || p.Kind != SampleCTR {
+			http.Error(w, "invalid sample parameters", http.StatusBadGateway)
 			return
 		}
+		prepared = new(p)
 	}
+	if r.Method == http.MethodHead {
+		s.serveHead(w, r, rawURL, *prepared)
+		return
+	}
+	s.serveSampleAudio(w, r, key, rawURL, *prepared)
+}
+
+func serveDecodedAudio(w http.ResponseWriter, r *http.Request, data []byte) {
 	audioHeaders(w, r)
 	http.ServeContent(w, r, "audio.m4a", time.Time{}, bytes.NewReader(data))
 }
@@ -103,7 +115,7 @@ type audioFlight struct {
 	err  error
 }
 
-func (s *AudioServer) load(ctx context.Context, key [32]byte, rawURL, auth string) ([]byte, error) {
+func (s *AudioServer) load(ctx context.Context, key [32]byte, decode func() ([]byte, error)) ([]byte, error) {
 	for {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -124,57 +136,27 @@ func (s *AudioServer) load(ctx context.Context, key [32]byte, rawURL, auth strin
 		flight := &audioFlight{done: make(chan struct{}), err: errors.New("audio load interrupted")}
 		s.flights[key] = flight
 		s.mu.Unlock()
-		return s.loadFlight(ctx, key, rawURL, auth, flight)
+		return s.loadFlight(ctx, key, flight, decode)
 	}
 }
 
 // loadFlight 仅由创建 flight 的请求调用，函数退出时发布结果并释放等待者。
-func (s *AudioServer) loadFlight(ctx context.Context, key [32]byte, rawURL, auth string, flight *audioFlight) ([]byte, error) {
+func (s *AudioServer) loadFlight(ctx context.Context, key [32]byte, flight *audioFlight, decode func() ([]byte, error)) ([]byte, error) {
 	defer func() {
 		s.mu.Lock()
 		delete(s.flights, key)
 		close(flight.done)
 		s.mu.Unlock()
 	}()
-	flight.data, flight.err = s.download(ctx, key, rawURL, auth)
+	if data := s.cached(key); data != nil {
+		flight.data, flight.err = data, nil
+	} else {
+		flight.data, flight.err = decode()
+	}
 	if ctx.Err() != nil {
 		flight.data, flight.err = nil, ctx.Err()
 	}
 	return flight.data, flight.err
-}
-
-func (s *AudioServer) download(ctx context.Context, key [32]byte, rawURL, auth string) ([]byte, error) {
-	select {
-	case s.decode <- struct{}{}:
-		defer func() { <-s.decode }()
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	if data := s.cached(key); data != nil {
-		return data, nil
-	}
-	p, err := Parse(auth)
-	if err != nil || p.Kind != SampleCTR {
-		return nil, errors.New("invalid sample parameters")
-	}
-	resp, err := s.fetch(ctx, http.MethodGet, rawURL, p)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxAudioBytes+1))
-	if err != nil || len(data) > maxAudioBytes {
-		return nil, errors.New("could not read complete audio")
-	}
-	decoded, err := DecryptSamples(data, p, true)
-	if err != nil {
-		return nil, err
-	}
-	s.store(key, decoded, rawURL)
-	return decoded, nil
 }
 
 func (s *AudioServer) fetch(ctx context.Context, method, rawURL string, p Parameters) (*http.Response, error) {
@@ -186,6 +168,7 @@ func (s *AudioServer) fetch(ctx context.Context, method, rawURL string, p Parame
 		return nil, errors.New("invalid audio URL scheme")
 	}
 	req.Header.Set("User-Agent", p.UserAgent)
+	req.Header.Set("Accept-Encoding", "identity")
 	resp, err := s.client.Do(req)
 	if err != nil {
 		return nil, err
@@ -194,15 +177,14 @@ func (s *AudioServer) fetch(ctx context.Context, method, rawURL string, p Parame
 		_ = resp.Body.Close()
 		return nil, fmt.Errorf("invalid audio upstream response: %d", resp.StatusCode)
 	}
+	if _, err := AudioOffset(resp); err != nil {
+		_ = resp.Body.Close()
+		return nil, err
+	}
 	return resp, nil
 }
 
-func (s *AudioServer) serveHead(w http.ResponseWriter, r *http.Request, rawURL, auth string) {
-	p, err := Parse(auth)
-	if err != nil || p.Kind != SampleCTR {
-		http.Error(w, "invalid sample parameters", http.StatusBadGateway)
-		return
-	}
+func (s *AudioServer) serveHead(w http.ResponseWriter, r *http.Request, rawURL string, p Parameters) {
 	resp, err := s.fetch(r.Context(), http.MethodHead, rawURL, p)
 	if err != nil {
 		http.Error(w, "audio upstream unavailable", http.StatusBadGateway)
@@ -210,11 +192,11 @@ func (s *AudioServer) serveHead(w http.ResponseWriter, r *http.Request, rawURL, 
 	}
 	defer resp.Body.Close()
 	audioHeaders(w, r)
-	// Decryption preserves the MP4 byte length; HEAD need not fetch its samples.
+	// Decryption preserves the container byte length; HEAD need not fetch its body.
 	if resp.ContentLength >= 0 {
 		w.Header().Set("Content-Length", strconv.FormatInt(resp.ContentLength, 10))
+		w.Header().Set("Accept-Ranges", "bytes")
 	}
-	w.Header().Set("Accept-Ranges", "bytes")
 	w.WriteHeader(http.StatusOK)
 }
 
