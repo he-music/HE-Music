@@ -6,11 +6,16 @@
         show: musicStore.isHasPlayer && statusStore.showPlayBar,
         'mobile-layout': isMobilePlayBar,
         compact: !isDesktop,
+        playing: statusStore.playStatus,
       },
     ]"
   >
     <!-- 进度条 -->
-    <PlayerSlider />
+    <PlayerSlider>
+      <template v-if="showTidalParticles" #thumbDecoration="{ dragging, hasProgress }">
+        <TidalProgressParticles v-if="hasProgress" :active="dragging || statusStore.playStatus" />
+      </template>
+    </PlayerSlider>
     <!-- 信息 -->
     <div class="play-data">
       <!-- 封面 -->
@@ -216,8 +221,12 @@ import {
 import { usePlayer } from "@/utils/player";
 import { FeatureSupportFlag } from "@/api/platform";
 import { useI18n } from "vue-i18n";
-import { computed } from "vue";
+import { computed, defineAsyncComponent } from "vue";
 import { useMobile } from "@/composables/useMobile";
+
+const TidalProgressParticles = defineAsyncComponent(
+  () => import("@/components/Theme/TidalProgressParticles.vue"),
+);
 
 const { t } = useI18n();
 const player = usePlayer();
@@ -227,6 +236,14 @@ const musicStore = useMusicStore();
 const statusStore = useStatusStore();
 const settingStore = useSettingStore();
 const platformStore = usePlatformStore();
+
+const showTidalParticles = computed(
+  () =>
+    settingStore.immersiveSkin === "tidal-specimen" &&
+    musicStore.isHasPlayer &&
+    statusStore.showPlayBar &&
+    !statusStore.showFullPlayer,
+);
 
 const playerRef = ref<HTMLElement | null>(null);
 const { isSmallScreen, isMobilePlayBar, isDesktop } = useMobile();

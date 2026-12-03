@@ -17,7 +17,16 @@
     @dragstart="startDrag"
     @dragend="endDrag"
     @touchcancel="cancelDrag"
-  />
+  >
+    <template v-if="$slots.thumbDecoration" #thumb>
+      <div class="n-slider-handle" />
+      <slot
+        name="thumbDecoration"
+        :dragging="isDragging"
+        :has-progress="sliderProgress > 0 && statusStore.duration > 0"
+      />
+    </template>
+  </n-slider>
 </template>
 
 <script setup lang="ts">

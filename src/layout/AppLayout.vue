@@ -42,6 +42,7 @@
         />
       </div>
     </Transition>
+    <TidalSpecimenEffects v-if="settingStore.immersiveSkin === 'tidal-specimen'" />
     <!-- 主框架 -->
     <n-layout
       id="main"
@@ -128,12 +129,17 @@
 </template>
 
 <script setup lang="ts">
+import { defineAsyncComponent } from "vue";
 import { gatewayProxyUrl } from "@/platform/gateway";
 import { useMusicStore, useStatusStore, useSettingStore, useDataStore } from "@/stores";
 import { useMobile } from "@/composables/useMobile";
 import init from "@/utils/init";
 import blobURLManager from "@/utils/blob";
 import PlayerProvider from "@/components/Global/PlayerProvider.vue";
+
+const TidalSpecimenEffects = defineAsyncComponent(
+  () => import("@/components/Theme/TidalSpecimenEffects.vue"),
+);
 
 const musicStore = useMusicStore();
 const statusStore = useStatusStore();

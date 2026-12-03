@@ -138,18 +138,21 @@ it("在同一个原生单选组显示关闭和注册表中的所有皮肤缩略�
   }
 });
 
-it("选择及关闭沉浸皮肤不会修改播放器样式、背景或歌词设置", async () => {
-  const { setting, status, selectSkin } = fixture(false);
-  const initialSettings = { ...setting.$state };
+it.each(["ice-lake", "tidal-specimen"] as const)(
+  "选择及关闭沉浸皮肤 %s 不会修改播放器样式、背景或歌词设置",
+  async (skin) => {
+    const { setting, status, selectSkin } = fixture(false);
+    const initialSettings = { ...setting.$state };
 
-  await selectSkin("ice-lake");
-  expect(setting.$state).toEqual({ ...initialSettings, immersiveSkin: "ice-lake" });
-  expect(status.pureLyricMode).toBe(true);
+    await selectSkin(skin);
+    expect(setting.$state).toEqual({ ...initialSettings, immersiveSkin: skin });
+    expect(status.pureLyricMode).toBe(true);
 
-  await selectSkin("none");
-  expect(setting.$state).toEqual(initialSettings);
-  expect(status.pureLyricMode).toBe(true);
-});
+    await selectSkin("none");
+    expect(setting.$state).toEqual(initialSettings);
+    expect(status.pureLyricMode).toBe(true);
+  },
+);
 
 it.each([
   ["ice-lake", "dark"],
