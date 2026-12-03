@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"runtime"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -250,6 +251,7 @@ func (m *DesktopMiniPlayer) openWindow(current *miniPlayerWindow) (err error) {
 			current.ready = true
 			m.maybeShow(current)
 		}),
+		win.OnClose(func(*mygo.CloseEvent) { prepareMiniPlayerStateSave(win) }),
 		win.OnClosed(func() { m.closeWindow(current, false) }),
 		page.OnDidNavigate(func(string) {
 			if navigated || current.attached {
@@ -340,6 +342,7 @@ func (m *DesktopMiniPlayer) closeWindow(current *miniPlayerWindow, failed bool) 
 		off()
 	}
 	if current.win != nil && !current.win.IsDestroyed() {
+		prepareMiniPlayerStateSave(current.win)
 		current.win.Destroy()
 	}
 	if desktopLifecycle.state.owns(current.owner) && desktopLifecycle.main != nil && !desktopLifecycle.main.IsDestroyed() {
@@ -349,6 +352,14 @@ func (m *DesktopMiniPlayer) closeWindow(current *miniPlayerWindow, failed bool) 
 		_ = desktopMiniPlayerClose.EmitPage(desktopLifecycle.main.Page(), MiniPlayerClosed{
 			Generation: current.view.Generation, Failed: failed,
 		})
+	}
+}
+
+func prepareMiniPlayerStateSave(win *mygo.Window) {
+	if runtime.GOOS == "darwin" && win.IsMaximized() {
+		// AppKit reports this fixed-size window as zoomed, so mygo 0.11.1
+		// skips its position. Lift the native resize restriction only for close.
+		win.SetResizable(true)
 	}
 }
 
