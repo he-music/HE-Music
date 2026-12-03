@@ -12,8 +12,28 @@
   >
     <!-- 进度条 -->
     <PlayerSlider>
-      <template v-if="showTidalParticles" #thumbDecoration="{ dragging, hasProgress }">
+      <template
+        v-if="showProgressDecoration && settingStore.immersiveSkin === 'tidal-specimen'"
+        #thumbDecoration="{ dragging, hasProgress }"
+      >
         <TidalProgressParticles v-if="hasProgress" :active="dragging || statusStore.playStatus" />
+      </template>
+      <template
+        v-if="showProgressDecoration && settingStore.immersiveSkin === 'paper-kite-sky'"
+        #dragDecoration="{ active, direction }"
+      >
+        <Transition name="paper-kite-tail">
+          <svg
+            v-if="active"
+            class="paper-kite-progress-tail"
+            :data-direction="direction"
+            viewBox="0 0 14 12"
+            aria-hidden="true"
+          >
+            <path d="M 2 0 H 12 L 14 12 L 7 8 L 0 12 Z" />
+            <path class="paper-kite-tail-fold" d="M 7 0 H 12 L 14 12 L 7 8 Z" />
+          </svg>
+        </Transition>
       </template>
     </PlayerSlider>
     <!-- 信息 -->
@@ -237,12 +257,8 @@ const statusStore = useStatusStore();
 const settingStore = useSettingStore();
 const platformStore = usePlatformStore();
 
-const showTidalParticles = computed(
-  () =>
-    settingStore.immersiveSkin === "tidal-specimen" &&
-    musicStore.isHasPlayer &&
-    statusStore.showPlayBar &&
-    !statusStore.showFullPlayer,
+const showProgressDecoration = computed(
+  () => musicStore.isHasPlayer && statusStore.showPlayBar && !statusStore.showFullPlayer,
 );
 
 const playerRef = ref<HTMLElement | null>(null);

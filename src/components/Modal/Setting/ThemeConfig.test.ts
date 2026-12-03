@@ -138,7 +138,7 @@ it("在同一个原生单选组显示关闭和注册表中的所有皮肤缩略�
   }
 });
 
-it.each(["ice-lake", "tidal-specimen"] as const)(
+it.each(["ice-lake", "tidal-specimen", "paper-kite-sky"] as const)(
   "选择及关闭沉浸皮肤 %s 不会修改播放器样式、背景或歌词设置",
   async (skin) => {
     const { setting, status, selectSkin } = fixture(false);
@@ -157,6 +157,7 @@ it.each(["ice-lake", "tidal-specimen"] as const)(
 it.each([
   ["ice-lake", "dark"],
   ["apricot-bloom", "light"],
+  ["paper-kite-sky", "light"],
 ] as const)("切换预设皮肤 %s 时保留现有自定义背景与全局着色偏好", async (skin, mode) => {
   const { setting, status, data, globalSwitch, selectSkin } = fixture(false, "video");
   await selectSkin(skin);

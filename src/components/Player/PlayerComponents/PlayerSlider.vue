@@ -18,12 +18,19 @@
     @dragend="endDrag"
     @touchcancel="cancelDrag"
   >
-    <template v-if="$slots.thumbDecoration" #thumb>
+    <template v-if="$slots.thumbDecoration || $slots.dragDecoration" #thumb>
       <div class="n-slider-handle" />
       <slot
+        v-if="$slots.thumbDecoration"
         name="thumbDecoration"
         :dragging="isDragging"
         :has-progress="sliderProgress > 0 && statusStore.duration > 0"
+      />
+      <slot
+        v-if="$slots.dragDecoration"
+        name="dragDecoration"
+        :active="isDragging && statusStore.duration > 0"
+        :direction="dragDirection"
       />
     </template>
   </n-slider>
@@ -35,13 +42,20 @@ import { msToTime } from "@/utils/time";
 import { usePlayer } from "@/utils/player";
 import { useEventListener } from "@vueuse/core";
 
+type DragDirection = -1 | 0 | 1;
+
 withDefaults(defineProps<{ showTooltip?: boolean }>(), { showTooltip: true });
+const slots = defineSlots<{
+  thumbDecoration?(props: { dragging: boolean; hasProgress: boolean }): unknown;
+  dragDecoration?(props: { active: boolean; direction: DragDirection }): unknown;
+}>();
 
 const player = usePlayer();
 const statusStore = useStatusStore();
 
 // 拖动时的临时值
 const dragValue = ref(0);
+const dragDirection = ref<DragDirection>(0);
 // 是否拖动
 const isDragging = ref(false);
 let finishDrag: ReturnType<typeof player.beginProgressDrag> | undefined;
@@ -62,6 +76,9 @@ const sliderProgress = computed({
   set: (value) => {
     // 若为拖动中
     if (isDragging.value) {
+      if (slots.dragDecoration && value !== dragValue.value) {
+        dragDirection.value = value > dragValue.value ? 1 : -1;
+      }
       dragValue.value = value;
       return;
     }
@@ -75,6 +92,7 @@ const startDrag = () => {
   isDragging.value = true;
   // 立即赋值当前时间
   dragValue.value = statusStore.currentTime;
+  dragDirection.value = 0;
   finishDrag = player.beginProgressDrag();
 };
 

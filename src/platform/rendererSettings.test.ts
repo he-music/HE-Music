@@ -71,7 +71,7 @@ describe("rendererSettings", () => {
     );
     expect(() => validateSettingState({ skippedUpdateVersion: 204 })).toThrow();
   });
-  it.each(["ice-lake", "apricot-bloom"] as const)(
+  it.each(["ice-lake", "apricot-bloom", "paper-kite-sky"] as const)(
     "persists immersive skin %s and defaults to off for older settings",
     (skin) => {
       expect(validateSettingState({}).immersiveSkin).toBe("none");

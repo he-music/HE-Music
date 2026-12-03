@@ -1,6 +1,7 @@
 import type { GlobalThemeOverrides } from "naive-ui";
 import { apricotBloom } from "./apricotBloom";
 import { iceLake } from "./iceLake";
+import { paperKiteSky } from "./paperKiteSky";
 import { pineAfterRain } from "./pineAfterRain";
 import { tidalSpecimen } from "./tidalSpecimen";
 
@@ -17,6 +18,7 @@ export const immersiveSkins = [
   pineAfterRain,
   apricotBloom,
   tidalSpecimen,
+  paperKiteSky,
 ] as const satisfies readonly ImmersiveSkinPreset[];
 export type ImmersiveSkin = "none" | (typeof immersiveSkins)[number]["id"];
 

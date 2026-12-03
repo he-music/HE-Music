@@ -43,6 +43,7 @@
       </div>
     </Transition>
     <TidalSpecimenEffects v-if="settingStore.immersiveSkin === 'tidal-specimen'" />
+    <PaperKiteSkyEffects v-if="settingStore.immersiveSkin === 'paper-kite-sky'" />
     <!-- 主框架 -->
     <n-layout
       id="main"
@@ -139,6 +140,9 @@ import PlayerProvider from "@/components/Global/PlayerProvider.vue";
 
 const TidalSpecimenEffects = defineAsyncComponent(
   () => import("@/components/Theme/TidalSpecimenEffects.vue"),
+);
+const PaperKiteSkyEffects = defineAsyncComponent(
+  () => import("@/components/Theme/PaperKiteSkyEffects.vue"),
 );
 
 const musicStore = useMusicStore();

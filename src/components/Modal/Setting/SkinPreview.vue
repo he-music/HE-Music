@@ -10,6 +10,7 @@
 import { computed } from "vue";
 import apricotBloomScene from "@/assets/skins/apricot-bloom.webp";
 import iceLakeScene from "@/assets/skins/ice-lake.webp";
+import paperKiteSkyScene from "@/assets/skins/paper-kite-preview.webp";
 import pineAfterRainScene from "@/assets/skins/pine-after-rain.webp";
 import tidalSpecimenScene from "@/assets/skins/tidal-specimen.webp";
 import { getImmersiveSkin, type ImmersiveSkin } from "@/theme/skins";
@@ -19,6 +20,7 @@ const props = defineProps<{ skin: ImmersiveSkin }>();
 const skinScenes: Record<Exclude<ImmersiveSkin, "none">, string> = {
   "apricot-bloom": apricotBloomScene,
   "ice-lake": iceLakeScene,
+  "paper-kite-sky": paperKiteSkyScene,
   "pine-after-rain": pineAfterRainScene,
   "tidal-specimen": tidalSpecimenScene,
 };
