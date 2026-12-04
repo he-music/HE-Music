@@ -73,8 +73,8 @@
       <n-h3 prefix="bar"> {{ t("common.special_thanks") }} </n-h3>
       <n-flex :size="12" class="link">
         <n-card
-          v-for="(item, index) in contributors"
-          :key="index"
+          v-for="item in contributors"
+          :key="item.name"
           class="link-item"
           hoverable
           @click="openLink(item.url)"
@@ -82,7 +82,7 @@
           <n-flex vertical :gap="4">
             <n-text class="name" strong> {{ item.name }} </n-text>
             <n-text class="tip" :depth="3" style="font-size: 12px">
-              {{ item.description }}
+              {{ t(item.descriptionKey) }}
             </n-text>
           </n-flex>
         </n-card>
@@ -162,38 +162,54 @@ onScopeDispose(() => {
   active = false;
 });
 
+const SPLAYER_URL = "https://github.com/SPlayer-Dev/SPlayer";
+
 // 特别鸣谢
 const contributors = [
   {
     name: "SPlayer",
-    url: "https://github.com/imsyy/SPlayer",
-    description: "SPlayer",
+    url: SPLAYER_URL,
+    descriptionKey: "setting.about.credits.splayer",
   },
   {
-    name: "NeteaseCloudMusicApi",
-    url: "https://github.com/Binaryify/NeteaseCloudMusicApi",
-    description: "网易云音乐 API",
-  },
-  // https://github.com/neteasecloudmusicapienhanced/api-enhanced
-  {
-    name: "NeteaseCloudMusicApiEnhanced",
-    url: "https://github.com/neteasecloudmusicapienhanced/api-enhanced",
-    description: "网易云音乐 API 备份 + 增强",
+    name: "mygo",
+    url: "https://github.com/egoist/mygo",
+    descriptionKey: "setting.about.credits.mygo",
   },
   {
-    name: "YesPlayMusic",
-    url: "https://github.com/qier222/YesPlayMusic",
-    description: "高颜值的第三方网易云播放器",
-  },
-  {
-    name: "UnblockNeteaseMusic",
-    url: "https://github.com/UnblockNeteaseMusic/server",
-    description: "Revive unavailable songs for Netease Cloud Music",
+    name: "mpv",
+    url: "https://github.com/mpv-player/mpv",
+    descriptionKey: "setting.about.credits.mpv",
   },
   {
     name: "applemusic-like-lyrics",
     url: "https://github.com/Steve-xmh/applemusic-like-lyrics",
-    description: "类 Apple Music 歌词显示组件库",
+    descriptionKey: "setting.about.credits.amll",
+  },
+  {
+    name: "Folia",
+    url: "https://github.com/chthollyphile/folia-major",
+    descriptionKey: "setting.about.credits.folia",
+  },
+  {
+    name: "PixiJS",
+    url: "https://github.com/pixijs/pixijs",
+    descriptionKey: "setting.about.credits.pixijs",
+  },
+  {
+    name: "material-color-utilities",
+    url: "https://github.com/material-foundation/material-color-utilities",
+    descriptionKey: "setting.about.credits.material_color_utilities",
+  },
+  {
+    name: "mtag",
+    url: "https://github.com/tommyo123/mtag",
+    descriptionKey: "setting.about.credits.mtag",
+  },
+  {
+    name: "music-lib",
+    url: "https://github.com/guohuiyuan/music-lib",
+    descriptionKey: "setting.about.credits.music_lib",
   },
 ];
 
@@ -201,7 +217,7 @@ const contributors = [
 const communityData = [
   {
     name: "SPlayer",
-    url: "https://github.com/imsyy/SPlayer",
+    url: SPLAYER_URL,
     icon: "Github",
   },
   {

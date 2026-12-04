@@ -157,10 +157,9 @@ export interface FileSession {
   epoch: number;
 }
 
-/** Bases include their deployment prefix. Resolve relative bases in the caller. */
+/** Hemusic includes its deployment prefix and must be an absolute URL. */
 export interface GatewayAPIConfig {
   hemusic: string;
-  unblock: string;
 }
 
 /**

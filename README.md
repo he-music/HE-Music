@@ -177,18 +177,17 @@ Go 静态检查使用 `pnpm lint:go`，需安装 mise，由其运行固定版本
 
 ## 鸣谢
 
-感谢以下项目提供的基础、支持与灵感：
+感谢以下开源项目：
 
-- [SPlayer](https://github.com/SPlayer-Dev/SPlayer)
-- [mygo](https://github.com/egoist/mygo)
-- [NeteaseCloudMusicApi](https://github.com/Binaryify/NeteaseCloudMusicApi)
-- [YesPlayMusic](https://github.com/qier222/YesPlayMusic)
-- [UnblockNeteaseMusic](https://github.com/UnblockNeteaseMusic/server)
-- [applemusic-like-lyrics](https://github.com/Steve-xmh/applemusic-like-lyrics)
-- [Vue-mmPlayer](https://github.com/maomao1996/Vue-mmPlayer)
-- [refined-now-playing-netease](https://github.com/solstice23/refined-now-playing-netease)
-- [material-color-utilities](https://github.com/material-foundation/material-color-utilities)
-- [Folia](https://github.com/chthollyphile/folia-major)
+- [SPlayer](https://github.com/SPlayer-Dev/SPlayer)：项目上游
+- [mygo](https://github.com/egoist/mygo)：桌面应用框架
+- [mpv](https://github.com/mpv-player/mpv)：桌面端可选播放引擎
+- [applemusic-like-lyrics](https://github.com/Steve-xmh/applemusic-like-lyrics)：AMLL 歌词效果与流体背景
+- [Folia](https://github.com/chthollyphile/folia-major)：Monet 等歌词效果参考
+- [PixiJS](https://github.com/pixijs/pixijs)：歌词特效渲染
+- [material-color-utilities](https://github.com/material-foundation/material-color-utilities)：封面取色
+- [mtag](https://github.com/tommyo123/mtag)：本地音频标签读写
+- [music-lib](https://github.com/guohuiyuan/music-lib)：部分汽水音乐音频处理代码
 
 ## 免责声明
 

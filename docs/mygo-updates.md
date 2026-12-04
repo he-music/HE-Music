@@ -26,7 +26,7 @@ README 保留发布入口和最短操作步骤，本文维护一次性准备、�
 | 构建工具链 | Node.js 24 LTS、pnpm 10.28.1、Go 1.27.3；使用 go.mod 固定的官方 SDK 与 CLI |
 | 安装与测试环境 | 每个交付平台准备实际设备或虚拟机；Windows 需要 WebView2 Runtime，Linux 需要桌面运行依赖 |
 
-正式发布准备只要求上述后端地址和更新私钥两个 Secrets。`VITE_NETEASE_API_URL`／`/api/netease` 是历史网易 API 的兼容入口，不作为发布必备配置；已经停用该服务时，不要求重新部署或填写这个 Secret。当前本地歌曲标签编辑器的「在线自动匹配」仍调用旧 `/search/match` 和 `/lyric/new`，没有该服务时这项功能不可用，需另行迁移或清理；日常登录、播放、在线歌词、评论与视频走 HE-Music 的 `/v1` 接口。
+正式发布准备只要求上述后端地址和更新私钥两个 Secrets。本地歌曲标签编辑器的「在线自动匹配」通过 HE-Music 后端搜索所选音乐平台，无需另行部署旧网易 API。日常登录、播放、在线歌词、评论与视频同样使用 HE-Music 的 `/v1` 接口。
 
 `VITE_*` 地址会编译进客户端，必须是可公开的服务地址，不能在其中放服务端密钥。GitHub 创建 Release 使用工作流自动提供的 `GITHUB_TOKEN`，发布 job 已声明 `contents: write`；同仓库发布通常不需要另配 PAT。组织策略若拒绝写入，需由仓库管理员检查 Actions 权限。
 

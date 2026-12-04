@@ -15,14 +15,13 @@ declare module "axios" {
 
 export interface GatewayAPIConfig {
   hemusic: string;
-  unblock: string;
 }
 export interface GatewayProvider {
   configure(config: GatewayAPIConfig): Promise<void>;
 }
 
-type APIRoute = keyof GatewayAPIConfig;
-let apiBases: GatewayAPIConfig | undefined;
+const HEMUSIC_API_PATH = "/__api/hemusic/";
+let apiBase: string | undefined;
 
 /** This capability is injected by mygo, never by the standalone Web build. */
 export function mygoGatewayOrigin(): string {
@@ -30,32 +29,24 @@ export function mygoGatewayOrigin(): string {
   return window.__HE_MUSIC_GATEWAY_ORIGIN__?.replace(/\/+$/, "") ?? "";
 }
 
-function upstreamBase(value: string, fallback?: string): string {
-  const url = fallback ? new URL(value, fallback) : new URL(value);
+function upstreamBase(value: string): string {
+  const url = new URL(value);
   if (!/^https?:$/.test(url.protocol) || url.username || url.password || url.search || url.hash) {
     throw new Error("Invalid gateway API base URL");
   }
   return url.href.replace(/\/+$/, "");
 }
 
-export function gatewayAPIConfig(hemusic: string): GatewayAPIConfig {
-  const base = upstreamBase(hemusic);
-  return {
-    hemusic: base,
-    unblock: upstreamBase("/api/unblock", `${base}/`),
-  };
-}
-
-/** Configure fixed API routes before mounting any application consumers. */
+/** Configure the HE-Music API before mounting any application consumers. */
 export async function initializeGateway(
   provider: GatewayProvider | undefined,
   hemusic: string,
 ): Promise<void> {
   if (!mygoGatewayOrigin()) return;
   if (!provider) throw new Error("The mygo network gateway is unavailable");
-  const config = gatewayAPIConfig(hemusic);
-  await provider.configure(config);
-  apiBases = config;
+  const base = upstreamBase(hemusic);
+  await provider.configure({ hemusic: base });
+  apiBase = base;
 }
 
 function localHost(hostname: string): boolean {
@@ -141,37 +132,25 @@ function combineURL(base: string, value: string): URL {
   return new URL(`${base.replace(/\/+$/, "")}/${value.replace(/^\/+/, "")}`);
 }
 
-function requestRoute(config: AxiosRequestConfig, defaultRoute: APIRoute): APIRoute {
-  if (config.baseURL === "/api/unblock") return "unblock";
-  return defaultRoute;
-}
-
 export function gatewayAPIUrl(url: string): string {
   if (!mygoGatewayOrigin()) return url;
-  return rewriteRequestToGateway({ url }, undefined).url;
+  return rewriteRequestToGateway({ url }).url;
 }
 export function gatewayRequestURL(config: AxiosRequestConfig | undefined): string | undefined {
   return config?.gatewayOriginalURL ?? config?.url;
 }
 
 /** Keep params, serializer, body and AxiosHeaders intact, including on retries. */
-export function rewriteRequestToGateway<T extends AxiosRequestConfig>(
-  config: T,
-  _baseURL: string | undefined,
-  defaultRoute: APIRoute = "hemusic",
-): T {
+export function rewriteRequestToGateway<T extends AxiosRequestConfig>(config: T): T {
   const gateway = mygoGatewayOrigin();
   if (!gateway || !config.url) return config;
-  if (config.gatewayOriginalURL && config.url.startsWith(`${gateway}/__api/`)) return config;
-  if (!apiBases) throw new Error("The mygo gateway API routes have not been configured");
-  const route = requestRoute(config, defaultRoute);
-  const registeredBase = apiBases[route];
+  const gatewayAPI = `${gateway}${HEMUSIC_API_PATH}`;
+  if (config.gatewayOriginalURL && config.url.startsWith(gatewayAPI)) return config;
+  if (!apiBase) throw new Error("The mygo gateway API has not been configured");
   const selectedBase =
-    config.baseURL && /^https?:\/\//i.test(config.baseURL)
-      ? upstreamBase(config.baseURL)
-      : registeredBase;
+    config.baseURL && /^https?:\/\//i.test(config.baseURL) ? upstreamBase(config.baseURL) : apiBase;
   const target = combineURL(selectedBase, config.url);
-  const base = new URL(registeredBase);
+  const base = new URL(apiBase);
   const prefix = base.pathname.replace(/\/+$/, "");
   if (
     target.origin !== base.origin ||
@@ -181,7 +160,7 @@ export function rewriteRequestToGateway<T extends AxiosRequestConfig>(
   }
   const relative = target.pathname.slice(prefix.length).replace(/^\/+/, "");
   config.gatewayOriginalURL = config.url;
-  config.url = `${gateway}/__api/${route}/${relative}${target.search}${target.hash}`;
+  config.url = `${gatewayAPI}${relative}${target.search}${target.hash}`;
   config.baseURL = undefined;
   return config;
 }

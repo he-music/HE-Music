@@ -759,6 +759,17 @@
       "check_update": "检查更新",
       "checking_update": "正在检查更新",
       "community_and_news": "社区与资讯",
+      "credits": {
+        "splayer": "项目上游",
+        "mygo": "桌面应用框架",
+        "mpv": "桌面端可选播放引擎",
+        "amll": "AMLL 歌词效果与流体背景",
+        "folia": "Monet 等歌词效果参考",
+        "pixijs": "歌词特效渲染",
+        "material_color_utilities": "封面取色",
+        "mtag": "本地音频标签读写",
+        "music_lib": "部分汽水音乐音频处理代码"
+      },
       "download_mobile_app": "下载手机版",
       "history_version": "历史版本",
       "latest_version": "最新版本",

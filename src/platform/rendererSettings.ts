@@ -172,7 +172,6 @@ const settingSchema: Schema<SettingState> = {
   autoPlay: bool,
   songVolumeFade: bool,
   songVolumeFadeTime: number,
-  useSongUnlock: bool,
   countDownShow: bool,
   barLyricShow: bool,
   autoHidePlayerMeta: bool,

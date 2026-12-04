@@ -759,6 +759,17 @@
       "check_update": "Check for Updates",
       "checking_update": "Checking for Updates",
       "community_and_news": "Community & News",
+      "credits": {
+        "splayer": "Upstream project",
+        "mygo": "Desktop application framework",
+        "mpv": "Optional desktop playback engine",
+        "amll": "AMLL lyric effects and fluid backgrounds",
+        "folia": "Reference for Monet and other lyric effects",
+        "pixijs": "Lyric effects rendering",
+        "material_color_utilities": "Cover art color extraction",
+        "mtag": "Reading and writing local audio tags",
+        "music_lib": "Some audio processing code for Qishui Music"
+      },
       "download_mobile_app": "Download Mobile App",
       "history_version": "Version History",
       "latest_version": "Latest Version",

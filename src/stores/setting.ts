@@ -97,7 +97,6 @@ export interface SettingState {
   autoPlay: boolean;
   songVolumeFade: boolean;
   songVolumeFadeTime: number;
-  useSongUnlock: boolean;
   countDownShow: boolean;
   barLyricShow: boolean;
   /** 播放器元素自动隐藏 */
@@ -190,7 +189,6 @@ export const createSettingState = (): SettingState => ({
   autoPlay: false, // 自动播放
   songVolumeFade: true, // 渐入渐出
   songVolumeFadeTime: 300, // 渐入渐出时间
-  useSongUnlock: true, // 是否使用解灰
   countDownShow: true, // 显示倒计时
   barLyricShow: true, // 显示歌词条
   autoHidePlayerMeta: true, // 播放器元素自动隐藏

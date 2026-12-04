@@ -30,13 +30,7 @@ func readGatewayAPIBody(body io.Reader, length, limit int64) ([]byte, error) {
 // idle pool again after that request completes, not only at configuration time.
 func (g *NetworkGateway) releaseAPIClient(client *http.Client) {
 	g.mu.RLock()
-	current := false
-	for _, api := range g.apis {
-		if api.client == client {
-			current = true
-			break
-		}
-	}
+	current := g.api.client == client
 	g.mu.RUnlock()
 	if !current {
 		client.CloseIdleConnections()

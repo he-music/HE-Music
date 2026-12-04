@@ -84,7 +84,7 @@ const serverHemusic: AxiosInstance = axios.create({
 
 server.interceptors.request.use((request) => {
   request.headers.delete(clientInstanceHeader);
-  return rewriteRequestToGateway(request, undefined);
+  return rewriteRequestToGateway(request);
 });
 
 // 请求拦截器
@@ -127,7 +127,7 @@ serverHemusic.interceptors.request.use(
       if (proxy) request.params.proxy = proxy;
     }
     // 发送请求
-    rewriteRequestToGateway(request, API_URL);
+    rewriteRequestToGateway(request);
     return request;
   },
   (error: AxiosError) => {

@@ -30,10 +30,9 @@ var (
 	desktopGatewayRunning bool
 )
 
-// Bases include their deployment prefix. Resolve relative bases in the caller.
+// Hemusic includes its deployment prefix and must be an absolute URL.
 type GatewayAPIConfig struct {
 	Hemusic string `json:"hemusic"`
-	Unblock string `json:"unblock"`
 }
 type gatewayAPI struct {
 	base   *url.URL
@@ -42,7 +41,7 @@ type gatewayAPI struct {
 type NetworkGateway struct {
 	mu     sync.RWMutex
 	config GatewayAPIConfig
-	apis   map[string]gatewayAPI
+	api    gatewayAPI
 	media  *http.Client
 	audio  *transform.AudioServer
 	host   string
@@ -55,35 +54,21 @@ func (g *NetworkGateway) Configure(ctx context.Context, config GatewayAPIConfig)
 }
 
 func (g *NetworkGateway) configure(config GatewayAPIConfig) error {
-	bases := map[string]*url.URL{}
-	for name, raw := range map[string]string{"hemusic": config.Hemusic, "unblock": config.Unblock} {
-		base, err := parseDesktopGatewayURL(raw)
-		if err != nil {
-			return errors.New("invalid gateway API base: " + name)
-		}
-		bases[name] = base
+	base, err := parseDesktopGatewayURL(config.Hemusic)
+	if err != nil {
+		return errors.New("invalid gateway API base: hemusic")
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.apis != nil && g.config == config {
+	if g.api.client != nil && g.config == config {
 		return nil
 	}
 	// A session belongs to one origin, including port. Changed configuration gets
 	// fresh jars; an identical bootstrap/reload preserves the existing session.
-	clients := map[string]*http.Client{}
-	apis := map[string]gatewayAPI{}
-	for name, base := range bases {
-		origin := gatewayURLOrigin(base)
-		client := clients[origin]
-		if client == nil {
-			client = newDesktopGatewayClient()
-			client.Jar, _ = cookiejar.New(nil)
-			clients[origin] = client
-		}
-		apis[name] = gatewayAPI{base, client}
-	}
+	client := newDesktopGatewayClient()
+	client.Jar, _ = cookiejar.New(nil)
 	g.closeIdleLocked()
-	g.config, g.apis = config, apis
+	g.config, g.api = config, gatewayAPI{base: base, client: client}
 	return nil
 }
 
@@ -100,8 +85,8 @@ func gatewayURLOrigin(u *url.URL) string {
 }
 
 func (g *NetworkGateway) closeIdleLocked() {
-	for _, api := range g.apis {
-		api.client.CloseIdleConnections()
+	if g.api.client != nil {
+		g.api.client.CloseIdleConnections()
 	}
 	if g.media != nil {
 		g.media.CloseIdleConnections()
@@ -179,7 +164,7 @@ func newDesktopGatewayClient() *http.Client {
 
 func (g *NetworkGateway) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	g.mu.RLock()
-	host, prefix, client, apis := g.host, g.prefix, g.media, g.apis
+	host, prefix, client, api := g.host, g.prefix, g.media, g.api
 	g.mu.RUnlock()
 	// Require the actual listener authority as well as the unguessable path before
 	// emitting CORS. DNS names, even ones resolving to loopback, aren't accepted.
@@ -223,8 +208,11 @@ func (g *NetworkGateway) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		target, err = parseDesktopGatewayURL(raw)
 	} else if after, ok := strings.CutPrefix(path, "/__api/"); ok {
 		name, tail, _ := strings.Cut(after, "/")
-		api, found := apis[name]
-		if !found {
+		if name != "hemusic" {
+			http.NotFound(w, r)
+			return
+		}
+		if api.client == nil {
 			http.Error(w, "API not configured", http.StatusServiceUnavailable)
 			return
 		}

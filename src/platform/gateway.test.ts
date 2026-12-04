@@ -42,7 +42,7 @@ describe("mygo gateway request boundaries", () => {
     const module = await import("./gateway");
     const config = { url: "/song", baseURL: "https://api.example/music", params: { id: 1 } };
     const before = structuredClone(config);
-    expect(module.rewriteRequestToGateway(config, config.baseURL)).toBe(config);
+    expect(module.rewriteRequestToGateway(config)).toBe(config);
     expect(config).toEqual(before);
     expect(module.gatewayProxyUrl("https://cdn.example/song.mp3")).toBe(
       "https://cdn.example/song.mp3",
@@ -50,16 +50,15 @@ describe("mygo gateway request boundaries", () => {
     await expect(module.initializeGateway(undefined, "")).resolves.toBeUndefined();
   });
 
-  it("configures fixed remote API bases independently of the frontend page origin", async () => {
+  it("configures only the HE-Music API independently of the frontend page origin", async () => {
     const module = await setup();
     expect(module.configure).toHaveBeenCalledExactlyOnceWith({
       hemusic: "https://api.example/music",
-      unblock: "https://api.example/api/unblock",
     });
-    const config = module.rewriteRequestToGateway(
-      { url: "/v1/song/detail", baseURL: "https://api.example/music/" },
-      "https://api.example/music/",
-    );
+    const config = module.rewriteRequestToGateway({
+      url: "/v1/song/detail",
+      baseURL: "https://api.example/music/",
+    });
     expect(config.url).toBe(`${gateway}/__api/hemusic/v1/song/detail`);
   });
 
@@ -69,18 +68,15 @@ describe("mygo gateway request boundaries", () => {
     const headers = new AxiosHeaders({ Authorization: "Bearer current" });
     const params = { tag: ["一", "二"], q: "a+b" };
     const paramsSerializer = { serialize: () => "tag=one&tag=two&q=a%2Bb" };
-    const config = module.rewriteRequestToGateway(
-      {
-        url: "/v1/auth/login?keep=%2F",
-        baseURL: "https://api.example/music/",
-        method: "post",
-        data: body,
-        headers,
-        params,
-        paramsSerializer,
-      },
-      "https://api.example/music/",
-    );
+    const config = module.rewriteRequestToGateway({
+      url: "/v1/auth/login?keep=%2F",
+      baseURL: "https://api.example/music/",
+      method: "post",
+      data: body,
+      headers,
+      params,
+      paramsSerializer,
+    });
     expect(axios.getUri(config)).toBe(
       `${gateway}/__api/hemusic/v1/auth/login?keep=%2F&tag=one&tag=two&q=a%2Bb`,
     );
@@ -89,7 +85,7 @@ describe("mygo gateway request boundaries", () => {
     expect(config.params).toBe(params);
     expect(config.paramsSerializer).toBe(paramsSerializer);
     expect(module.gatewayRequestURL(config)).toBe("/v1/auth/login?keep=%2F");
-    const retry = module.rewriteRequestToGateway(config, "https://api.example/music/");
+    const retry = module.rewriteRequestToGateway(config);
     expect(retry).toBe(config);
     expect(axios.getUri(retry)).toBe(axios.getUri(config));
   });
@@ -97,7 +93,7 @@ describe("mygo gateway request boundaries", () => {
   it("does not send authenticated API requests to unregistered origins or escaped base paths", async () => {
     const module = await setup();
     for (const url of ["https://other.example/v1", "../private", "/../../other"]) {
-      expect(() => module.rewriteRequestToGateway({ url }, "https://api.example/music/")).toThrow();
+      expect(() => module.rewriteRequestToGateway({ url })).toThrow();
     }
   });
 

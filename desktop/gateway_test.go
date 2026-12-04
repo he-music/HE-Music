@@ -58,7 +58,19 @@ func gatewayRequest(t *testing.T, method, target, body string, headers map[strin
 	}
 	return response, string(data)
 }
-func gatewayConfig(raw string) GatewayAPIConfig { return GatewayAPIConfig{raw, raw} }
+func gatewayConfig(raw string) GatewayAPIConfig { return GatewayAPIConfig{Hemusic: raw} }
+
+func TestGatewayRejectsRemovedUnblockRoute(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("removed route reached upstream: %s", r.URL.Path)
+	}))
+	defer upstream.Close()
+	_, origin := gatewayTestServer(t, gatewayConfig(upstream.URL))
+	response, _ := gatewayRequest(t, http.MethodGet, origin+"/__api/unblock/netease", "", nil)
+	if response.StatusCode != http.StatusNotFound {
+		t.Fatalf("removed route status %d, want %d", response.StatusCode, http.StatusNotFound)
+	}
+}
 
 func TestGatewayAPIContractCookiesAndReload(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -94,28 +106,32 @@ func TestGatewayAPIContractCookiesAndReload(t *testing.T) {
 	if response.Header.Get("Set-Cookie") != "" {
 		t.Fatal("upstream cookie exposed")
 	}
-	check := func(route, want string) {
+	check := func(want string) {
 		t.Helper()
-		_, cookies := gatewayRequest(t, "GET", origin+"/__api/"+route+"/check", "", nil)
+		_, cookies := gatewayRequest(t, "GET", origin+"/__api/hemusic/check", "", nil)
 		if cookies != want {
-			t.Fatalf("%s cookies %q, want %q", route, cookies, want)
+			t.Fatalf("cookies %q, want %q", cookies, want)
 		}
 	}
-	check("hemusic", "session=one")
+	check("session=one")
 	if err := g.configure(config); err != nil {
 		t.Fatal(err)
 	}
-	check("unblock", "session=one")
+	check("session=one")
 	gatewayRequest(t, "GET", origin+"/__api/hemusic/update", "", nil)
-	check("hemusic", "session=two")
+	check("session=two")
 	gatewayRequest(t, "GET", origin+"/__api/hemusic/logout", "", nil)
-	check("hemusic", "")
+	check("")
 	gatewayRequest(t, "POST", origin+"/__api/hemusic/login?q=2", "payload", map[string]string{"Authorization": "Bearer fixture"})
-	config.Unblock = separate.URL
+	config.Hemusic = separate.URL
 	if err := g.configure(config); err != nil {
 		t.Fatal(err)
 	}
-	check("hemusic", "")
+	check("")
+	if err := g.configure(gatewayConfig(upstream.URL + "/base?fixed=1")); err != nil {
+		t.Fatal(err)
+	}
+	check("")
 }
 
 func TestGatewayRedirectMethodsAndCredentialBoundary(t *testing.T) {

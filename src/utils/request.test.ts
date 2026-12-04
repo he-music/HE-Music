@@ -262,7 +262,7 @@ describe("HE Music Token 刷新", () => {
       ...createHttpError(401),
       config: { url: "/v1/page?keep=%2B", headers },
     };
-    const config = gateway.rewriteRequestToGateway(error.config, API_URL);
+    const config = gateway.rewriteRequestToGateway(error.config);
     expect(config.url).toContain("/session/__api/hemusic/v1/page?keep=%2B");
     mocks.refreshTokenApi.mockResolvedValueOnce({
       access_token: "renewed-access",
@@ -271,7 +271,7 @@ describe("HE Music Token 刷新", () => {
     });
     const response = { data: { ok: true } };
     mocks.hemusicServer.request.mockImplementationOnce(async (retry) => {
-      expect(gateway.rewriteRequestToGateway(retry, API_URL).url).toBe(config.url);
+      expect(gateway.rewriteRequestToGateway(retry).url).toBe(config.url);
       return response;
     });
     await expect(handleResponseError(error)).resolves.toBe(response);
@@ -287,13 +287,10 @@ describe("HE Music Token 刷新", () => {
     const gateway = await import("@/platform/gateway");
     const { API_URL } = await import("./request");
     await gateway.initializeGateway({ configure: vi.fn(async () => {}) }, API_URL);
-    const config = gateway.rewriteRequestToGateway(
-      {
-        url: "/v1/user/login",
-        data: JSON.stringify({ username: "fixture" }),
-      },
-      API_URL,
-    );
+    const config = gateway.rewriteRequestToGateway({
+      url: "/v1/user/login",
+      data: JSON.stringify({ username: "fixture" }),
+    });
     mocks.openCaptcha.mockResolvedValueOnce("ticket");
     const response = { data: { ok: true } };
     mocks.hemusicServer.request.mockResolvedValueOnce(response);

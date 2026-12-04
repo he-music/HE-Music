@@ -1,4 +1,4 @@
-import request, { API_URL, requestHemusic, type HemusicRequestConfig } from "@/utils/request";
+import { API_URL, requestHemusic, type HemusicRequestConfig } from "@/utils/request";
 import { gatewayProxyUrl, mygoGatewayOrigin } from "@/platform/gateway";
 import { resolveSongAudioSource, type SongAudioSource } from "@/platform/audioSource";
 import type { GetSongDetailResponse, LyricInfo } from "@/types/main.hemusic";
@@ -23,20 +23,6 @@ export const songUrl = async (
     },
   });
   return resolveSongAudioSource(response);
-};
-
-// 获取解锁歌曲 URL
-export const unlockSongUrl = (
-  id: string,
-  keyword: string,
-  server: "netease" | "kuwo" | "bodian",
-) => {
-  const params = server === "netease" ? { id: Number(id) } : { keyword };
-  return request({
-    baseURL: "/api/unblock",
-    url: `/${server}`,
-    params,
-  });
 };
 
 // 部分音乐平台只提供原文，其余歌词字段及身份字段可缺省。
