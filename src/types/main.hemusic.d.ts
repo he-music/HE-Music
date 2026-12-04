@@ -1,3 +1,5 @@
+import type { ReplayGain } from "@/utils/replayGain";
+
 export interface PlatformInfo {
   //平台id
   id: string;
@@ -85,6 +87,7 @@ export interface SongInfo {
   size?: number;
   quality?: string;
   alias?: string;
+  localReplayGain?: ReplayGain;
 }
 
 /** 搜索结果中的歌曲及其命中上下文。 */

@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { toDroppedSong } from "@/platform/droppedAudio";
+import { localEntry } from "@/test/fixtures/localMedia";
+import { createPlaybackSongSnapshot } from "./song";
 
 const mocks = vi.hoisted(() => ({
   song: {
@@ -12,12 +15,14 @@ const mocks = vi.hoisted(() => ({
   },
   music: { playSong: { id: "", platform: "", path: "", name: "" } },
   status: { playLoading: false, playStatus: false, playVolume: 1, playRate: 1 },
+  setting: { playbackEngine: "web-audio", showSpectrums: true, smtcOpen: false },
   audio: {
     on: vi.fn(),
     off: vi.fn(),
     play: vi.fn().mockResolvedValue(undefined),
     pause: vi.fn(),
     clearSource: vi.fn(),
+    setEngine: vi.fn(),
     setVolume: vi.fn(),
     setRate: vi.fn(),
     seek: vi.fn(),
@@ -37,7 +42,7 @@ vi.mock("@/platform/localAudioSession", () => ({
 vi.mock("@/stores", () => ({
   useMusicStore: () => mocks.music,
   useStatusStore: () => mocks.status,
-  useSettingStore: () => ({ showSpectrums: true, smtcOpen: false }),
+  useSettingStore: () => mocks.setting,
   useDataStore: () => ({ setHistory: mocks.history }),
 }));
 vi.mock("./audioManager", () => ({ default: mocks.audio }));
@@ -54,6 +59,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.song.id = "mygo-local:file";
   mocks.song.path = "song.mp3";
+  mocks.setting.playbackEngine = "web-audio";
   mocks.status.playLoading = false;
   mocks.status.playStatus = false;
   mocks.lookup.mockReturnValue({
@@ -66,7 +72,10 @@ beforeEach(() => {
     __HE_MUSIC_GATEWAY_ORIGIN__: "http://127.0.0.1:1234/session",
   });
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 describe("Player local file audio", () => {
   it("从已登记的拖入文件恢复进度，不依赖曲库目录", async () => {
@@ -94,6 +103,33 @@ describe("Player local file audio", () => {
     expect(mocks.audio.play).not.toHaveBeenCalled();
     expect(mocks.status.playLoading).toBe(false);
     expect(window.$message.warning).toHaveBeenCalledWith("message.dropped_audio_missing");
+  });
+
+  it.each(["web-audio", "mpv"])("%s 播放从队列恢复的拖入文件时保留响度标签", async (engine) => {
+    mocks.setting.playbackEngine = engine;
+    mocks.lookup.mockReturnValue(undefined);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true }));
+    const { filename, size, metadata } = localEntry();
+    const replayGain = { track_gain_db: -9, track_peak: 0.95 };
+    const track = toDroppedSong({
+      id: "a".repeat(64),
+      filename,
+      size,
+      metadata: { ...metadata, replayGain },
+    });
+    const restored = structuredClone(createPlaybackSongSnapshot(track));
+    const { default: songManager } = await import("./songManager");
+    vi.spyOn(songManager, "getPlaySongData").mockReturnValue(restored);
+    const player = (await import("./player")).usePlayer();
+
+    await player.initPlayer(false);
+
+    expect(mocks.audio.play).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining("/__local/audio?drop="),
+      expect.objectContaining({
+        source: expect.objectContaining({ platform: "local", format: "mp3", replayGain }),
+      }),
+    );
   });
 
   it("loads the local HTTP URL and preserves the normal seek path", async () => {

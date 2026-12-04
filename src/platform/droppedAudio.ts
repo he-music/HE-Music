@@ -41,6 +41,7 @@ export function toDroppedSong(track: DroppedAudio): SongInfo {
     quality: localSongQuality(metadata),
     path: filename,
     size,
+    ...(metadata.replayGain ? { localReplayGain: metadata.replayGain } : {}),
     mv_id: "",
     platform: "local",
     links: [],

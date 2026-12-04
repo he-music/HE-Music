@@ -651,8 +651,8 @@ class Player {
       const oldest = this.failedDownloads.values().next().value;
       if (oldest) this.failedDownloads.delete(oldest);
     }
-    const seek =
-      audioManager.engineId === PLAYBACK_ENGINE_ID.MPV && audioManager.error ? 0 : this.getSeek();
+    const position = this.getSeek();
+    const seek = Number.isFinite(position) && position >= 0 ? position : 0;
     const requestId = this.playRequestId + 1;
     const reason = this.canRecoverContinuously(this.playRequestId)
       ? "continuation"
@@ -780,7 +780,9 @@ class Player {
             this.cuePlayback = { entry: nativeEntry, range, stoppedAtEnd: false };
             seek = this.clampCueSeek(seek);
           }
-          const replayGain = nativeEntry?.metadata?.replayGain;
+          const replayGain = droppedURL
+            ? playSongData.localReplayGain
+            : nativeEntry?.metadata?.replayGain;
           const format = (nativeEntry?.path ?? path).split(".").pop()?.toLowerCase() ?? "";
           const source: AudioSourceInfo | undefined =
             engine === PLAYBACK_ENGINE_ID.MPV

@@ -886,7 +886,7 @@ describe.each(["web-audio", "mpv"] as const)("%s 续播失败策略", (engine) =
     expect(window.$message.error).not.toHaveBeenCalled();
   });
 
-  it("先回退在线音源，再对当前歌曲应用续播策略", async () => {
+  it("先保留进度回退在线音源，再对当前歌曲应用续播策略", async () => {
     await player.initPlayer();
     mocks.preferDownloaded = true;
     mocks.downloaded.mockResolvedValueOnce({
@@ -898,10 +898,14 @@ describe.each(["web-audio", "mpv"] as const)("%s 续播失败策略", (engine) =
     endTrack();
     await flush();
     expect(mocks.url).toHaveBeenCalledOnce();
+    if (engine === "mpv") provider.emit("timeupdate", { position: 45 });
+    else currentMedia().currentTime = 45;
     decodeFailure();
     await flush();
     expect(mocks.music.playSong.id).toBe("B");
     expect(mocks.url).toHaveBeenCalledTimes(2);
+    if (engine === "mpv") expect(vi.mocked(provider.load).mock.lastCall?.[1].start).toBe(45);
+    else expect(currentMedia().currentTime).toBe(45);
     expect(window.$message.error).not.toHaveBeenCalled();
     decodeFailure();
     await flush();
