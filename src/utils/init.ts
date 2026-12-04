@@ -6,8 +6,10 @@ import packageJson from "@/../package.json";
 import { usePlayer } from "@/utils/player";
 import log from "./log";
 import { useI18n } from "vue-i18n";
-import { watch } from "vue";
+import { onScopeDispose, watch } from "vue";
 import audioManager from "./audioManager";
+import { toDroppedSong } from "@/platform/droppedAudio";
+import { handleOpenAudioShortcut, openAudioFiles } from "./openAudioFiles";
 
 // 应用初始化时需要执行的操作
 const init = async () => {
@@ -15,7 +17,7 @@ const init = async () => {
   const dataStore = useDataStore();
   const statusStore = useStatusStore();
   const settingStore = useSettingStore();
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
   // init pinia-data
   const player = usePlayer();
 
@@ -33,9 +35,41 @@ const init = async () => {
   printVersion();
 
   // 事件监听
-  initEventListener();
+  useEventListener(window, "keydown", (event) => {
+    if (
+      !handleOpenAudioShortcut(event, () => void openAudioFiles(t("message.audio_open_failed")))
+    ) {
+      keyDownEvent(event);
+    }
+  });
   // 加载数据
-  await dataStore.loadData();
+  const loaded = dataStore.loadData();
+  const drop = platform.audioDrop;
+  if (drop) {
+    let disposed = false;
+    let pending = loaded;
+    const stop = drop.onDrop((id) => {
+      pending = pending
+        .then(async () => {
+          if (disposed) return;
+          const tracks = await drop.take(id);
+          if (disposed) return;
+          if (!tracks.length) {
+            window.$message?.warning(t("message.audio_drop_empty"));
+            return;
+          }
+          await player.playDroppedSongs(tracks.map(toDroppedSong));
+        })
+        .catch(() => {
+          if (!disposed) window.$message?.error(t("message.audio_drop_failed"));
+        });
+    });
+    onScopeDispose(() => {
+      disposed = true;
+      stop();
+    });
+  }
+  await loaded;
   // 初始化播放器
   player.initPlayer(
     settingStore.autoPlay,
@@ -46,12 +80,6 @@ const init = async () => {
   if (statusStore.autoClose.enable) {
     player.startAutoCloseTimer(statusStore.autoClose.time, statusStore.autoClose.remainTime);
   }
-};
-
-// 事件监听
-const initEventListener = () => {
-  // 键盘事件
-  useEventListener(window, "keydown", keyDownEvent);
 };
 
 const keyDownEvent = (event: KeyboardEvent) => {

@@ -1,4 +1,5 @@
 import type { LocalFileRef, ScanEntry } from "@/platform/mygo.bindings";
+import { droppedAudioURL } from "@/platform/droppedAudio";
 import type { GlobalShortcutAction } from "@/platform/shortcuts";
 import type { DesktopLyricsSession } from "@/platform/desktopLyricsSession";
 
@@ -65,7 +66,8 @@ export function createShellShortcutActions(deps: ShellShortcutActionDependencies
         const files = deps.files();
         const entry = deps.localEntry(id);
         // A native ID is local even if a malformed persisted song omitted its path.
-        const local = Boolean(path || id.startsWith("mygo-local:"));
+        const dropped = path && platform === "local" && droppedAudioURL("audio", id);
+        const local = !dropped && Boolean(path || id.startsWith("mygo-local:"));
         const ref = entry ? { ...entry.ref } : undefined;
         if (
           local &&

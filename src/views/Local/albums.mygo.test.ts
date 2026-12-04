@@ -34,12 +34,15 @@ it("routes Mygo album covers through local artwork without accessing Electron or
           setup: (props) => () => Vue.h("native-artwork", { song: props.song, alt: props.alt }),
         }),
       },
+      "@/components/Local/LocalLibrarySongList.vue": {
+        default: Vue.defineComponent({ render: () => Vue.h("song-list") }),
+      },
       "@/platform/gateway": { gatewayProxyUrl: (url: string) => url },
       "@/utils/songGroup": { groupSongs },
       "@/utils/blob": { default: {} },
       "vue-i18n": { useI18n: () => ({ t: (key: string) => key }) },
     },
-    ["NScrollbar", "NCard", "NText", "SvgIcon", "NImage", "SongList"],
+    ["NScrollbar", "NCard", "NText", "SvgIcon", "NImage"],
     'import { computed, ref, watch } from "vue";',
     { data: data.value },
   );

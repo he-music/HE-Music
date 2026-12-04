@@ -372,6 +372,7 @@
     "no_record": "暂无记录，快去播放一些歌曲吧"
   },
   "local": {
+    "open_audio_files": "打开音频文件…",
     "scan_music": "扫描歌曲",
     "scan_idle": "请选择目录后扫描",
     "scan_scanning": "正在扫描…",
@@ -382,6 +383,7 @@
     "scan_supported": "支持 MP3、WAV、FLAC、AAC、WebM、M4A、MP4、OGG、AIFF、AIF 和 APE，不限制歌曲文件大小。标签无法读取时仍按文件名收录，播放取决于系统解码能力。目录与歌曲索引自动保存并在启动时恢复。",
     "scan_empty": "尚无歌曲，请选择音乐目录并扫描",
     "add_folder": "添加文件夹",
+    "folders": "文件夹",
     "local_music_folder_manage": "本地目录管理",
     "manage_local_music_folder": "目录管理",
     "none_folder": "尚未添加文件夹",
@@ -500,6 +502,10 @@
     "my_favorite_music_deleted": "已取消喜欢",
     "my_favorite_music_deleted_fail": "取消喜欢失败",
     "no_playable_song": "当前列表暂无可播放歌曲",
+    "audio_open_failed": "无法打开音频文件",
+    "audio_drop_empty": "未找到可播放的音频文件",
+    "audio_drop_failed": "无法播放音频文件",
+    "dropped_audio_missing": "音频文件已不可用",
     "no_playable_song_tip": "当前列表歌曲无法播放，请更换歌曲",
     "no_song_link": "该歌曲暂无音源，跳至下一首",
     "output_device_audio_channel_occupancy_confirm": "由于系统限制，切换音频输出设备会导致音乐频谱失效，将会关闭音乐频谱，重新加载界面后生效（可在右上角设置菜单中选择“重新加载界面”），是否继续？",

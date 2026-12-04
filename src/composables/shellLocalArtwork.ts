@@ -5,6 +5,7 @@ import { usePlayer } from "@/utils/player";
 import { filesSession } from "@/platform/filesSession";
 import { nativeLocalEntry } from "@/platform/localFilesSession";
 import { localResourceURL } from "@/platform/localResource";
+import { droppedAudioURL } from "@/platform/droppedAudio";
 import { installLocalArtworkReader, ownsLocalArtworkReader } from "@/platform/localArtwork";
 
 interface ArtworkDependencies {
@@ -16,6 +17,8 @@ export function createShellLocalArtworkSession(deps: ArtworkDependencies = {}) {
   const music = useMusicStore();
   const url = computed(() => {
     const song = music.playSong;
+    const dropped = song.path && droppedAudioURL("artwork", song.id);
+    if (dropped) return dropped;
     const owner = filesSession.value;
     const entry = nativeLocalEntry(song.id);
     if (

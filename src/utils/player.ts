@@ -7,6 +7,7 @@ import songManager from "./songManager";
 import { isMygo } from "./env";
 import { desktopLyricsSession } from "@/platform/desktopLyricsSession";
 import { localResourceURL } from "@/platform/localResource";
+import { droppedAudioURL, insertDroppedSongs } from "@/platform/droppedAudio";
 import {
   localAudioBlocked,
   registerLocalAudioStopper,
@@ -743,7 +744,8 @@ class Player {
       // 本地歌曲
       if (path) {
         const nativeEntry = nativeLocalEntry(id);
-        if (!nativeEntry?.path) {
+        const droppedURL = droppedAudioURL("audio", id);
+        if (!nativeEntry?.path && !droppedURL) {
           statusStore.playLoading = false;
           statusStore.playStatus = false;
           return;
@@ -754,26 +756,47 @@ class Player {
             statusStore.playStatus = false;
             return;
           }
-          const url = localResourceURL("audio", nativeEntry);
+          const url = droppedURL ?? localResourceURL("audio", nativeEntry);
           if (!url || currentRequestId !== this.playRequestId) return;
-          const range = cueRangeFor(nativeEntry, id);
-          if (range) {
+          if (droppedURL) {
+            const available = await fetch(droppedURL, {
+              method: "HEAD",
+              credentials: "omit",
+              signal: AbortSignal.timeout(5000),
+            }).then(
+              (response) => response.ok,
+              () => false,
+            );
+            if (currentRequestId !== this.playRequestId) return;
+            if (!available) {
+              statusStore.playLoading = false;
+              statusStore.playStatus = false;
+              window.$message?.warning(t("message.dropped_audio_missing"));
+              return;
+            }
+          }
+          const range = nativeEntry && cueRangeFor(nativeEntry, id);
+          if (nativeEntry && range) {
             this.cuePlayback = { entry: nativeEntry, range, stoppedAtEnd: false };
             seek = this.clampCueSeek(seek);
           }
-          const replayGain = nativeEntry.metadata?.replayGain;
-          const format = nativeEntry.path.split(".").pop()?.toLowerCase() ?? "";
+          const replayGain = nativeEntry?.metadata?.replayGain;
+          const format = (nativeEntry?.path ?? path).split(".").pop()?.toLowerCase() ?? "";
           const source: AudioSourceInfo | undefined =
             engine === PLAYBACK_ENGINE_ID.MPV
               ? {
                   platform: "local",
                   format,
                   ...(replayGain ? { replayGain } : {}),
-                  localRef: nativeEntry.ref,
-                  fileEpoch: filesSession.value?.directories.value.find(
-                    (grant) => grant.token === nativeEntry.ref.grantToken,
-                  )?.epoch,
-                  identity: range ? localSongID(nativeEntry) : id,
+                  ...(nativeEntry
+                    ? {
+                        localRef: nativeEntry.ref,
+                        fileEpoch: filesSession.value?.directories.value.find(
+                          (grant) => grant.token === nativeEntry.ref.grantToken,
+                        )?.epoch,
+                      }
+                    : {}),
+                  identity: nativeEntry && range ? localSongID(nativeEntry) : id,
                 }
               : format === "flac" || replayGain
                 ? { platform: "local", format, ...(replayGain ? { replayGain } : {}) }
@@ -1024,6 +1047,7 @@ class Player {
           audioManager.src !== useMusicStore().playSong.id &&
           (!cue || audioManager.src !== localSongID(cue.entry)) &&
           (!cue || audioManager.src !== localResourceURL("audio", cue.entry)) &&
+          audioManager.src !== droppedAudioURL("audio", useMusicStore().playSong.id) &&
           audioManager.src !==
             localResourceURL("audio", nativeLocalEntry(useMusicStore().playSong.id))))
     ) {
@@ -1549,6 +1573,32 @@ class Player {
         statusStore.playIndex = newCurrentIndex;
       }
       window.$message.success(t("message.added_to_next_play"));
+    }
+  }
+
+  /** 将原生拖入的曲目批量加入普通播放队列，不改变曲库目录。 */
+  public async playDroppedSongs(songs: SongInfo[]) {
+    const [first] = songs;
+    if (!first) return;
+    const data = useDataStore();
+    const status = useStatusStore();
+    const playing = useMusicStore().playSong;
+    const current = data.playList[status.playIndex];
+    const { queue, currentIndex } = insertDroppedSongs(data.playList, songs, current);
+    const index = queue.findIndex(
+      (song) => song.id === first.id && song.platform === first.platform,
+    );
+    const original = data.originalPlayList.length ? data.originalPlayList : data.playList;
+    status.radioMode = false;
+    const writes: Promise<unknown>[] = [data.setPlayList(queue)];
+    if (status.playSongMode === "shuffle") {
+      writes.push(data.setOriginalPlayList(insertDroppedSongs(original, songs, current).queue));
+    }
+    if (index === currentIndex && playing.id === first.id && playing.platform === first.platform) {
+      status.playIndex = index;
+      await Promise.all([...writes, this.play()]);
+    } else {
+      await Promise.all([...writes, this.togglePlayIndex(index, true)]);
     }
   }
   /**

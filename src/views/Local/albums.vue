@@ -32,12 +32,13 @@
       </n-card>
     </n-scrollbar>
     <Transition name="fade" mode="out-in">
-      <SongList :key="chooseAlbum" :data="selectedSongs" :loading="true" hidden-cover />
+      <LocalLibrarySongList :key="chooseAlbum" :data="selectedSongs" :loading="true" hidden-cover />
     </Transition>
   </div>
 </template>
 
 <script setup lang="ts">
+import LocalLibrarySongList from "@/components/Local/LocalLibrarySongList.vue";
 import { isMygo } from "@/utils/env";
 import LocalArtworkImage from "@/components/Local/LocalArtworkImage.vue";
 import { gatewayProxyUrl } from "@/platform/gateway";

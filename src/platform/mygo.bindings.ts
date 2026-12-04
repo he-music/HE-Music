@@ -137,6 +137,13 @@ export interface DownloadState {
   ref?: LocalFileRef;
 }
 
+export interface DroppedAudio {
+  id: string;
+  filename: string;
+  size: number;
+  metadata: Info;
+}
+
 /**
  * FileActionResult carries no machine paths. Removed remains true after a
  * successful unlink even if the owner is revoked before the response.
@@ -861,6 +868,8 @@ export const DesktopLifecycle = {
    */
   acknowledgeClose: bind<[number], void>("DesktopLifecycle.AcknowledgeClose", (requestID: number) => [requestID]),
   hide: bind<[], void>("DesktopLifecycle.Hide", () => []),
+  /** OpenAudioFiles opens the native picker without accepting any paths from the page. */
+  openAudioFiles: bind<[], void>("DesktopLifecycle.OpenAudioFiles", () => []),
   /** Quit bypasses close requests, including an already displayed confirmation. */
   quit: bind<[], void>("DesktopLifecycle.Quit", () => []),
   /**
@@ -875,6 +884,8 @@ export const DesktopLifecycle = {
   syncConfig: bind<[LifecycleConfig], void>("DesktopLifecycle.SyncConfig", (config: LifecycleConfig) => [config]),
   /** SyncPlayback is for play status/song changes only; never send playback clocks. */
   syncPlayback: bind<[TrayPlaybackState], void>("DesktopLifecycle.SyncPlayback", (playback: TrayPlaybackState) => [playback]),
+  /** TakeAudioDrop accepts a one-time batch identifier, never paths from the page. */
+  takeAudioDrop: bind<[number], DroppedAudio[]>("DesktopLifecycle.TakeAudioDrop", (id: number) => [id]),
   /**
    * Teardown invalidates readiness before the frontend removes its subscriptions.
    * A hidden window is shown so a failed/unmounted frontend cannot strand the app.
@@ -1103,6 +1114,7 @@ export const WindowAppearanceService = {
 /** Events sent by the Go side. Subscribe with `events.name.on(listener)`. */
 export const events = {
   desktopControlCommand: event<ControlCommand>("desktop:control-command"),
+  desktopAudioDrop: event<number>("desktop:audio-drop"),
   desktopTrayAction: event<TrayRequest>("desktop:tray-action"),
   desktopCloseRequested: event<CloseRequested>("desktop:close-requested"),
   desktopLyricsWindow: event<LyricsWindowState>("desktop:lyrics-window"),

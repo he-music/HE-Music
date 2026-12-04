@@ -19,7 +19,7 @@
         <n-button
           data-library-action="play-filtered"
           :focusable="false"
-          :disabled="!listData.length || !ready"
+          :disabled="!actionSongs.length || !ready"
           type="primary"
           strong
           secondary
@@ -84,6 +84,9 @@
           <n-tab :disabled="allSongs.length === 0" name="local-albums">
             {{ t("common.albums") }}
           </n-tab>
+          <n-tab :disabled="allSongs.length === 0" name="local-folders">
+            {{ t("local.folders") }}
+          </n-tab>
         </n-tabs>
       </n-flex>
     </n-flex>
@@ -91,15 +94,9 @@
     <RouterView v-slot="{ Component }">
       <Transition :name="`router-${settingStore.routeAnimation}`" mode="out-in">
         <KeepAlive v-if="settingStore.useKeepAlive">
-          <component :is="Component" :data="listData" :loading="scanning" class="router-view" />
+          <component :is="Component" v-bind="viewProps" class="router-view" />
         </KeepAlive>
-        <component
-          v-else
-          :is="Component"
-          :data="listData"
-          :loading="scanning"
-          class="router-view"
-        />
+        <component v-else :is="Component" v-bind="viewProps" class="router-view" />
       </Transition>
     </RouterView>
   </div>
@@ -118,8 +115,10 @@ import { localFilesSession } from "@/platform/localFilesSession";
 import { createLibrarySongRows } from "@/platform/librarySongRows";
 import { openBatchList, openLocalMusicDirectoryModal } from "@/utils/modal";
 import { renderIcon } from "@/utils/helper";
+import { openAudioFiles } from "@/utils/openAudioFiles";
 import { usePlayer } from "@/utils/player";
 import { useSettingStore } from "@/stores";
+import { groupLibraryFolders } from "./libraryFolders";
 
 useLibrarySync();
 const { t } = useI18n();
@@ -176,10 +175,35 @@ const entries = computed(() => {
 const allSongs = createLibrarySongRows(entries);
 const searchData = useSongSearch(allSongs, query);
 const listData = computed(() => (query.value.trim() ? searchData.value : allSongs.value));
+const selectedKey = shallowRef<string>();
+const folders = computed(() => groupLibraryFolders(listData.value, session.value));
+const selectedFolder = computed(
+  () => folders.value.find(({ key }) => key === selectedKey.value) ?? folders.value[0],
+);
+const folderOptions = computed(() =>
+  folders.value.map(({ key, path }) => ({ value: key, label: path })),
+);
+const setSelectedFolder = (key: string) => (selectedKey.value = key);
+const emptySongs: typeof listData.value = [];
+const actionSongs = computed(() =>
+  localType.value === "local-folders"
+    ? (selectedFolder.value?.songs ?? emptySongs)
+    : listData.value,
+);
+const viewProps = computed(() => ({
+  data: actionSongs.value,
+  loading: scanning.value,
+  ...(localType.value === "local-folders" && {
+    folderOptions: folderOptions.value,
+    selectedFolder: selectedFolder.value?.key,
+    selectedPath: selectedFolder.value?.path,
+    "onUpdate:selectedFolder": setSelectedFolder,
+  }),
+}));
 
 const playFiltered = () => {
-  const [first] = listData.value;
-  if (first) void player.updatePlayList(listData.value, first);
+  const [first] = actionSongs.value;
+  if (first) void player.updatePlayList(actionSongs.value, first);
 };
 const scan = () => void session.value?.scan();
 const allMusicSize = computed(() =>
@@ -192,6 +216,12 @@ const allMusicSize = computed(() =>
 );
 const moreOptions = computed<DropdownOption[]>(() => [
   {
+    label: t("local.open_audio_files"),
+    key: "open-audio",
+    props: { onClick: () => void openAudioFiles(t("message.audio_open_failed")) },
+    icon: renderIcon("Music"),
+  },
+  {
     label: t("local.local_music_folder_manage"),
     key: "folder",
     disabled: !ready.value,
@@ -201,8 +231,8 @@ const moreOptions = computed<DropdownOption[]>(() => [
   {
     label: t("common.batch_operation"),
     key: "batch",
-    disabled: !ready.value || !listData.value.length,
-    props: { onClick: () => openBatchList(listData.value, true) },
+    disabled: !ready.value || !actionSongs.value.length,
+    props: { onClick: () => openBatchList(actionSongs.value, true) },
     icon: renderIcon("Batch"),
   },
 ]);

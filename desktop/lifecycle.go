@@ -22,19 +22,23 @@ var (
 // DesktopLifecycle owns exactly the window explicitly attached by main/probe.
 // Every bound call is checked against both that top-level page and its context.
 type DesktopLifecycle struct {
-	main        *mygo.Window
-	starting    bool
-	state       lifecycleState
-	tray        *mygo.Tray
-	menu        *mygo.Menu
-	menuState   trayMenuState
-	menuIcons   trayMenuIconCache
-	traySession traySession
-	listeners   []func()
-	stopOwner   func() bool
-	promptTimer *time.Timer
-	saveOnQuit  bool
-	quitSave    quitSaveGuard
+	main              *mygo.Window
+	starting          bool
+	state             lifecycleState
+	tray              *mygo.Tray
+	menu              *mygo.Menu
+	menuState         trayMenuState
+	menuIcons         trayMenuIconCache
+	traySession       traySession
+	listeners         []func()
+	stopOwner         func() bool
+	promptTimer       *time.Timer
+	saveOnQuit        bool
+	quitSave          quitSaveGuard
+	nextAudioDrop     uint64
+	audioDrops        map[uint64]audioDropBatch
+	audioPickerOpen   bool
+	audioFileMenuItem *mygo.MenuItem
 }
 
 func init() {
@@ -49,6 +53,7 @@ func (l *DesktopLifecycle) attachMainWindow(win *mygo.Window, enableTray bool) {
 	}
 	l.main = win
 	l.saveOnQuit = enableTray
+	l.installAudioFileMenu()
 	// 首次导航也会 revoke，页面就绪前不因此显示隐藏窗口。
 	l.starting = !win.IsVisible()
 	desktopLyrics.attachMainWindow(win)
@@ -56,6 +61,7 @@ func (l *DesktopLifecycle) attachMainWindow(win *mygo.Window, enableTray bool) {
 		win.Page().OnContextMenu(localizeNativeContextMenu),
 		win.OnClose(l.onClose),
 		win.OnClosed(l.cleanup),
+		win.OnFileDrop(l.onAudioDrop),
 		win.OnReadyToShow(func() {
 			if l.starting {
 				l.starting = false
@@ -114,6 +120,7 @@ func (l *DesktopLifecycle) Ready(ctx context.Context, config LifecycleConfig) (L
 		l.state.owner = ctx
 		l.state.config = config
 		syncNativeMenuLanguage(config.Language)
+		l.syncAudioFileMenu()
 		syncNativeTheme(config.ThemeSource)
 		l.stopOwner = context.AfterFunc(ctx, func() {
 			mygo.RunOnMain(func() {
@@ -136,6 +143,7 @@ func (l *DesktopLifecycle) SyncConfig(ctx context.Context, config LifecycleConfi
 		}
 		l.state.config = config
 		syncNativeMenuLanguage(config.Language)
+		l.syncAudioFileMenu()
 		syncNativeTheme(config.ThemeSource)
 		l.updateMenu()
 		return nil
@@ -335,6 +343,8 @@ func (l *DesktopLifecycle) revoke() {
 	desktopLyrics.revoke()
 	desktopMiniPlayer.revoke()
 	l.state.invalidate()
+	l.audioDrops = nil
+	l.syncAudioFileMenu()
 	l.stopPrompt()
 	if l.stopOwner != nil {
 		l.stopOwner()
@@ -351,6 +361,8 @@ func (l *DesktopLifecycle) cleanup() {
 	if !l.state.cleanup() {
 		return
 	}
+	l.audioDrops = nil
+	l.syncAudioFileMenu()
 	desktopShortcuts.revoke()
 	desktopProtocols.revoke()
 	desktopTaskbar.shutdown()

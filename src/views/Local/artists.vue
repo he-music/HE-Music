@@ -18,7 +18,7 @@
       </n-card>
     </n-scrollbar>
     <Transition name="fade" mode="out-in">
-      <SongList
+      <LocalLibrarySongList
         :key="chooseArtist"
         :data="selectedSongs"
         :loading="true"
@@ -29,6 +29,7 @@
 </template>
 
 <script setup lang="ts">
+import LocalLibrarySongList from "@/components/Local/LocalLibrarySongList.vue";
 import { useSettingStore } from "@/stores";
 import { groupSongs, splitArtistNames } from "@/utils/songGroup";
 import type { SongInfo } from "@/types/main.hemusic";

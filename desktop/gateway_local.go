@@ -15,8 +15,7 @@ import (
 	"github.com/he-music/HE-Music/desktop/metadata"
 )
 
-// Local resources share the application's loopback gateway. The caller
-// supplies the absolute audio path; no resource tickets or per-file registrations.
+// Local library resources use the existing path route; dropped tracks use their approved ID.
 func serveLocalResource(w http.ResponseWriter, r *http.Request, kind string) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
@@ -24,22 +23,29 @@ func serveLocalResource(w http.ResponseWriter, r *http.Request, kind string) {
 		return
 	}
 	query := r.URL.Query()
+	dropped := query.Has("drop")
 	name := query.Get("path")
-	if !filepath.IsAbs(name) {
-		http.Error(w, "absolute path required", http.StatusBadRequest)
-		return
+	var source *os.File
+	var stat os.FileInfo
+	var err error
+	if dropped {
+		if query.Has("path") || len(query["drop"]) != 1 {
+			http.NotFound(w, r)
+			return
+		}
+		source, stat, name, err = droppedAudioPaths.open(query.Get("drop"))
+	} else {
+		if !filepath.IsAbs(name) {
+			http.Error(w, "absolute path required", http.StatusBadRequest)
+			return
+		}
+		source, stat, err = openLibraryLocalResource(name)
 	}
-	source, err := os.Open(name)
 	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
 	defer source.Close()
-	stat, err := source.Stat()
-	if err != nil || !stat.Mode().IsRegular() {
-		http.NotFound(w, r)
-		return
-	}
 	if kind == "audio" {
 		mime := localAudioExtensions[strings.ToLower(filepath.Ext(name))]
 		if mime == "" {
@@ -57,15 +63,15 @@ func serveLocalResource(w http.ResponseWriter, r *http.Request, kind string) {
 	mime := "text/plain; charset=utf-8"
 	switch kind {
 	case "artwork":
-		data, mime = localResourceArtwork(ctx, source, stat.Size(), base)
+		data, mime = localResourceArtwork(ctx, source, stat.Size(), base, dropped)
 	case "lyrics":
 		switch query.Get("source") {
 		case "embedded":
 			data = localResourceEmbeddedLyrics(ctx, source, stat.Size())
 		case "sidecar":
-			data = localResourceSidecarLyrics(ctx, base)
+			data = localResourceSidecarLyrics(ctx, base, dropped)
 		case "":
-			data = localResourceSidecarLyrics(ctx, base)
+			data = localResourceSidecarLyrics(ctx, base, dropped)
 			if len(data) == 0 {
 				data = localResourceEmbeddedLyrics(ctx, source, stat.Size())
 			}
@@ -81,7 +87,11 @@ func serveLocalResource(w http.ResponseWriter, r *http.Request, kind string) {
 		http.NotFound(w, r)
 		return
 	}
-	w.Header().Set("Cache-Control", "private, max-age=3600")
+	if dropped {
+		w.Header().Set("Cache-Control", "no-store")
+	} else {
+		w.Header().Set("Cache-Control", "private, max-age=3600")
+	}
 	w.Header().Set("Content-Type", mime)
 	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(data))
 }
@@ -91,7 +101,20 @@ const (
 	localResourceLyricsLimit = 1 << 20
 )
 
-func localResourceArtwork(ctx context.Context, source io.ReaderAt, size int64, base string) ([]byte, string) {
+func openLibraryLocalResource(name string) (*os.File, os.FileInfo, error) {
+	file, err := os.Open(name)
+	if err != nil {
+		return nil, nil, err
+	}
+	stat, err := file.Stat()
+	if err != nil || !stat.Mode().IsRegular() {
+		file.Close()
+		return nil, nil, errFilesPath
+	}
+	return file, stat, nil
+}
+
+func localResourceArtwork(ctx context.Context, source io.ReaderAt, size int64, base string, dropped bool) ([]byte, string) {
 	parsed, _ := metadata.Parse(&displayReader{ctx: ctx, source: source, remaining: 16 << 20}, size)
 	for _, front := range []bool{true, false} {
 		for _, picture := range parsed.Pictures {
@@ -104,7 +127,7 @@ func localResourceArtwork(ctx context.Context, source io.ReaderAt, size int64, b
 		}
 	}
 	for _, ext := range []string{".jpg", ".jpeg", ".png", ".webp", ".gif", ".JPG", ".JPEG", ".PNG", ".WEBP", ".GIF"} {
-		data := readLocalResourceSidecar(ctx, base+ext, localResourceImageLimit)
+		data := readLocalResourceSidecar(ctx, base+ext, localResourceImageLimit, dropped)
 		if mime := localResourceImageMIME(data); mime != "" {
 			return data, mime
 		}
@@ -124,8 +147,8 @@ func localResourceImageMIME(data []byte) string {
 	}
 }
 
-func localResourceSidecarLyrics(ctx context.Context, base string) []byte {
-	data := readLocalResourceSidecar(ctx, base+".lrc", localResourceLyricsLimit)
+func localResourceSidecarLyrics(ctx context.Context, base string, dropped bool) []byte {
+	data := readLocalResourceSidecar(ctx, base+".lrc", localResourceLyricsLimit, dropped)
 	if !utf8.Valid(data) {
 		return nil
 	}
@@ -140,17 +163,23 @@ func localResourceEmbeddedLyrics(ctx context.Context, source io.ReaderAt, size i
 	return []byte(parsed.Lyrics)
 }
 
-func readLocalResourceSidecar(ctx context.Context, name string, limit int64) []byte {
+func readLocalResourceSidecar(ctx context.Context, name string, limit int64, dropped bool) []byte {
 	if ctx.Err() != nil {
 		return nil
 	}
-	file, err := os.Open(name)
+	var file *os.File
+	var stat os.FileInfo
+	var err error
+	if dropped {
+		file, stat, err = openDropRegular(name)
+	} else {
+		file, stat, err = openLibraryLocalResource(name)
+	}
 	if err != nil {
 		return nil
 	}
 	defer file.Close()
-	stat, err := file.Stat()
-	if err != nil || !stat.Mode().IsRegular() || stat.Size() > limit {
+	if stat.Size() > limit {
 		return nil
 	}
 	data, err := io.ReadAll(io.LimitReader(file, limit+1))

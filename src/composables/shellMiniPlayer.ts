@@ -2,6 +2,7 @@ import { shallowRef } from "vue";
 import { gatewayProxyUrl } from "@/platform/gateway";
 import type { PlatformMiniPlayer } from "@/platform/miniPlayer";
 import { nativeLocalEntry } from "@/platform/localFilesSession";
+import { droppedAudioURL } from "@/platform/droppedAudio";
 import { createMiniPlayerSession } from "@/platform/miniPlayerSession";
 import type { MiniPlayerSnapshot } from "@/platform/mygo.bindings";
 import { useDataStore, useMusicStore, useSettingStore, useStatusStore } from "@/stores";
@@ -25,7 +26,9 @@ export function createShellMiniPlayerSession(
     () => {
       const song = music.playSong;
       const hasSong = Boolean(
-        song.id && song.platform && (!song.path || nativeLocalEntry(song.id)),
+        song.id &&
+        song.platform &&
+        (!song.path || nativeLocalEntry(song.id) || droppedAudioURL("audio", song.id)),
       );
       const favorite = hasSong && data.userLoginStatus && !song.path;
       return {

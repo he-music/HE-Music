@@ -22,6 +22,12 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 describe("mygo lifecycle capability", () => {
+  it("仅通过无参数的原生调用打开音频选择器", async () => {
+    const drop = createMygoPlatform().audioDrop;
+    if (!drop) throw new Error("Missing audio picker");
+    await drop.open();
+    expect(bridge.call).toHaveBeenCalledExactlyOnceWith("DesktopLifecycle.OpenAudioFiles");
+  });
   it("重启请求通过原生生命周期重新启动程序", async () => {
     const lifecycle = createMygoPlatform().lifecycle;
     if (!lifecycle) throw new Error("Missing lifecycle");

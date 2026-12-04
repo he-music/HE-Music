@@ -5,6 +5,7 @@ import { toLikeSong } from "@/utils/auth";
 import { openSetting } from "@/utils/modal";
 import { createPlaybackSongSnapshot } from "@/utils/song";
 import { nativeLocalEntry } from "@/platform/localFilesSession";
+import { droppedAudioURL } from "@/platform/droppedAudio";
 import { TrayPlaybackSession, type TrayPlaybackSource } from "@/platform/trayPlaybackSession";
 import type { PlatformLifecycle } from "@/platform/types";
 import type { TrayRequest } from "@/platform/mygo.bindings";
@@ -43,7 +44,9 @@ export const createShellTraySession = (
     Boolean(
       music.playSong?.id &&
       music.playSong.platform &&
-      (!music.playSong.path || nativeLocalEntry(music.playSong.id)),
+      (!music.playSong.path ||
+        nativeLocalEntry(music.playSong.id) ||
+        droppedAudioURL("audio", music.playSong.id)),
     );
   const source = (includeBusy = true): TrayPlaybackSource => {
     const song = music.playSong;

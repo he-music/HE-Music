@@ -19,6 +19,7 @@ var preferencesResetFiles = [...]string{
 	"local-library-index.json", "window-state.json",
 	linuxGraphicsFile,
 	lyricsLockPreferenceFile,
+	droppedAudioFile,
 }
 
 func preferencesResetDirectory(directory string) error {

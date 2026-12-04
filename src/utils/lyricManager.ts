@@ -8,6 +8,7 @@ import { nativeLocalEntry } from "@/platform/localFilesSession";
 import { isCueTrack } from "@/platform/cueTracks";
 import { filesSession } from "@/platform/filesSession";
 import { readLocalLyrics, type LocalLyricSource } from "@/platform/localResource";
+import { droppedAudioURL } from "@/platform/droppedAudio";
 import type { ScanEntry } from "@/platform/mygo.bindings";
 import type { LyricInfo } from "@/types/main.hemusic";
 import { manualLyricKey } from "./manualLyricRecord";
@@ -102,7 +103,21 @@ class LyricManager {
   ): Promise<SongLyric> {
     // 整轨的旁挂歌词没有分轨映射，不能当作每首曲目从零开始的歌词。
     if (isCueTrack(songID)) return { lrcData: [], yrcData: [] };
+    const fallback: LocalLyricSource = preferred === "embedded" ? "sidecar" : "embedded";
     try {
+      const dropped = droppedAudioURL("lyrics", songID);
+      if (dropped) {
+        for (const source of [preferred, fallback]) {
+          const response = await fetch(`${dropped}&source=${source}`, { credentials: "omit" });
+          const text = response.ok ? await response.text() : "";
+          if (!isCurrent()) break;
+          const lines = parseLineLyric(splitLocalLyrics(text)).line;
+          if (lines.some((line) => line.words.some((word) => word.word.trim()))) {
+            return { lrcData: lines, yrcData: [] };
+          }
+        }
+        return { lrcData: [], yrcData: [] };
+      }
       const entry = downloadedEntry ?? nativeLocalEntry(songID);
       const owner = filesSession.value;
       if (
@@ -114,7 +129,6 @@ class LyricManager {
         return { lrcData: [], yrcData: [] };
       }
       const ref = { ...entry.ref };
-      const fallback: LocalLyricSource = preferred === "embedded" ? "sidecar" : "embedded";
       for (const source of [preferred, fallback]) {
         // 扫描标签只含歌词预览，播放时通过 HTTP 读取完整歌词。
         const lyric = await readLocalLyrics(entry, source);

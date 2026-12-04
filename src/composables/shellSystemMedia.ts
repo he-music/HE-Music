@@ -5,6 +5,7 @@ import { usePlayer } from "@/utils/player";
 import { SystemMediaSession } from "@/platform/systemMediaSession";
 import { createWebKitSystemMedia } from "@/platform/systemMediaWebKit";
 import { nativeLocalEntry } from "@/platform/localFilesSession";
+import { droppedAudioURL } from "@/platform/droppedAudio";
 import { activePlaybackEngine } from "@/core/audio-player/playbackCapabilities";
 
 export function createShellSystemMediaSession(): SystemMediaSession | undefined {
@@ -22,7 +23,9 @@ export function createShellSystemMediaSession(): SystemMediaSession | undefined 
   const player = usePlayer();
   const trackID = () => {
     const song = music.playSong;
-    return song?.id && song.platform && (!song.path || nativeLocalEntry(song.id))
+    return song?.id &&
+      song.platform &&
+      (!song.path || nativeLocalEntry(song.id) || droppedAudioURL("audio", song.id))
       ? JSON.stringify([song.platform, song.id])
       : null;
   };

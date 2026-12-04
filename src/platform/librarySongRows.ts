@@ -7,6 +7,7 @@ import { cueRangeFor, cueTrackID } from "./cueTracks";
 export interface LibrarySongRow extends SongInfo {
   artists: string;
   album: string;
+  localEncoding?: string;
 }
 
 const losslessCodecs = new Set([
@@ -33,6 +34,21 @@ export function localSongQuality(
   return undefined;
 }
 
+function localSongEncoding(info: ScanEntry["metadata"]): string | undefined {
+  const codec = info.Codec.trim().toLowerCase();
+  if (!codec) return undefined;
+  const name = codec.toUpperCase();
+  const positive = (value: number) => Number.isFinite(value) && value > 0;
+  if (losslessCodecs.has(codec)) {
+    const properties = [
+      positive(info.BitsPerSample) ? `${info.BitsPerSample}-bit` : "",
+      positive(info.SampleRateHz) ? `${info.SampleRateHz / 1000} kHz` : "",
+    ].filter(Boolean);
+    return properties.length ? `${name} ${properties.join(" / ")}` : name;
+  }
+  return positive(info.BitrateKbps) ? `${name} ${info.BitrateKbps} kbps` : name;
+}
+
 /** Reuse rows for unchanged entries; native capabilities remain in the scan session. */
 export function createLibrarySongRows(entries: Readonly<Ref<readonly ScanEntry[]>>) {
   const cache = new WeakMap<ScanEntry, LibrarySongRow[]>();
@@ -48,6 +64,7 @@ export function createLibrarySongRows(entries: Readonly<Ref<readonly ScanEntry[]
         album: entry.metadata.Album,
         duration: entry.metadata.DurationSeconds,
         quality: localSongQuality(entry.metadata),
+        localEncoding: localSongEncoding(entry.metadata),
         path: entry.relativePath,
         size: entry.size,
         mv_id: "",

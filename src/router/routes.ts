@@ -283,6 +283,11 @@ const appRoutes: Array<RouteRecordRaw> = [
         component: () => import("@/views/Local/albums.vue"),
       },
       {
+        path: "folders",
+        name: "local-folders",
+        component: () => import("@/views/Local/folders.vue"),
+      },
+      {
         path: "playlists",
         name: "local-playlists",
         redirect: (to) =>

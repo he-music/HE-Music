@@ -50,6 +50,11 @@ export function createMygoPlatform(): PlatformAdapter {
     capabilities,
     miniPlayer: mygoMiniPlayer,
     files: NativeFiles,
+    audioDrop: {
+      open: DesktopLifecycle.openAudioFiles,
+      take: DesktopLifecycle.takeAudioDrop,
+      onDrop: (listener) => events.desktopAudioDrop.on(listener),
+    },
     mpvPlayback,
     deviceName: DesktopPlatform.deviceName,
     preferencesReset: { reset: (mode) => DesktopPlatform.resetPreferences(mode) },

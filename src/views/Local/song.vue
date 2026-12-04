@@ -1,6 +1,6 @@
 <template>
   <div class="local-songs">
-    <SongList
+    <LocalLibrarySongList
       :data="data"
       :loading="loading"
       :hidden-cover="!settingStore.showLocalCover"
@@ -10,6 +10,7 @@
 </template>
 
 <script setup lang="ts">
+import LocalLibrarySongList from "@/components/Local/LocalLibrarySongList.vue";
 import { useSettingStore } from "@/stores";
 import type { SongInfo } from "@/types/main.hemusic";
 

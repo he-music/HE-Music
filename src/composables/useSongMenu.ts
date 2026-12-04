@@ -20,6 +20,7 @@ import { getSizeCover } from "@/utils/songCover";
 import { isMygo } from "@/utils/env";
 import { filesSession } from "@/platform/filesSession";
 import { nativeLocalEntry, localFilesSession } from "@/platform/localFilesSession";
+import { droppedAudioURL } from "@/platform/droppedAudio";
 import { isCueTrack } from "@/platform/cueTracks";
 import { LocalFileActions } from "@/platform/localFileActions";
 import { mygoSongDownload } from "./mygoSongDownload";
@@ -141,7 +142,8 @@ export const useSongMenu = () => {
     const isHasMv = !!song?.mv_id && song.mv_id !== "0";
     const isLocal = !!song?.path;
     const isLoginNormal = isLogin();
-    const unavailable = isLocal && isMygo && !nativeLocalEntry(song.id);
+    const dropped = isLocal && isMygo && droppedAudioURL("audio", song.id);
+    const unavailable = isLocal && isMygo && !dropped && !nativeLocalEntry(song.id);
     // 是否当前播放
     const isCurrent = statusStore.playIndex === index;
     // 是否为用户歌单
@@ -184,6 +186,7 @@ export const useSongMenu = () => {
       {
         key: "playlist-add",
         label: t("menu.add_to_playlist"),
+        show: !dropped,
         props: {
           onClick: () => openPlaylistAdd([song], isLocal),
         },

@@ -62,13 +62,40 @@ beforeEach(() => {
   });
   vi.stubGlobal("navigator", {});
   vi.stubGlobal("window", {
-    $message: { error: vi.fn() },
+    $message: { error: vi.fn(), warning: vi.fn() },
     __HE_MUSIC_GATEWAY_ORIGIN__: "http://127.0.0.1:1234/session",
   });
 });
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Player local file audio", () => {
+  it("从已登记的拖入文件恢复进度，不依赖曲库目录", async () => {
+    mocks.song.id = "mygo-local:drop:" + "a".repeat(64);
+    mocks.lookup.mockReturnValue(undefined);
+    const fetch = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", fetch);
+    const player = (await import("./player")).usePlayer();
+    await player.initPlayer(false, 5000);
+    const url = "http://127.0.0.1:1234/session/__local/audio?drop=" + "a".repeat(64);
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(url, expect.objectContaining({ method: "HEAD" }));
+    expect(mocks.audio.play).toHaveBeenCalledExactlyOnceWith(url, {
+      fadeIn: false,
+      autoPlay: false,
+      seek: 5,
+    });
+  });
+
+  it("拖入文件已移动时不播放并提示", async () => {
+    mocks.song.id = "mygo-local:drop:" + "b".repeat(64);
+    mocks.lookup.mockReturnValue(undefined);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false }));
+    const player = (await import("./player")).usePlayer();
+    await player.initPlayer(true);
+    expect(mocks.audio.play).not.toHaveBeenCalled();
+    expect(mocks.status.playLoading).toBe(false);
+    expect(window.$message.warning).toHaveBeenCalledWith("message.dropped_audio_missing");
+  });
+
   it("loads the local HTTP URL and preserves the normal seek path", async () => {
     const player = (await import("./player")).usePlayer();
     await player.initPlayer(false, 5000);

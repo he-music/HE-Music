@@ -54,6 +54,9 @@ func main() {
 		if err := prepareLibraryIndex(directory); err != nil {
 			log.Print("读取本地音乐索引失败，保留原索引并重新扫描")
 		}
+		if err := droppedAudioPaths.load(directory); err != nil {
+			log.Print("读取拖放音频记录失败")
+		}
 		if err := desktopLyrics.loadLockPreference(directory); err != nil {
 			log.Print("读取桌面歌词锁定偏好失败: ", err)
 		}

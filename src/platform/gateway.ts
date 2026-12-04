@@ -104,7 +104,8 @@ export function isMygoGatewayResourceUrl(value: string): boolean {
         !resource.username &&
         !resource.password &&
         resource.origin === base.origin &&
-        Boolean(resource.searchParams.get("path"))
+        (Boolean(resource.searchParams.get("path")) ||
+          /^\?drop=[0-9a-f]{64}$/.test(resource.search))
       );
     }
     if (!audio && !resource.pathname.startsWith(prefix)) return false;

@@ -17,6 +17,7 @@ import type { PlatformMpvPlayback } from "./mpvPlayback";
 import type {
   CloseRequested,
   CloseResolution,
+  DroppedAudio,
   LifecycleConfig,
   LifecycleStatus,
   TrayRequest,
@@ -76,6 +77,11 @@ export interface PlatformAdapter {
   readonly shortcuts?: PlatformShortcuts;
   readonly systemMedia?: PlatformSystemMedia;
   readonly files?: PlatformFiles;
+  readonly audioDrop?: {
+    open(): Promise<void>;
+    take(id: number): Promise<DroppedAudio[]>;
+    onDrop(listener: (id: number) => void): () => void;
+  };
   readonly desktopLyrics?: PlatformDesktopLyrics;
   readonly miniPlayer?: PlatformMiniPlayer;
   readonly updates?: PlatformUpdates;

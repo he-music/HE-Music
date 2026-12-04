@@ -372,6 +372,7 @@
     "no_record": "No history yet. Start playing some songs!"
   },
   "local": {
+    "open_audio_files": "Open Audio Files…",
     "scan_music": "Scan songs",
     "scan_idle": "Select directories, then scan",
     "scan_scanning": "Scanning…",
@@ -382,6 +383,7 @@
     "scan_supported": "Supports MP3, WAV, FLAC, AAC, WebM, M4A, MP4, OGG, AIFF, AIF and APE without a song file size limit. Files with unreadable tags remain listed by filename. Playback depends on system codecs. Directories and the library index are saved and restored on startup.",
     "scan_empty": "No songs yet. Select a music directory and scan.",
     "add_folder": "Add Folder",
+    "folders": "Folders",
     "local_music_folder_manage": "Local Directory Management",
     "manage_local_music_folder": "Directory Management",
     "none_folder": "No folders added",
@@ -500,6 +502,10 @@
     "my_favorite_music_deleted": "Removed from favorites",
     "my_favorite_music_deleted_fail": "Failed to remove from favorites",
     "no_playable_song": "No playable songs in current list",
+    "audio_open_failed": "Could not open audio files",
+    "audio_drop_empty": "No playable audio files found",
+    "audio_drop_failed": "Could not play the audio files",
+    "dropped_audio_missing": "The audio file is no longer available",
     "no_playable_song_tip": "Songs in current list cannot be played, please change songs",
     "no_song_link": "This song has no audio source, skipping to next song",
     "output_device_audio_channel_occupancy_confirm": "Switching audio output devices will disable the spectrum visualization. Reload the interface to apply this change using Reload interface in the settings menu. Continue?",

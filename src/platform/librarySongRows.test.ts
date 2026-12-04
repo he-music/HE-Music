@@ -69,3 +69,22 @@ it("filters by title, artist and album while preserving row identity and transie
   source.value = [];
   expect(rows.value).toEqual([]);
 });
+
+it.each([
+  { codec: "flac", rate: 96000, depth: 24, bitrate: 1600, label: "FLAC 24-bit / 96 kHz" },
+  { codec: "flac", rate: 44100, depth: 0, bitrate: 700, label: "FLAC 44.1 kHz" },
+  { codec: "mp3", rate: 44100, depth: 0, bitrate: 320, label: "MP3 320 kbps" },
+  { codec: "aac", rate: 48000, depth: 0, bitrate: 0, label: "AAC" },
+  { codec: "", rate: 0, depth: 0, bitrate: 0, label: undefined },
+])("formats the scanned encoding for $codec without guessing missing values", (sample) => {
+  const file = entry("audio", "Audio");
+  file.metadata = {
+    ...file.metadata,
+    Codec: sample.codec,
+    SampleRateHz: sample.rate,
+    BitsPerSample: sample.depth,
+    BitrateKbps: sample.bitrate,
+  };
+  const rows = createLibrarySongRows(shallowRef([file]));
+  expect(rows.value[0].localEncoding).toBe(sample.label);
+});

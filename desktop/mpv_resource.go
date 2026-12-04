@@ -83,6 +83,13 @@ func (registry *mpvResourceRegistry) create(ctx, owner context.Context, files *N
 			return nil, err
 		}
 		resource.info = info
+	} else if id := mpvDroppedAudioID(request.URL, host, prefix); id != "" {
+		file, info, _, err := droppedAudioPaths.open(id)
+		if err != nil {
+			resource.close()
+			return nil, mpvFail("source", "dropped audio file is unavailable")
+		}
+		resource.file, resource.info = file, info
 	} else {
 		if err := validateMpvGatewayURL(request.URL, host, prefix); err != nil {
 			resource.close()
@@ -98,6 +105,16 @@ func (registry *mpvResourceRegistry) create(ctx, owner context.Context, files *N
 	registry.entries[token] = resource
 	registry.mu.Unlock()
 	return resource, nil
+}
+
+func mpvDroppedAudioID(raw, host, prefix string) string {
+	// 只接受当前网关生成的精确 URL，不扩大 MPV 的网络路由白名单。
+	base := "http://" + host + prefix + "/__local/audio?drop="
+	id, ok := strings.CutPrefix(raw, base)
+	if !ok || len(id) != 64 || strings.Trim(id, "0123456789abcdef") != "" {
+		return ""
+	}
+	return id
 }
 
 // 仅 Go 当前监听地址和随机前缀能授权资源；渲染进程提供的 origin 不能作为授权凭证。

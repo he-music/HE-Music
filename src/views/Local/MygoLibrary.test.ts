@@ -9,12 +9,14 @@ import type { PlatformFiles } from "@/platform/files";
 import type { ScanEntry } from "@/platform/mygo.bindings";
 import * as recoveryModule from "@/platform/libraryDirectoryRecovery";
 import * as songRowsModule from "@/platform/librarySongRows";
+import { groupLibraryFolders } from "./libraryFolders";
 import * as VueRouter from "vue-router";
 import { useSongSearch } from "@/composables/useSongSearch";
 import { useLibrarySync } from "@/composables/useLibrarySync";
 import { createSfcHostNode as node, type SfcHostNode as Element } from "@/test/productionSfc";
 
 const play = vi.fn();
+const open = vi.fn();
 const manage = vi.fn();
 const batch = vi.fn();
 const settings = Vue.reactive({
@@ -31,15 +33,6 @@ const flush = async () => {
 };
 
 async function mount() {
-  const { descriptor } = parse(readFileSync(new URL("./MygoLibrary.vue", import.meta.url), "utf8"));
-  const script = compileScript(descriptor, { id: "MygoLibrary.vue", inlineTemplate: true });
-  const compiled = ts.transpileModule(script.content, {
-    compilerOptions: {
-      module: ts.ModuleKind.CommonJS,
-      target: ts.ScriptTarget.ES2022,
-      esModuleInterop: false,
-    },
-  }).outputText;
   const pass = Vue.defineComponent({
     setup(_props, { attrs, slots }) {
       return () => Vue.h("stub", attrs, slots.default?.());
@@ -62,8 +55,13 @@ async function mount() {
     "@/components/List/SongList.vue": {
       default: Vue.defineComponent({
         props: ["data", "loading", "hiddenCover", "hiddenSize"],
-        setup(props) {
-          return () => Vue.h("song-list", { ...props });
+        setup(props: { data?: unknown[] }, { slots }) {
+          return () =>
+            Vue.h(
+              "song-list",
+              { ...props },
+              props.data?.flatMap((song) => slots.details?.({ song }) ?? []),
+            );
         },
       }),
     },
@@ -76,15 +74,33 @@ async function mount() {
     },
     "@/platform/libraryDirectoryRecovery": recoveryModule,
     "@/platform/librarySongRows": songRowsModule,
+    "./libraryFolders": { groupLibraryFolders },
     "@/stores": { useSettingStore: () => settings },
     "@/utils/modal": { openLocalMusicDirectoryModal: manage, openBatchList: batch },
+    "@/utils/openAudioFiles": { openAudioFiles: open },
     "@/utils/player": { usePlayer: () => ({ updatePlayList: play }) },
   };
-  const exports: { default?: Vue.Component } = {};
-  new Function("require", "exports", compiled)((name: string) => {
-    if (!(name in modules)) throw new Error(`Unexpected local library import ${name}`);
-    return modules[name];
-  }, exports);
+  const compile = (path: string) => {
+    const { descriptor } = parse(readFileSync(new URL(path, import.meta.url), "utf8"));
+    const script = compileScript(descriptor, { id: path, inlineTemplate: true });
+    const compiled = ts.transpileModule(script.content, {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+        esModuleInterop: false,
+      },
+    }).outputText;
+    const exports: { default?: Vue.Component } = {};
+    new Function("require", "exports", compiled)((name: string) => {
+      if (!(name in modules)) throw new Error(`Unexpected local library import ${name}`);
+      return modules[name];
+    }, exports);
+    if (!exports.default) throw new Error(`Missing compiled component ${path}`);
+    return exports.default;
+  };
+  modules["@/components/Local/LocalLibrarySongList.vue"] = {
+    default: compile("../../components/Local/LocalLibrarySongList.vue"),
+  };
   const renderer = Vue.createRenderer<Element, Element>({
     createElement: (tag) => node(tag),
     createText: (text) => node("text", text),
@@ -120,23 +136,6 @@ async function mount() {
     },
   });
   const root = node("root");
-  if (!exports.default) throw new Error("Missing compiled library component");
-  const songScript = compileScript(
-    parse(readFileSync(new URL("./song.vue", import.meta.url), "utf8")).descriptor,
-    { id: "song.vue", inlineTemplate: true },
-  );
-  const songExports: { default?: Vue.Component } = {};
-  new Function(
-    "require",
-    "exports",
-    ts.transpileModule(songScript.content, {
-      compilerOptions: {
-        module: ts.ModuleKind.CommonJS,
-        target: ts.ScriptTarget.ES2022,
-        esModuleInterop: false,
-      },
-    }).outputText,
-  )((name: string) => modules[name], songExports);
   const group = (tag: string) =>
     Vue.defineComponent({
       props: ["data", "loading"],
@@ -147,11 +146,12 @@ async function mount() {
     routes: [
       {
         path: "/local",
-        component: exports.default,
+        component: compile("./MygoLibrary.vue"),
         children: [
-          { path: "songs", name: "local-songs", component: songExports.default! },
+          { path: "songs", name: "local-songs", component: compile("./song.vue") },
           { path: "artists", name: "local-artists", component: group("artist-view") },
           { path: "albums", name: "local-albums", component: group("album-view") },
+          { path: "folders", name: "local-folders", component: compile("./folders.vue") },
         ],
       },
     ],
@@ -170,6 +170,8 @@ async function mount() {
     "NP",
     "NAlert",
     "NEmpty",
+    "NEllipsis",
+    "NSelect",
     "NInput",
     "NDropdown",
     "NNumberAnimation",
@@ -207,7 +209,7 @@ const entry: ScanEntry = {
     SampleRateHz: 44100,
     Channels: 2,
     BitsPerSample: 0,
-    Codec: "MPEG",
+    Codec: "mp3",
   },
 };
 afterEach(async () => {
@@ -261,7 +263,9 @@ it("the real local library template manages grants, scans transient rows and cle
   expect(scanButton()?.props.disabled).toBe(true);
   const options = view.all().find((element) => Array.isArray(element.props.options))?.props.options;
   if (!Array.isArray(options)) throw new Error("Missing directory menu");
-  options[0].props.onClick();
+  options.find((option) => option.key === "open-audio").props.onClick();
+  expect(open).toHaveBeenCalledExactlyOnceWith("message.audio_open_failed");
+  options.find((option) => option.key === "folder").props.onClick();
   expect(manage).toHaveBeenCalledOnce();
   await files.chooseDirectory();
   settings.localFilesPath = ["/fixture"];
@@ -283,6 +287,7 @@ it("the real local library template manages grants, scans transient rows and cle
   expect(JSON.stringify(table?.props.data)).not.toContain("grantToken");
   expect(table?.props.hiddenCover).toBe(false);
   expect(table?.props.hiddenSize).toBe(false);
+  expect(table && view.all(table).some((element) => element.text === "MP3 128 kbps")).toBe(true);
   settings.showLocalCover = false;
   await flush();
   expect(view.all().find((element) => element.tag === "song-list")?.props.hiddenCover).toBe(true);
@@ -292,8 +297,8 @@ it("the real local library template manages grants, scans transient rows and cle
   expect(view.all().some((element) => element.text === "local.scan_supported")).toBe(false);
   const other: ScanEntry = {
     ...entry,
-    ref: { ...entry.ref, fileId: "other", relativePath: "other.mp3" },
-    relativePath: "other.mp3",
+    ref: { ...entry.ref, fileId: "other", relativePath: "Nested/other.mp3" },
+    relativePath: "Nested/other.mp3",
     filename: "other.mp3",
     metadata: { ...entry.metadata, Title: "Other", Artists: ["Gamma"], Album: "Other album" },
   };
@@ -333,7 +338,7 @@ it("the real local library template manages grants, scans transient rows and cle
   const filteredOptions = view.all().find((element) => Array.isArray(element.props.options))
     ?.props.options;
   if (!Array.isArray(filteredOptions)) throw new Error("Missing filtered batch menu");
-  filteredOptions[1].props.onClick();
+  filteredOptions.find((option) => option.key === "batch").props.onClick();
   expect(batch).toHaveBeenCalledWith([allRows[1]], true);
   updateFilter("");
   await flush();
@@ -346,6 +351,38 @@ it("the real local library template manages grants, scans transient rows and cle
     await flush();
     expect(view.all().find((element) => element.tag === tag)?.props.data).toBe(allRows);
   }
+  await view.router.push({ name: "local-folders" });
+  await flush();
+  const folderPicker = () => view.all().find((element) => element.props.class === "folder-picker");
+  const folderSongs = () => view.all().find((element) => element.tag === "song-list")?.props.data;
+  expect(folderPicker()?.props.options).toEqual([
+    { value: '["/fixture",""]', label: "/fixture" },
+    { value: '["/fixture","Nested"]', label: "/fixture/Nested" },
+  ]);
+  expect(folderSongs()).toEqual([allRows[0]]);
+  const updateFolder = folderPicker()?.props["onUpdate:value"];
+  if (typeof updateFolder !== "function") throw new Error("Missing folder picker");
+  updateFolder('["/fixture","Nested"]');
+  await flush();
+  expect(folderSongs()).toEqual([allRows[1]]);
+  const selectedRows = folderSongs();
+  if (!Array.isArray(selectedRows)) throw new Error("Missing folder songs");
+  expect(selectedRows[0]).toBe(allRows[1]);
+  playFiltered.props.onClick();
+  expect(play).toHaveBeenLastCalledWith(selectedRows, allRows[1]);
+  const folderMenu = view.all().find((element) => Array.isArray(element.props.options))
+    ?.props.options;
+  if (!Array.isArray(folderMenu)) throw new Error("Missing folder batch menu");
+  folderMenu.find((option) => option.key === "batch").props.onClick();
+  expect(batch).toHaveBeenLastCalledWith(selectedRows, true);
+  updateFilter("中文标题");
+  await vi.advanceTimersByTimeAsync(300);
+  await flush();
+  expect(folderPicker()?.props.options).toHaveLength(1);
+  expect(folderSongs()).toEqual([allRows[0]]);
+  updateFilter("");
+  await flush();
+  expect(folderSongs()).toEqual([allRows[1]]);
   await view.router.push({ name: "local-songs" });
   await flush();
   settings.localFilesPath = [];
@@ -368,7 +405,10 @@ it("the real local library template manages grants, scans transient rows and cle
   expect(view.all().find((element) => element.tag === "song-list")?.props.data).toMatchObject([
     { id: "mygo-local:path:%2Ffixture/song.mp3" },
   ]);
+  await view.router.push({ name: "local-folders" });
+  await flush();
   await files.revokeDirectory("grant");
   await flush();
-  expect(view.all().find((element) => element.tag === "song-list")?.props.data).toEqual([]);
+  expect(folderPicker()).toBeUndefined();
+  expect(folderSongs()).toEqual([]);
 });
