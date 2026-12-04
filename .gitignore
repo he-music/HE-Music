@@ -23,6 +23,7 @@ components.d.ts
 .vscode
 !.vscode/extensions.json
 .idea
+/.openidea/
 *.suo
 *.ntvs*
 *.njsproj
