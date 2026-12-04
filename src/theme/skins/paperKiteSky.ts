@@ -29,7 +29,7 @@ export const paperKiteSky = {
       modalColor: `rgb(${panel})`,
       popoverColor: "#f9fcff",
       borderColor: "#d0dfef",
-      hoverColor: "rgb(33 89 167 / 9%)",
+      hoverColor: `rgba(${primary}, 0.09)`,
     },
   },
 } as const;

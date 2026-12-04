@@ -28,8 +28,8 @@ export const tidalSpecimen = {
       cardColor: `rgb(${panel})`,
       modalColor: `rgb(${panel})`,
       popoverColor: "#2a1c30",
-      borderColor: "rgb(244 204 229 / 19%)",
-      hoverColor: "rgb(244 204 229 / 10%)",
+      borderColor: "rgba(244, 204, 229, 0.19)",
+      hoverColor: "rgba(244, 204, 229, 0.1)",
     },
   },
 } as const;
