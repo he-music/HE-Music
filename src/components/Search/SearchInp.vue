@@ -222,6 +222,17 @@ onMounted(async () => {
       width: 300px;
     }
   }
+  @media (min-width: 1024px) {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    max-width: 260px;
+    margin-right: auto;
+    .search-input {
+      width: 100%;
+      max-width: none;
+    }
+  }
   @media (max-width: 768px) {
     width: calc(100% - 150px);
     .search-input {
