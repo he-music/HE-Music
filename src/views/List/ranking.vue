@@ -205,7 +205,8 @@
 import { gatewayProxyUrl } from "@/platform/gateway";
 import type { DropdownOption, MessageReactive } from "naive-ui";
 import { getRanking } from "@/api/playlist";
-import { coverLoaded, renderIcon } from "@/utils/helper";
+import { copyData, coverLoaded, renderIcon } from "@/utils/helper";
+import { getShareUrl } from "@/utils/shareUrl";
 import { useSongSearch } from "@/composables/useSongSearch";
 import { renderToolbar } from "@/utils/meta";
 import { debounce } from "lodash-es";
@@ -274,6 +275,17 @@ const isSamePlaylist = computed<boolean>(
 
 // 更多操作
 const moreOptions = computed<DropdownOption[]>(() => [
+  {
+    label: t("menu.copy_share_link"),
+    key: "copy",
+    props: {
+      onClick: () => {
+        const url = getShareUrl("ranking", playlistId.value, platform.value);
+        copyData(url, t("menu.share_link_copied"));
+      },
+    },
+    icon: renderIcon("Share"),
+  },
   {
     label: t("common.batch_operation"),
     key: "batch",

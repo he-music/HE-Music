@@ -282,7 +282,8 @@ import MobileMusicDetailHeader from "@/components/Page/MobileMusicDetailHeader.v
 import { useMusicDetailLayout } from "@/composables/useMusicDetailLayout";
 import type { DropdownOption, MessageReactive } from "naive-ui";
 import { playlistDetail, playlistSongs } from "@/api/playlist";
-import { copyData, coverLoaded, getShareUrl, renderIcon } from "@/utils/helper";
+import { copyData, coverLoaded, renderIcon } from "@/utils/helper";
+import { getShareUrl } from "@/utils/shareUrl";
 import { useSongSearch } from "@/composables/useSongSearch";
 import { renderToolbar } from "@/utils/meta";
 import { toLikePlaylist } from "@/utils/auth";

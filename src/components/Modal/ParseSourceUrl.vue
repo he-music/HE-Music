@@ -51,7 +51,7 @@
     </div>
     <n-divider style="margin-bottom: 0; margin-top: 0" />
     <n-button class="create" type="primary" @click="toParseSourceUrl">
-      {{ t("common.parse") }}
+      {{ t("modal.identify_share_link") }}
     </n-button>
   </div>
 </template>

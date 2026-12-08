@@ -217,6 +217,7 @@ import MobileMusicDetailHeader from "@/components/Page/MobileMusicDetailHeader.v
 import { useMusicDetailLayout } from "@/composables/useMusicDetailLayout";
 import { useAsyncRequest } from "@/composables/useAsyncRequest";
 import { copyData, coverLoaded, renderIcon } from "@/utils/helper";
+import { getShareUrl } from "@/utils/shareUrl";
 import { renderToolbar } from "@/utils/meta";
 import { artistDetail } from "@/api/artist";
 import { useDataStore, usePlatformStore, useSettingStore } from "@/stores";
@@ -273,10 +274,9 @@ const moreOptions = computed<DropdownOption[]>(() => [
   {
     label: t("menu.copy_share_link"),
     key: "copy",
-    show: platformStore.isFeatureSupport(platform.value, FeatureSupportFlag.BuildSourceUrl),
     props: {
-      onClick: async () => {
-        const { url } = await buildSourceUrl(platform.value, artistId.value, "artist");
+      onClick: () => {
+        const url = getShareUrl("artist", artistId.value, platform.value);
         copyData(url, t("menu.share_link_copied"));
       },
     },

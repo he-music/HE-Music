@@ -4,8 +4,6 @@ import { h, VNode } from "vue";
 import { useClipboard } from "@vueuse/core";
 import SvgIcon from "@/components/Global/SvgIcon.vue";
 import { t } from "@/i18n";
-import { isMygo } from "@/utils/env";
-import { API_URL } from "@/utils/request";
 import { platform } from "@/platform";
 
 type AnyObject = { [key: string]: any };
@@ -256,15 +254,4 @@ export const parseFontDataStyle = (style: string) => {
 
   // 6. 返回最终结果
   return { fontWeight, fontStyle };
-};
-
-export const getShareUrl = (type: string, id: string, platform: string) => {
-  const host = isMygo ? API_URL : location.origin;
-  const u = new URL(host);
-  const searchParams = new URLSearchParams({
-    id,
-    platform,
-  });
-  u.hash = `#/${type}?${searchParams.toString()}`;
-  return u.toString();
 };

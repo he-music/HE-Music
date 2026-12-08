@@ -11,7 +11,7 @@
       round
       clearable
       @focus="searchInputToFocus"
-      @keyup.enter="toSearch(statusStore.searchInputValue)"
+      @keyup.enter="submitSearchInput"
       @contextmenu.stop="searchInpMenuRef?.openDropdown($event)"
       @click.stop
     >
@@ -46,6 +46,7 @@ import type { SearchDefaultInfo } from "@/types/main.hemusic";
 import { watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { FeatureSupportFlag } from "@/api/platform";
+import { parseShareUrl } from "@/utils/shareUrl";
 const { t, locale } = useI18n();
 
 const router = useRouter();
@@ -117,6 +118,20 @@ const updatePlaceholder = () => {
   }
 };
 
+const closeSearchInput = () => {
+  statusStore.searchFocus = false;
+  searchInputRef.value?.blur();
+};
+
+const submitSearchInput = () => {
+  const input = statusStore.searchInputValue;
+  const target = parseShareUrl(input);
+  if (!target) return toSearch(input);
+
+  closeSearchInput();
+  return router.push(target);
+};
+
 // 前往搜索
 const toSearch = async (key: any, type: string = "keyword") => {
   // 未输入内容且不存在推荐
@@ -124,9 +139,7 @@ const toSearch = async (key: any, type: string = "keyword") => {
   if (!key && searchPlaceholder.value !== t("search.placeholder") && searchRealKeyword.value) {
     key = searchRealKeyword.value?.trim();
   }
-  // 关闭搜索框
-  statusStore.searchFocus = false;
-  searchInputRef.value?.blur();
+  closeSearchInput();
 
   // 前往搜索
   switch (type) {

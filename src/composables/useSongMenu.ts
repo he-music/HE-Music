@@ -1,7 +1,8 @@
 import { DropdownOption, NAlert } from "naive-ui";
 import SongQualityLabel from "@/components/UI/SongQualityLabel.vue";
 import { useStatusStore, useDataStore, usePlatformStore, useMusicStore } from "@/stores";
-import { renderIcon, copyData, getShareUrl } from "@/utils/helper";
+import { renderIcon, copyData } from "@/utils/helper";
+import { getShareUrl } from "@/utils/shareUrl";
 import {
   openDownloadSong,
   openJumpArtist,
