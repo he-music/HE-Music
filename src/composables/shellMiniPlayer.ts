@@ -11,7 +11,7 @@ import { usePlayer } from "@/utils/player";
 
 export function createShellMiniPlayerSession(
   provider: PlatformMiniPlayer,
-  appearance: () => Pick<MiniPlayerSnapshot, "language" | "theme">,
+  appearance: () => Pick<MiniPlayerSnapshot, "language" | "theme" | "themeColor">,
   report: (error: unknown) => void,
 ) {
   const data = useDataStore();

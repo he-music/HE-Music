@@ -28,7 +28,7 @@ import { WindowAppearanceSession } from "@/platform/windowAppearance";
 import { LinuxGraphicsSession } from "@/platform/linuxGraphics";
 import { createMygoDownloadResolver } from "@/utils/localDownloadResolver";
 import { createShellControlSession } from "./shellControl";
-import { appearanceThemeSourceKey } from "./appearanceThemeSource";
+import { appearanceThemeColorKey, appearanceThemeSourceKey } from "./appearanceThemeSource";
 import { miniPlayerSession } from "@/platform/miniPlayerSession";
 // Serialize shell replacements so an old teardown cannot revoke a newly mounted owner.
 let shellTransition: Promise<void> = Promise.resolve();
@@ -110,6 +110,7 @@ export function useDesktopLifecycle(ui: {
   const subscriptions: Array<() => void> = [];
   const reportFailure = (error: unknown) => console.error("桌面生命周期操作失败", error);
   const appearanceThemeSource = inject(appearanceThemeSourceKey, undefined);
+  const appearanceThemeColor = inject(appearanceThemeColorKey, undefined);
   const miniPlayer = shallowRef<typeof miniPlayerSession.value>();
   let trayEpoch = 0;
   const stopMiniPlayer = () => {
@@ -209,7 +210,11 @@ export function useDesktopLifecycle(ui: {
             if (disposed) return;
             miniPlayer.value = createShellMiniPlayerSession(
               platform.miniPlayer,
-              () => ({ language: locale.value, theme: appearanceThemeSource?.value ?? "system" }),
+              () => ({
+                language: locale.value,
+                theme: appearanceThemeSource?.value ?? "system",
+                themeColor: appearanceThemeColor?.value ?? "",
+              }),
               (error) => {
                 console.error("迷你播放器操作失败", error);
                 window.$message?.error(t("miniPlayer.operation_failed"));

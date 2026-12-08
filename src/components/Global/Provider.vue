@@ -48,6 +48,7 @@ import themeColor from "@/assets/data/themeColor.json";
 import { useI18n } from "vue-i18n";
 import OverlayBackHandler from "./OverlayBackHandler.vue";
 import {
+  appearanceThemeColorKey,
   appearanceThemeSourceKey,
   type AppearanceThemeSource,
 } from "@/composables/appearanceThemeSource";
@@ -91,6 +92,10 @@ const baseThemeSource = computed<AppearanceThemeSource>(() => {
 });
 const activeThemeSource = computed(() => activeSkin.value?.mode ?? baseThemeSource.value);
 provide(appearanceThemeSourceKey, activeThemeSource);
+provide(
+  appearanceThemeColorKey,
+  computed(() => activeThemeOverrides.value.common?.primaryColor ?? ""),
+);
 
 const resolveTheme = (source: AppearanceThemeSource) =>
   (source === "system" ? osTheme.value : source) === "dark" ? darkTheme : null;

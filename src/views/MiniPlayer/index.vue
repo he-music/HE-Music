@@ -3,6 +3,7 @@
     v-if="view"
     class="mini-player"
     :data-theme="view.playback.theme"
+    :style="{ '--theme-color': view.playback.themeColor || undefined }"
     :aria-label="t('miniPlayer.title')"
     @keydown.esc.prevent="send('close')"
   >
@@ -187,8 +188,8 @@ html.mini-player-window,
   --text: #f6f6fa;
   --secondary: #b6bbcd;
   --outline: #3a3e4a;
-  --accent: #ffabb9;
-  --tint: #4c2934;
+  --accent: var(--theme-color, #ffabb9);
+  --tint: var(--theme-tint, #4c2934);
 }
 
 .mini-player {
@@ -197,8 +198,9 @@ html.mini-player-window,
   --text: #1e2130;
   --secondary: #555a70;
   --outline: #dce0eb;
-  --accent: #9a3349;
-  --tint: #f4dce3;
+  --accent: var(--theme-color, #9a3349);
+  --tint: var(--theme-tint, #f4dce3);
+  --theme-tint: color-mix(in srgb, var(--theme-color) 16%, var(--surface));
   box-sizing: border-box;
   height: 100%;
   display: grid;

@@ -18,6 +18,7 @@ function mount() {
       artwork: "https://fixture.test/cover.webp",
       language: "zh-CN",
       theme: "dark",
+      themeColor: "rgb(152, 217, 245)",
       playing: true,
       canPrevious: false,
       canNext: true,
@@ -29,7 +30,12 @@ function mount() {
   const attachment = new Promise<MiniPlayerView>((resolve) => (resolveAttach = resolve));
   const offView = vi.fn();
   const rendered = vi.fn<(generation: number) => Promise<void>>().mockResolvedValue(undefined);
-  const provider = { attach: () => attachment, onView: () => offView, rendered };
+  let updateView: (view: MiniPlayerView) => void = () => {};
+  const provider = {
+    attach: () => attachment,
+    onView: (handler: typeof updateView) => ((updateView = handler), offView),
+    rendered,
+  };
   const host = mountProductionSfc(
     new URL("./index.vue", import.meta.url),
     {
@@ -39,7 +45,14 @@ function mount() {
     [],
   );
   cleanups.push(host.close);
-  return { ...host, initial, rendered, resolveAttach, offView };
+  return {
+    ...host,
+    initial,
+    rendered,
+    resolveAttach,
+    offView,
+    update: (view: MiniPlayerView) => updateView(view),
+  };
 }
 
 it("首屏歌曲和控制按钮进入 DOM 后才通知原生显示，不等待网络封面", async () => {
@@ -58,6 +71,32 @@ it("首屏歌曲和控制按钮进入 DOM 后才通知原生显示，不等待�
   await flushSfcHost();
   expect(host.rendered).toHaveBeenCalledOnce();
   await expect(host.rendered.mock.results[0]?.value).resolves.toBeUndefined();
+});
+
+it("首屏应用主题色，后续配色更新不重新挂载小窗内容", async () => {
+  const host = mount();
+  host.resolveAttach(host.initial);
+  await flushSfcHost();
+  const main = host.all().find((node) => node.tag === "main");
+  expect(main?.props.style).toEqual({ "--theme-color": "rgb(152, 217, 245)" });
+
+  host.update({
+    ...host.initial,
+    revision: 2,
+    playback: { ...host.initial.playback, themeColor: "rgb(173, 213, 170)" },
+  });
+  await flushSfcHost();
+  expect(host.all().find((node) => node.tag === "main")).toBe(main);
+  expect(main?.props.style).toEqual({ "--theme-color": "rgb(173, 213, 170)" });
+
+  host.update({
+    ...host.initial,
+    revision: 3,
+    playback: { ...host.initial.playback, themeColor: "" },
+  });
+  await flushSfcHost();
+  expect(main?.props.style).toEqual({ "--theme-color": undefined });
+  expect(host.rendered).toHaveBeenCalledOnce();
 });
 
 it("子页卸载后不再确认迟到的首屏回执", async () => {

@@ -419,6 +419,7 @@ export interface MiniPlayerSnapshot {
   artwork: string;
   language: string;
   theme: string;
+  themeColor: string;
   playing: boolean;
   canPrevious: boolean;
   canNext: boolean;

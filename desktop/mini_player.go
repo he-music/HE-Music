@@ -26,6 +26,7 @@ type MiniPlayerSnapshot struct {
 	Artwork     string `json:"artwork"`
 	Language    string `json:"language"`
 	Theme       string `json:"theme"`
+	ThemeColor  string `json:"themeColor"`
 	Playing     bool   `json:"playing"`
 	CanPrevious bool   `json:"canPrevious"`
 	CanNext     bool   `json:"canNext"`

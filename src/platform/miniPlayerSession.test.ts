@@ -20,6 +20,7 @@ function setup() {
     artwork: "",
     language: "zh-CN",
     theme: "system",
+    themeColor: "rgb(42, 96, 138)",
     playing: false,
     canPrevious: true,
     canNext: true,
@@ -72,6 +73,23 @@ it("仅在小窗打开时发布歌曲与播放状态，进度不触发更新", a
   playback.title = "切歌";
   await nextTick();
   expect(provider.publish).not.toHaveBeenCalled();
+});
+
+it("主窗口切换主题色时，向已打开的小窗发布新主题色", async () => {
+  const { session, provider, playback } = setup();
+  await session.open();
+  expect(provider.open).toHaveBeenCalledWith(
+    expect.objectContaining({ themeColor: "rgb(42, 96, 138)" }),
+    false,
+  );
+  provider.publish.mockClear();
+
+  playback.themeColor = "rgb(53, 110, 79)";
+  await nextTick();
+  expect(provider.publish).toHaveBeenCalledExactlyOnceWith(
+    1,
+    expect.objectContaining({ themeColor: "rgb(53, 110, 79)" }),
+  );
 });
 
 it("仅显式开启设置时，才将最小化主窗口的请求交给原生窗口", async () => {
