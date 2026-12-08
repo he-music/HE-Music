@@ -980,6 +980,8 @@ export const DesktopPlatform = {
    * It exposes a hardware model label, never the user's hostname or a file path.
    */
   deviceName: bind<[], string>("DesktopPlatform.DeviceName", () => []),
+  /** ExitFullScreenIfActive leaves the caller's window full screen only if it was active. */
+  exitFullScreenIfActive: bind<[], boolean>("DesktopPlatform.ExitFullScreenIfActive", () => []),
   /** IsFullScreen reports the native state of the window hosting the caller. */
   isFullScreen: bind<[], boolean>("DesktopPlatform.IsFullScreen", () => []),
   /** OpenExternal opens HTTP(S) links in the system browser. */

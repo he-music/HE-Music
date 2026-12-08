@@ -45,6 +45,8 @@ export interface PlatformWindow {
 export interface PlatformFullscreen {
   current(): boolean | Promise<boolean>;
   toggle(): Promise<void>;
+  /** Returns false when there was no fullscreen to exit. */
+  exitIfActive(): Promise<boolean>;
   onChange(listener: (fullscreen: boolean) => void): () => void;
 }
 

@@ -34,12 +34,25 @@ const init = async () => {
 
   printVersion();
 
+  const closePlayer = async () => {
+    if (!statusStore.showFullPlayer) return;
+    try {
+      const fullscreen = platform.fullscreen;
+      if (!fullscreen || !(await fullscreen.exitIfActive())) {
+        statusStore.showFullPlayer = false;
+      }
+    } catch (error) {
+      console.error(error);
+      window.$message?.error(t("common.fullscreen_failed"));
+    }
+  };
+
   // 事件监听
   useEventListener(window, "keydown", (event) => {
     if (
       !handleOpenAudioShortcut(event, () => void openAudioFiles(t("message.audio_open_failed")))
     ) {
-      keyDownEvent(event);
+      keyDownEvent(event, closePlayer);
     }
   });
   // 加载数据
@@ -82,7 +95,7 @@ const init = async () => {
   }
 };
 
-const keyDownEvent = (event: KeyboardEvent) => {
+const keyDownEvent = (event: KeyboardEvent, closePlayer: () => Promise<void>) => {
   // 忽略长按连发
   if (event.repeat) return;
   const target = event.target as HTMLElement | null;
@@ -162,9 +175,7 @@ const keyDownEvent = (event: KeyboardEvent) => {
           statusStore.showFullPlayer = true;
           break;
         case "closePlayer":
-          if (statusStore.showFullPlayer) {
-            statusStore.showFullPlayer = false;
-          }
+          void closePlayer();
           break;
         case "openPlayList":
           statusStore.playListShow = !statusStore.playListShow;

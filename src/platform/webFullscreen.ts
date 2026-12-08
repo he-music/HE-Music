@@ -32,13 +32,22 @@ export function createWebFullscreen(doc?: WebFullscreenDocument): PlatformFullsc
       doc.fullscreenElement ?? doc.webkitFullscreenElement ?? doc.webkitCurrentFullScreenElement,
     ) || doc.webkitIsFullScreen === true;
 
+  const exitIfActive = async () => {
+    if (!current()) return false;
+    if (doc.fullscreenElement && typeof doc.exitFullscreen === "function") {
+      await doc.exitFullscreen();
+    } else if (webkitExit) {
+      await webkitExit.call(doc);
+    }
+    return true;
+  };
+
   return {
     current,
+    exitIfActive,
     async toggle() {
       if (current()) {
-        if (doc.fullscreenElement && typeof doc.exitFullscreen === "function") {
-          await doc.exitFullscreen();
-        } else if (webkitExit) await webkitExit.call(doc);
+        await exitIfActive();
       } else if (standard) {
         await root.requestFullscreen();
       } else if (webkitEnter) {

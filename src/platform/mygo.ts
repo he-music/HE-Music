@@ -84,6 +84,7 @@ export function createMygoPlatform(): PlatformAdapter {
     fullscreen: {
       current: DesktopPlatform.isFullScreen,
       toggle: currentWindow.toggleFullScreen,
+      exitIfActive: DesktopPlatform.exitFullScreenIfActive,
       onChange: (listener) => events.desktopWindowFullscreen.on(listener),
     },
     linuxGraphics: os === "linux" ? LinuxGraphics : undefined,

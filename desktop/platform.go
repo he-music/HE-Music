@@ -26,6 +26,16 @@ func (*DesktopPlatform) IsFullScreen(ctx context.Context) bool {
 	return win != nil && win.IsFullScreen()
 }
 
+// ExitFullScreenIfActive leaves the caller's window full screen only if it was active.
+func (*DesktopPlatform) ExitFullScreenIfActive(ctx context.Context) bool {
+	win := mygo.CallerWindow(ctx)
+	if win == nil || !win.IsFullScreen() {
+		return false
+	}
+	win.SetFullScreen(false)
+	return true
+}
+
 var (
 	windowMaximized  = mygo.NewEvent[bool]("desktop:window-maximized")
 	windowFullscreen = mygo.NewEvent[bool]("desktop:window-fullscreen")

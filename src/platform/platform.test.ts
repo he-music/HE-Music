@@ -92,7 +92,7 @@ describe("platform adapters", () => {
     doc.webkitFullscreenElement = root;
     doc.dispatchEvent(new Event("webkitfullscreenchange"));
     expect(listener).toHaveBeenLastCalledWith(true);
-    await fullscreen.toggle();
+    expect(await fullscreen.exitIfActive()).toBe(true);
     expect(doc.webkitExitFullscreen).toHaveBeenCalledOnce();
     doc.webkitFullscreenElement = null;
     doc.dispatchEvent(new Event("webkitfullscreenchange"));
@@ -107,13 +107,21 @@ describe("platform adapters", () => {
     const doc = Object.assign(new EventTarget(), {
       documentElement: root,
       fullscreenEnabled: false,
-      fullscreenElement: null,
+      fullscreenElement: null as typeof root | null,
       exitFullscreen: vi.fn(),
     });
     vi.stubGlobal("document", doc);
     expect(createWebPlatform().fullscreen).toBeNull();
     doc.fullscreenEnabled = true;
-    await createWebPlatform().fullscreen?.toggle();
+    const fullscreen = createWebPlatform().fullscreen;
+    if (!fullscreen) throw new Error("No standard fullscreen");
+    expect(await fullscreen.exitIfActive()).toBe(false);
+    expect(doc.exitFullscreen).not.toHaveBeenCalled();
+    expect(root.requestFullscreen).not.toHaveBeenCalled();
+    await fullscreen.toggle();
+    doc.fullscreenElement = root;
+    expect(await fullscreen.exitIfActive()).toBe(true);
+    expect(doc.exitFullscreen).toHaveBeenCalledOnce();
     expect(root.requestFullscreen).toHaveBeenCalledOnce();
   });
 
@@ -135,6 +143,11 @@ describe("platform adapters", () => {
     bridge.call.mockResolvedValueOnce(true);
     expect(await mygo.fullscreen?.current()).toBe(true);
     expect(bridge.call).toHaveBeenCalledWith("DesktopPlatform.IsFullScreen");
+    bridge.call.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    expect(await mygo.fullscreen?.exitIfActive()).toBe(true);
+    expect(await mygo.fullscreen?.exitIfActive()).toBe(false);
+    expect(bridge.call).toHaveBeenLastCalledWith("DesktopPlatform.ExitFullScreenIfActive");
+    expect(bridge.toggleFullScreen).toHaveBeenCalledOnce();
     bridge.call.mockClear();
     const fullscreenListener = vi.fn();
     const stopFullscreen = mygo.fullscreen?.onChange(fullscreenListener);
