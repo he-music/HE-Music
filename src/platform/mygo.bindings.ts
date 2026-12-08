@@ -992,6 +992,8 @@ export const DesktopPlatform = {
    * read pending startup intent. Readiness is intentionally not required yet.
    */
   pendingPreferencesReset: bind<[], PreferencesResetTransaction>("DesktopPlatform.PendingPreferencesReset", () => []),
+  /** ReadClipboardText reads plain text from the system clipboard. */
+  readClipboardText: bind<[], string>("DesktopPlatform.ReadClipboardText", () => []),
   /**
    * ResetPreferences accepts no renderer path. The same top-level owner/context
    * gate as all other native settings is checked before committing the marker.

@@ -11,6 +11,11 @@ import (
 // DesktopPlatform exposes only the desktop capabilities implemented in M2.
 type DesktopPlatform struct{}
 
+// ReadClipboardText reads plain text from the system clipboard.
+func (*DesktopPlatform) ReadClipboardText() string {
+	return mygo.Clipboard.ReadText()
+}
+
 // OpenExternal opens HTTP(S) links in the system browser.
 func (*DesktopPlatform) OpenExternal(rawURL string) error {
 	parsed, err := url.Parse(rawURL)

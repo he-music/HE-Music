@@ -141,8 +141,7 @@ export const copyData = async (text: any, message?: string) => {
 // 获取剪贴板内容
 export const getClipboardData = async (): Promise<string | null> => {
   try {
-    const text = await navigator.clipboard.readText();
-    return text;
+    return await platform.readClipboardText();
   } catch (error) {
     console.error("Failed to read clipboard content:", error);
     return null;

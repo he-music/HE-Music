@@ -70,6 +70,7 @@ export interface PlatformAdapter {
   readonly capabilities: PlatformCapabilities;
   readonly window: PlatformWindow | null;
   readonly fullscreen: PlatformFullscreen | null;
+  readClipboardText(): Promise<string>;
   openExternal(url: string, target?: "_self" | "_blank"): Promise<void>;
   readonly deviceName?: () => Promise<string>;
   readonly lifecycle?: PlatformLifecycle;

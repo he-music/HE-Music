@@ -46,6 +46,7 @@ const platform: { -readonly [K in keyof PlatformAdapter]: PlatformAdapter[K] } =
   },
   window: null,
   fullscreen: null,
+  readClipboardText: async () => "",
   openExternal: async () => {},
 };
 vi.stubGlobal("localStorage", {});

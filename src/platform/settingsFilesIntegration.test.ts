@@ -27,6 +27,7 @@ const host = vi.hoisted(
       },
       window: null,
       fullscreen: null,
+      readClipboardText: async () => "",
       openExternal: async () => {},
     },
   }),

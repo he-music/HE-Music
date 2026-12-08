@@ -149,6 +149,7 @@ export function createMygoPlatform(): PlatformAdapter {
       },
       onMaximized: (listener) => events.desktopWindowMaximized.on(listener),
     },
+    readClipboardText: DesktopPlatform.readClipboardText,
     openExternal: async (url) => DesktopPlatform.openExternal(externalHttpURL(url)),
   };
 }

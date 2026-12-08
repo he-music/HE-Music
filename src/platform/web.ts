@@ -13,6 +13,9 @@ export function createWebPlatform(): PlatformAdapter {
     },
     window: null,
     fullscreen: createWebFullscreen(globalThis.document),
+    async readClipboardText() {
+      return navigator.clipboard.readText();
+    },
     async openExternal(url, target = "_blank") {
       window.open(externalHttpURL(url), target, "noopener,noreferrer");
     },
