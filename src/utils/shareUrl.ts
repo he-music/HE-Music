@@ -4,30 +4,49 @@ import { API_URL } from "@/utils/request";
 const shareRouteNames = ["song", "album", "playlist", "artist", "ranking"] as const;
 type ShareRouteName = (typeof shareRouteNames)[number];
 
-const getShareUrlBase = () => (isMygo ? API_URL : location.origin);
+function tryUrl(value: string) {
+  try {
+    return new URL(value);
+  } catch {
+    return null;
+  }
+}
+
+function getConfiguredShareBase() {
+  const url = tryUrl(API_URL);
+  if (!url || !["https:", "http:"].includes(url.protocol) || url.username || url.password) {
+    return null;
+  }
+  url.pathname = url.pathname.replace(/\/+$/, "") + "/";
+  return url;
+}
 
 export function getShareUrl(name: ShareRouteName, id: string, platform: string) {
-  const url = new URL(getShareUrlBase());
+  const url = getConfiguredShareBase() ?? new URL(isMygo ? API_URL : location.origin);
   const query = new URLSearchParams({ id, platform });
   url.hash = `#/${name}?${query.toString()}`;
   return url.toString();
 }
 
-export function parseShareUrl(input: string, baseUrl = getShareUrlBase()) {
-  let url: URL;
-  let base: URL;
-  try {
-    url = new URL(input.trim());
-    base = new URL(baseUrl);
-  } catch {
-    return null;
-  }
+export function parseShareUrl(input: string, baseUrl?: string) {
+  const url = tryUrl(input.trim());
+  if (!url) return null;
+
+  // 保留旧版网页端生成的当前站点链接，以及旧版桌面端未补尾斜杠的链接。
+  const bases =
+    baseUrl === undefined
+      ? [getConfiguredShareBase(), tryUrl(API_URL), isMygo ? null : tryUrl(location.origin)]
+      : [tryUrl(baseUrl)];
 
   if (
     (url.protocol !== "https:" && url.protocol !== "http:") ||
-    url.origin !== base.origin ||
-    url.pathname !== base.pathname ||
-    url.search !== base.search ||
+    !bases.some(
+      (base) =>
+        base &&
+        url.origin === base.origin &&
+        url.pathname === base.pathname &&
+        url.search === base.search,
+    ) ||
     url.username ||
     url.password
   ) {

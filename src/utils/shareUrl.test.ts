@@ -15,13 +15,17 @@ afterEach(() => {
 });
 
 describe("getShareUrl", () => {
-  it("网页使用当前站点，生成的链接可直接识别", () => {
+  it("网页使用与 Flutter 和桌面相同的配置地址，仍识别旧网页链接", () => {
     vi.stubGlobal("location", { origin: "https://web.example" });
     const url = getShareUrl("song", "A/B & C", "test");
-    expect(url).toBe("https://web.example/#/song?id=A%2FB+%26+C&platform=test");
+    expect(url).toBe("https://desktop.example/app/#/song?id=A%2FB+%26+C&platform=test");
     expect(parseShareUrl(url)).toEqual({
       name: "song",
       query: { id: "A/B & C", platform: "test" },
+    });
+    expect(parseShareUrl("https://web.example/#/album?id=123&platform=test")).toEqual({
+      name: "album",
+      query: { id: "123", platform: "test" },
     });
   });
 
