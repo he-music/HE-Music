@@ -1,5 +1,5 @@
 <template>
-  <SongList :data="data">
+  <SongList :data="data" :song-row-action="songRowAction">
     <template #details="{ song }">
       <n-ellipsis
         v-if="'localEncoding' in song && typeof song.localEncoding === 'string'"
@@ -14,7 +14,7 @@
 <script setup lang="ts">
 import type { SongInfo } from "@/types/main.hemusic";
 
-defineProps<{ data: SongInfo[] }>();
+defineProps<{ data: SongInfo[]; songRowAction?: "list" | "single" }>();
 </script>
 
 <style lang="scss" scoped>

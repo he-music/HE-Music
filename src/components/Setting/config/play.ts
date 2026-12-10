@@ -3,7 +3,7 @@ import { isMygo } from "@/utils/env";
 import { platform } from "@/platform";
 import { renderOption } from "@/utils/helper";
 import { SettingConfig } from "@/types/settings";
-import { SelectOption } from "naive-ui";
+import type { SelectOption } from "naive-ui";
 import { uniqBy } from "lodash-es";
 
 import { readOutputDevices } from "@/utils/audioOutputDevices";
@@ -233,6 +233,33 @@ export const usePlaySettings = (): SettingConfig => {
       {
         title: t("setting.play.play_setting"),
         items: [
+          {
+            key: "listSongPlayMode",
+            label: t("setting.play.list_song_play_mode"),
+            description: () =>
+              settingStore.listSongPlayMode === "keep-queue"
+                ? t("setting.play.list_song_keep_queue_description")
+                : t("setting.play.list_song_play_list_description"),
+            keywords: [
+              t("setting.play.list_song_play_list"),
+              t("setting.play.list_song_keep_queue"),
+            ],
+            type: "select",
+            options: [
+              {
+                label: t("setting.play.list_song_play_list"),
+                value: "play-list",
+              },
+              {
+                label: t("setting.play.list_song_keep_queue"),
+                value: "keep-queue",
+              },
+            ],
+            value: computed({
+              get: () => settingStore.listSongPlayMode,
+              set: (value) => (settingStore.listSongPlayMode = value),
+            }),
+          },
           {
             key: "autoPlay",
             label: t("setting.play.auto_play"),

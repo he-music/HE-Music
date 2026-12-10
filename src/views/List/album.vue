@@ -205,7 +205,7 @@
         :loading="loading"
         :height="songListHeight"
         :single-click-action="isSmallScreen"
-        :doubleClickAction="searchData?.length ? 'add' : 'all'"
+        :song-row-action="searchData?.length ? 'single' : 'list'"
         hidden-album
         @scroll="listScroll"
       />

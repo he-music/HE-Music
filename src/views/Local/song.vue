@@ -2,6 +2,7 @@
   <div class="local-songs">
     <LocalLibrarySongList
       :data="data"
+      song-row-action="single"
       :loading="loading"
       :hidden-cover="!settingStore.showLocalCover"
       :hidden-size="false"

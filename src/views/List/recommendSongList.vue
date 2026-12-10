@@ -134,7 +134,7 @@
           type: 'recommend-song-list',
         }"
         :show-footer="false"
-        :double-click-action="searchValue ? 'add' : 'all'"
+        :song-row-action="searchValue ? 'single' : 'list'"
         single-click-action
       />
       <n-empty

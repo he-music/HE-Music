@@ -229,11 +229,7 @@ const moreOptions = computed<DropdownOption[]>(() => [
 
 const playSongNow = () => {
   if (!songData.value) return;
-  player.updatePlayList([songData.value], songData.value, {
-    id: songData.value.id,
-    platform: songData.value.platform,
-    type: "song",
-  });
+  player.addNextSong(songData.value, true);
 };
 
 const playSongNext = () => {

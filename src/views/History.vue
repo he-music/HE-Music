@@ -42,6 +42,7 @@
       <SongList
         v-if="dataStore.historyList.length > 0"
         :data="dataStore.historyList"
+        song-row-action="single"
         :loading="true"
         hidden-cover
         hidden-size

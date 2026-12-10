@@ -255,7 +255,7 @@
             platform: playlistDetailData?.platform,
             type: 'playlist',
           }"
-          :double-click-action="searchData?.length ? 'add' : 'all'"
+          :song-row-action="searchData?.length ? 'single' : 'list'"
           @scroll="listScroll"
           @reach-bottom="reachBottom"
           :keep-offset="isSamePlaylist"

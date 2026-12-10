@@ -152,6 +152,7 @@ const settingSchema: Schema<SettingState> = {
   songLevel: string,
   playDevice: string,
   playbackEngine: enumeration(PLAYBACK_ENGINE_ID.WEB_AUDIO, PLAYBACK_ENGINE_ID.MPV),
+  listSongPlayMode: enumeration("play-list", "keep-queue"),
   replayGainEnabled: bool,
   preferDownloaded: bool,
   outputDevices: (value) => {

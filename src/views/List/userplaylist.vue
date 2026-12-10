@@ -196,7 +196,7 @@
           }"
           @scroll="listScroll"
           @remove-song="removeSong"
-          :double-click-action="searchData?.length ? 'add' : 'all'"
+          :song-row-action="searchData?.length ? 'single' : 'list'"
           @reach-bottom="reachBottom"
           :keep-offset="isSamePlaylist"
         />

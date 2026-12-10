@@ -38,6 +38,16 @@ const partial = (setting: unknown = {}, shortcut: unknown = {}) => ({
 });
 
 describe("rendererSettings", () => {
+  it("旧设置默认从所点歌曲播放列表，并保留插播偏好", () => {
+    expect(validateSettingState({}).listSongPlayMode).toBe("play-list");
+    const setting = useSettingStore();
+    setting.listSongPlayMode = "keep-queue";
+    const saved = serializeRendererSettings(setting.$state, useShortcutStore().$state);
+    expect(parseRendererSettings(saved)).toEqual(saved);
+    expect(validateSettingState(JSON.parse(saved["setting-store"])).listSongPlayMode).toBe(
+      "keep-queue",
+    );
+  });
   it("缺省不最小化主窗口，并能导入导出启用的迷你播放器偏好", () => {
     expect(validateSettingState({}).miniPlayerMinimizeMain).toBe(false);
     const setting = useSettingStore();

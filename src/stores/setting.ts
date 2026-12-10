@@ -94,6 +94,7 @@ export interface SettingState {
   replayGainEnabled: boolean;
   preferDownloaded: boolean;
   outputDevices: PlaybackOutputDevices;
+  listSongPlayMode: "play-list" | "keep-queue";
   autoPlay: boolean;
   songVolumeFade: boolean;
   songVolumeFadeTime: number;
@@ -186,6 +187,7 @@ export const createSettingState = (): SettingState => ({
   replayGainEnabled: false,
   preferDownloaded: true,
   outputDevices: defaultOutputDevices(),
+  listSongPlayMode: "play-list",
   autoPlay: false, // 自动播放
   songVolumeFade: true, // 渐入渐出
   songVolumeFadeTime: 300, // 渐入渐出时间

@@ -185,7 +185,7 @@
         disabled-sort
         @scroll="listScroll"
         @reach-bottom="reachBottom"
-        :doubleClickAction="searchData?.length ? 'add' : 'all'"
+        :song-row-action="searchData?.length ? 'single' : 'list'"
       />
       <n-empty
         v-else

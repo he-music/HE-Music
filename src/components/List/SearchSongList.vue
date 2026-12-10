@@ -10,7 +10,7 @@
     :highlight-keywords="highlightKeywords"
     :hidden-size="true"
     single-click-action
-    double-click-action="add"
+    song-row-action="single"
     disabled-sort
     @reach-bottom="emit('reachBottom', $event)"
   >

@@ -185,7 +185,7 @@
 
 <script setup lang="ts">
 import type { SortField, SortOrder } from "@/types/main";
-import { useStatusStore } from "@/stores";
+import { useSettingStore, useStatusStore } from "@/stores";
 import { useMusicStore } from "@/stores/music";
 import { isEmpty } from "lodash-es";
 import { sortFieldOptions, sortOrderOptions } from "@/utils/meta";
@@ -232,8 +232,8 @@ const props = withDefaults(
     // 显示底部
     showFooter?: boolean;
     showHeader?: boolean;
-    // 双击播放操作
-    doubleClickAction?: "all" | "add";
+    /** 单曲入口固定插播，列表入口遵循播放设置，与点击手势无关。 */
+    songRowAction?: "list" | "single";
     keepOffset?: boolean;
     /** 禁用高度过渡动画 */
     disableHeightTransition?: boolean;
@@ -264,22 +264,16 @@ const emit = defineEmits<{
 }>();
 
 const musicStore = useMusicStore();
+const settingStore = useSettingStore();
 const statusStore = useStatusStore();
 const { t } = useI18n();
 const player = usePlayer();
 const { isSmallScreen } = useMobile();
 
-// 处理移动端单击播放
-// const handleSongClick = (song: SongInfo) => {
-//   if (isSmallScreen.value) {
-//     player.addNextSong(song, true);
-//   }
-// };
-
 // 处理歌曲播放
 const handleSongPlay = (song: SongInfo) => {
   if (props.unavailableSongIds?.has(song.id)) return;
-  if (props.doubleClickAction === "add") {
+  if (props.songRowAction === "single" || settingStore.listSongPlayMode === "keep-queue") {
     player.addNextSong(song, true);
   } else {
     player.updatePlayList(playableListData.value, song, props.playlist);
