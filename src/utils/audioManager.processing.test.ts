@@ -43,6 +43,9 @@ class GraphNode {
     linearRampToValueAtTime: vi.fn((value: number) => {
       this.gain.value = value;
     }),
+    setTargetAtTime: vi.fn((value: number) => {
+      this.gain.value = value;
+    }),
   };
   frequency = { value: 0 };
   Q = { value: 0 };
@@ -54,6 +57,9 @@ class GraphNode {
   getByteFrequencyData(data: Uint8Array) {
     data.set([12, 34]);
   }
+  getFrequencyResponse(_frequencies: Float32Array, magnitudes: Float32Array) {
+    magnitudes.fill(10 ** (this.gain.value / 20));
+  }
 }
 class StreamDestination extends GraphNode {
   track = { stop: vi.fn() };
@@ -62,10 +68,14 @@ class StreamDestination extends GraphNode {
 class Context {
   state: AudioContextState = "running";
   currentTime = 0;
+  sampleRate = 48000;
   destination = new GraphNode();
   filters: GraphNode[] = [];
+  preamp = new GraphNode();
   normalization = new GraphNode();
   gain = new GraphNode();
+  output = new GraphNode();
+  audioWorklet = { addModule: vi.fn(async () => {}) };
   private gainCount = 0;
   sourceElement: Media | undefined;
   streams: StreamDestination[] = [];
@@ -83,7 +93,7 @@ class Context {
     return new GraphNode();
   }
   createGain() {
-    return this.gainCount++ === 0 ? this.normalization : this.gain;
+    return [this.preamp, this.normalization, this.gain, this.output][this.gainCount++];
   }
   createBiquadFilter() {
     const filter = new GraphNode();
@@ -107,6 +117,12 @@ beforeEach(async () => {
   host.isElectron = false;
   fetcher.mockResolvedValue({ ok: true, body: { cancel: vi.fn(async () => {}) } });
   vi.stubGlobal("fetch", fetcher);
+  vi.stubGlobal(
+    "AudioWorkletNode",
+    class extends GraphNode {
+      port = { postMessage: vi.fn(), close: vi.fn() };
+    },
+  );
   vi.stubGlobal("Audio", function () {
     const element = new Media();
     elements.push(element);
@@ -376,6 +392,32 @@ describe("production AudioManager Web Audio consumption", () => {
     expect(first.sourceElement?.paused).toBe(true);
     expect(first.close).toHaveBeenCalledOnce();
     expect(lastContext().filters[2].gain.value).toBe(6);
+    expect(lastContext().preamp.gain.setTargetAtTime).not.toHaveBeenCalled();
+    expect(manager.equalizerResponse.value?.decibels[0]).toBeCloseTo(6);
+  });
+
+  it("applies a preset as a batch without automatic gain, and clears manual preamp with EQ off", async () => {
+    await manager.play("https://audio.invalid/equalizer.mp3");
+    const context = lastContext();
+    manager.setEqualizerGains([4, 2]);
+
+    expect(manager.equalizerResponse.value?.decibels[0]).toBeCloseTo(6);
+    expect(context.preamp.gain.setTargetAtTime).not.toHaveBeenCalled();
+    manager.setEqualizerGains([4, 2], -3);
+    expect(context.preamp.gain.setTargetAtTime).toHaveBeenLastCalledWith(
+      expect.closeTo(10 ** (-3 / 20)),
+      0,
+      0.015,
+    );
+    expect(context.filters[0].gain.setTargetAtTime).toHaveBeenLastCalledWith(4, 0, 0.015);
+    expect(context.filters[1].gain.setTargetAtTime).toHaveBeenLastCalledWith(2, 0, 0.015);
+
+    manager.setEqualizerGains([]);
+
+    expect(manager.equalizerResponse.value?.decibels[0]).toBe(0);
+    expect(context.preamp.gain.setTargetAtTime).toHaveBeenLastCalledWith(1, 0, 0.015);
+    expect(context.filters[0].gain.setTargetAtTime).toHaveBeenLastCalledWith(0, 0, 0.015);
+    expect([...manager.getFrequencyData()]).toEqual([12, 34]);
   });
   it("plays the known non-CORS Kuwo CDN without probing or creating a graph", async () => {
     await manager.play("https://kw-lv.kuwo.cn/signed/track.mp3");
@@ -500,8 +542,8 @@ describe("production AudioManager Web Audio consumption", () => {
     expect(output).toBeDefined();
     expect(output?.setSinkId).toHaveBeenCalledWith("speakers");
     expect(source.setSinkId).not.toHaveBeenCalled();
-    expect(context.gain.connect).toHaveBeenCalledWith(destination);
-    expect(context.gain.disconnect).toHaveBeenCalledWith(context.destination);
+    expect(context.output.connect).toHaveBeenCalledWith(destination);
+    expect(context.output.disconnect).toHaveBeenCalledWith(context.destination);
     expect(context.gain.gain.value).toBe(0.4);
     expect(context.filters[2].gain.value).toBe(6);
     expect(source.volume).toBe(1);
@@ -535,7 +577,7 @@ describe("production AudioManager Web Audio consumption", () => {
     await expect(manager.setSinkId("denied")).rejects.toBe(denied);
     const destination = context.streams[0];
     const output = elements.at(-1);
-    expect(context.gain.disconnect).not.toHaveBeenCalledWith(context.destination);
+    expect(context.output.disconnect).not.toHaveBeenCalledWith(context.destination);
     expect(lastMedia().paused).toBe(false);
     expect(output?.paused).toBe(true);
     expect(output?.srcObject).toBeNull();
@@ -550,7 +592,7 @@ describe("production AudioManager Web Audio consumption", () => {
     const output = elements.at(-1);
     const stream = context.streams[0];
     await manager.setSinkId("default");
-    expect(context.gain.connect).toHaveBeenLastCalledWith(context.destination);
+    expect(context.output.connect).toHaveBeenLastCalledWith(context.destination);
     expect(output?.srcObject).toBeNull();
     expect(output?.paused).toBe(true);
     expect(stream.track.stop).toHaveBeenCalledOnce();
@@ -583,7 +625,7 @@ describe("production AudioManager Web Audio consumption", () => {
     await pending;
     expect(output?.play).not.toHaveBeenCalled();
     expect(output?.srcObject).toBeNull();
-    expect(context.gain.disconnect).not.toHaveBeenCalledWith(context.destination);
+    expect(context.output.disconnect).not.toHaveBeenCalledWith(context.destination);
     expect(context.streams[0].track.stop).toHaveBeenCalledOnce();
   });
   it("pauses a pending bridge start without allowing its late play result to restart output", async () => {
@@ -620,7 +662,7 @@ describe("production AudioManager Web Audio consumption", () => {
     manager.on("error", errors);
     vi.spyOn(console, "error").mockImplementation(() => {});
     output?.dispatchEvent(new Event("error"));
-    expect(context.gain.connect).toHaveBeenLastCalledWith(context.destination);
+    expect(context.output.connect).toHaveBeenLastCalledWith(context.destination);
     expect(output?.srcObject).toBeNull();
     expect(lastMedia().paused).toBe(false);
     expect(errors).not.toHaveBeenCalled();
@@ -639,7 +681,7 @@ describe("production AudioManager Web Audio consumption", () => {
     });
     await expect(manager.setSinkId("speakers")).rejects.toBe(blocked);
     expect(lastMedia().paused).toBe(false);
-    expect(context.gain.disconnect).not.toHaveBeenCalledWith(context.destination);
+    expect(context.output.disconnect).not.toHaveBeenCalledWith(context.destination);
     expect(elements.at(-1)?.srcObject).toBeNull();
     expect(context.streams[0].track.stop).toHaveBeenCalledOnce();
   });
@@ -701,7 +743,7 @@ describe("production AudioManager Web Audio consumption", () => {
     expect(elements.at(-1)?.paused).toBe(false);
     expect(context.streams[0].track.stop).toHaveBeenCalledOnce();
     expect(
-      context.gain.disconnect.mock.calls.filter(([target]) => target === context.destination),
+      context.output.disconnect.mock.calls.filter(([target]) => target === context.destination),
     ).toHaveLength(1);
   });
   it("pauses the stream renderer when the source play is rejected", async () => {

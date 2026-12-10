@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   audio: {
     on: vi.fn(),
     off: vi.fn(),
+    setEqualizerGains: vi.fn(),
     play: vi.fn().mockResolvedValue(undefined),
     pause: vi.fn(),
     clearSource: vi.fn(),
@@ -139,7 +140,7 @@ describe("Player local file audio", () => {
     expect(mocks.audio.play).toHaveBeenCalledOnce();
     expect(mocks.audio.play.mock.calls[0][0]).toContain(url + "&v=");
     expect(mocks.audio.play.mock.calls[0][1]).toEqual({ fadeIn: false, autoPlay: false, seek: 5 });
-    expect(mocks.audio.seek).toHaveBeenCalledWith(5);
+    expect(mocks.audio.seek).not.toHaveBeenCalled();
     expect(mocks.history).toHaveBeenCalledOnce();
   });
 
@@ -169,7 +170,11 @@ describe("Player local file audio", () => {
     expect(mocks.audio.play).toHaveBeenCalledOnce();
     expect(mocks.audio.clearSource).toHaveBeenCalledOnce();
     expect(mocks.audio.pause).toHaveBeenCalledOnce();
-    expect(mocks.audio.seek).toHaveBeenCalledExactlyOnceWith(5);
+    expect(mocks.audio.play).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ seek: 5 }),
+    );
+    expect(mocks.audio.seek).not.toHaveBeenCalled();
     expect(mocks.history).toHaveBeenCalledOnce();
   });
   it("passes the FLAC container hint to the browser driver", async () => {

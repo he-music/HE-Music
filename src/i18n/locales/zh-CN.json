@@ -357,15 +357,17 @@
     "waiting": "等待下载"
   },
   "equalizer": {
-    "acoustic": "原声",
-    "bass": "低音",
+    "frequency_response": "均衡器频响曲线",
+    "preamp": "前级增益",
     "classical": "古典",
+    "club": "俱乐部",
     "custom": "自定义",
     "dance": "舞曲",
-    "jazz": "爵士",
+    "flat": "平直",
+    "fullbass": "低音增强",
     "pop": "流行",
     "rock": "摇滚",
-    "vocal": "人声"
+    "softrock": "柔和摇滚"
   },
   "history": {
     "no_record": "暂无记录，快去播放一些歌曲吧"

@@ -18,6 +18,7 @@ import { cueRangeFor, type CueRange } from "@/platform/cueTracks";
 import type { ScanEntry } from "@/platform/mygo.bindings";
 import lyricManager from "./lyricManager";
 import audioManager, { AudioEventType } from "./audioManager";
+import { equalizerFrequencies } from "@/core/audio-player/equalizer";
 import type { AudioSourceInfo } from "./audioCapability";
 import {
   PLAYBACK_ENGINE_ID,
@@ -370,14 +371,6 @@ class Player {
       const statusStore = useStatusStore();
       if (audioManager.paused) statusStore.playLoading = false;
       console.log(`▶️ song canplay: ${this.getSongLogInfo()}`);
-      // 恢复均衡器
-      if (statusStore.eqEnabled) {
-        // 简单恢复 EQ 增益
-        const bands = statusStore.eqBands;
-        if (bands && bands.length === 10) {
-          bands.forEach((val, idx) => audioManager.setFilterGain(idx, val));
-        }
-      }
     };
     audioManager.on("canplay", canplayCallback);
     this.eventCallbacks.set("canplay", canplayCallback);
@@ -535,6 +528,12 @@ class Player {
       // AudioManager reads autoPlay after its asynchronous source probe/load.
       // A getter keeps explicit pause and owner revocation effective during it.
       this.sourceRequestId = requestId;
+      const { eqEnabled, eqBands, eqPreamp } = useStatusStore();
+      if (eqEnabled && eqBands.length === equalizerFrequencies.length) {
+        audioManager.setEqualizerGains(eqBands, eqPreamp);
+      } else {
+        audioManager.setEqualizerGains([]);
+      }
       await audioManager.play(src, {
         fadeIn: false,
         ...(sourceSeek > 0 ? { seek: sourceSeek } : {}),
@@ -544,24 +543,17 @@ class Player {
         },
       });
       if (requestId !== this.playRequestId || this.failedRequestId === requestId) return;
-      // 恢复进度
-      if (sourceSeek > 0) {
-        if (!cue && audioManager.engineId !== PLAYBACK_ENGINE_ID.MPV)
-          await audioManager.seek(sourceSeek);
-        this.notifySeek();
-      }
     } catch (error) {
       if (requestId !== this.playRequestId) return;
       if (!this.recovery.handlePlayRejection(error)) {
         this.logPlaybackError("Player create failed:", error);
         throw error;
       }
-      if (sourceSeek > 0) {
-        if (!cue && audioManager.engineId !== PLAYBACK_ENGINE_ID.MPV) audioManager.seek(sourceSeek);
-        this.notifySeek();
-      }
     }
-    if (requestId === this.playRequestId) this.onTrackSelected();
+    if (requestId !== this.playRequestId) return;
+    // 播放引擎已应用初始位置，不能在就绪后覆盖用户的跳转。
+    if (sourceSeek > 0) this.notifySeek();
+    this.onTrackSelected();
   }
 
   private onTrackSelected() {
@@ -1788,32 +1780,21 @@ class Player {
    * 启用/更新均衡器
    * @param options 均衡器选项
    */
-  public enableEq(options?: {
-    bands?: number[];
-    preamp?: number;
-    q?: number;
-    frequencies?: number[];
-  }) {
-    // 暂未完全适配 preamp 和 q 的动态调整，仅处理 bands
-    if (options?.bands) {
-      options.bands.forEach((val, idx) => audioManager.setFilterGain(idx, val));
-    }
+  public enableEq(options: { bands: readonly number[]; preampDb?: number }) {
+    audioManager.setEqualizerGains(options.bands, options.preampDb);
   }
   /**
    * 更新均衡器
    * @param options 均衡器选项
    */
-  public updateEq(options: { bands?: number[]; preamp?: number; q?: number }) {
+  public updateEq(options: { bands: readonly number[]; preampDb?: number }) {
     this.enableEq(options);
   }
   /**
-   * 禁用均衡器并恢复直出（保持频谱可用）
+   * 禁用 EQ 增益及手动前级，保留频谱与输出峰值保护
    */
   public disableEq() {
-    // 将所有频段增益设为 0
-    for (let i = 0; i < 10; i++) {
-      audioManager.setFilterGain(i, 0);
-    }
+    audioManager.setEqualizerGains([]);
   }
   /**
    * 切换桌面歌词

@@ -1,4 +1,5 @@
 import { defineStore } from "pinia";
+import { clampEqualizerPreamp } from "@/core/audio-player/equalizer";
 import type { ColorScheme, PlayModeType, RGB, SortField, SortOrder } from "@/types/main";
 import { CommentConfig, SongInfo } from "@/types/main.hemusic";
 import { manualLyricKey } from "@/utils/manualLyricRecord";
@@ -54,6 +55,7 @@ export interface StatusState {
   eqEnabled: boolean;
   /** 均衡器 10 段增益（dB） */
   eqBands: number[];
+  eqPreamp: number;
   /** 均衡器当前预设 key */
   eqPreset: string;
   /** 自动关闭 */
@@ -158,7 +160,8 @@ export const useStatusStore = defineStore("status", {
 
     eqEnabled: false,
     eqBands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-    eqPreset: "acoustic",
+    eqPreamp: 0,
+    eqPreset: "flat",
     autoClose: {
       enable: false,
       time: 30,
@@ -260,6 +263,9 @@ export const useStatusStore = defineStore("status", {
      */
     setEqPreset(preset: string) {
       this.eqPreset = preset;
+    },
+    setEqPreamp(value: number) {
+      this.eqPreamp = clampEqualizerPreamp(value);
     },
     /**
      * 重置播放状态

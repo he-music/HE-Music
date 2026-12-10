@@ -28,6 +28,7 @@ const persistedKeys = [
   "radioMode",
   "eqEnabled",
   "eqBands",
+  "eqPreamp",
   "eqPreset",
   "themeBackgroundMode",
   "backgroundConfig",

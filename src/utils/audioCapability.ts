@@ -1,3 +1,6 @@
+import { createEqualizer, type EqualizerResponse } from "@/core/audio-player/equalizer";
+import { peakLimiterName, type GainReductionStats } from "@/core/audio-player/peakLimiter";
+import limiterUrl from "@/core/audio-player/peakLimiter.worklet?worker&url";
 import { isMygoGatewayResourceUrl } from "@/platform/gateway";
 import { replayGainScale, trackReplayGainDb, type ReplayGain } from "./replayGain";
 
@@ -78,7 +81,12 @@ export interface AudioGraphLease {
   readonly analyser: AnalyserNode;
   readonly normalization: GainNode;
   readonly gain: GainNode;
+  readonly output: GainNode;
   readonly filters: readonly BiquadFilterNode[];
+  readonly equalizerAvailable: boolean;
+  readonly gainReduction: GainReductionStats | undefined;
+  applyEqualizer(gains: readonly number[], preampDb?: number): EqualizerResponse | undefined;
+  setSeeking(seeking: boolean): void;
   dispose(): void;
 }
 
@@ -86,63 +94,134 @@ export interface AudioGraphOptions {
   frequencies: readonly number[];
   volume: number;
   contextFactory?: () => AudioContext;
+  createLimiter?: (context: AudioContext) => AudioWorkletNode | undefined;
+  onEqualizerUnavailable?: () => void;
+}
+
+async function createOutputLimiter(context: AudioContext): Promise<AudioWorkletNode | undefined> {
+  if (!context.audioWorklet || typeof AudioWorkletNode === "undefined") return undefined;
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    // Preserve spectrum and playback if the Worklet is unavailable or its module does not load.
+    const ready = await Promise.race([
+      context.audioWorklet.addModule(limiterUrl).then(() => true),
+      new Promise<false>((resolve) => {
+        timeout = setTimeout(() => resolve(false), 1500);
+      }),
+    ]);
+    if (!ready) return undefined;
+    return new AudioWorkletNode(context, peakLimiterName, {
+      channelCount: 2,
+      channelCountMode: "explicit",
+      outputChannelCount: [2],
+    });
+  } catch {
+    return undefined;
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 /** Creates the one graph shared by EQ and spectrum consumers. */
-export function createAudioGraph(
+export async function createAudioGraph(
   element: HTMLAudioElement,
   options: AudioGraphOptions,
-): AudioGraphLease {
+): Promise<AudioGraphLease> {
   const context = (options.contextFactory ?? (() => new AudioContext()))();
   let source: MediaElementAudioSourceNode | undefined;
   let analyser: AnalyserNode | undefined;
   let normalization: GainNode | undefined;
   let gain: GainNode | undefined;
-  const filters: BiquadFilterNode[] = [];
+  let output: GainNode | undefined;
+  let equalizer: ReturnType<typeof createEqualizer> | undefined;
+  let limiter: AudioWorkletNode | undefined;
+  let stats: GainReductionStats | undefined;
 
   try {
+    limiter = options.createLimiter
+      ? options.createLimiter(context)
+      : await createOutputLimiter(context);
     source = context.createMediaElementSource(element);
     analyser = context.createAnalyser();
     analyser.fftSize = 512;
+    if (limiter) equalizer = createEqualizer(context, analyser, options.frequencies);
     normalization = context.createGain();
     gain = context.createGain();
+    output = context.createGain();
     gain.gain.value = clampVolume(options.volume);
-    for (const frequency of options.frequencies) {
-      const filter = context.createBiquadFilter();
-      filter.type = "peaking";
-      filter.frequency.value = frequency;
-      filter.Q.value = 1;
-      filter.gain.value = 0;
-      filters.push(filter);
-    }
-
-    let current: AudioNode = source;
-    for (const filter of filters) {
-      current.connect(filter);
-      current = filter;
-    }
-    current.connect(analyser);
+    source.connect(equalizer?.input ?? analyser);
     analyser.connect(normalization);
     normalization.connect(gain);
-    gain.connect(context.destination);
+    gain.connect(limiter ?? output);
+    limiter?.connect(output);
+    output.connect(context.destination);
   } catch (error) {
-    disposeNodes([source, ...filters, analyser, normalization, gain]);
+    equalizer?.disconnect();
+    limiter?.port.close();
+    disposeNodes([source, analyser, normalization, gain, limiter, output]);
     void closeContext(context);
     throw error;
   }
 
   let disposed = false;
+  let seeking = false;
+  if (limiter && equalizer) {
+    const node = limiter;
+    const eq = equalizer;
+    const media = source;
+    const spectrum = analyser;
+    const volume = gain;
+    const sink = output;
+    node.port.onmessage = (event: MessageEvent<GainReductionStats>) => {
+      stats = event.data;
+    };
+    node.onprocessorerror = () => {
+      if (disposed) return;
+      media.disconnect();
+      eq.disconnect();
+      volume.disconnect();
+      node.disconnect();
+      node.port.close();
+      media.connect(spectrum);
+      volume.connect(sink);
+      equalizer = undefined;
+      limiter = undefined;
+      stats = undefined;
+      options.onEqualizerUnavailable?.();
+    };
+  }
   return {
     context,
     source,
     analyser,
     normalization,
     gain,
-    filters,
+    output,
+    get filters() {
+      return equalizer?.filters ?? [];
+    },
+    get equalizerAvailable() {
+      return equalizer !== undefined;
+    },
+    get gainReduction() {
+      return stats;
+    },
+    applyEqualizer(gains, preampDb = 0) {
+      return equalizer?.apply(gains, preampDb);
+    },
+    setSeeking(next) {
+      if (seeking === next) return;
+      seeking = next;
+      stats = undefined;
+      if (!next) equalizer?.reset();
+      limiter?.port.postMessage(next ? "block" : "resume");
+    },
     dispose() {
       if (disposed) return;
       disposed = true;
-      disposeNodes([source, ...filters, analyser, normalization, gain]);
+      equalizer?.disconnect();
+      limiter?.port.close();
+      disposeNodes([source, analyser, normalization, gain, limiter, output]);
       void closeContext(context);
     },
   };
@@ -229,7 +308,10 @@ export interface AudioProcessingDriverOptions {
   probeTimeoutMs?: number;
   prepareOutput?: (element: HTMLAudioElement, context: AudioContext | undefined) => Promise<void>;
   probe?: (url: string, signal: AbortSignal) => Promise<boolean>;
-  createGraph?: (element: HTMLAudioElement, options: AudioGraphOptions) => AudioGraphLease;
+  createGraph?: (
+    element: HTMLAudioElement,
+    options: AudioGraphOptions,
+  ) => AudioGraphLease | Promise<AudioGraphLease>;
 }
 
 const mediaEvents = [
@@ -277,6 +359,7 @@ export class AudioProcessingDriver {
   private activeCleanup: (() => void) | undefined;
   private seekCleanup: (() => void) | undefined;
   private pendingSeek: { element: HTMLAudioElement; position: number } | undefined;
+  private seekReloadDuration: number | undefined;
   private currentUrl = "";
   private sourceInfo: AudioSourceInfo | undefined;
   private sourceError = false;
@@ -300,6 +383,10 @@ export class AudioProcessingDriver {
   get source(): string {
     return this.currentUrl;
   }
+  get duration(): number {
+    const duration = this.activeElement.duration;
+    return Number.isFinite(duration) ? duration : (this.seekReloadDuration ?? 0);
+  }
   get errorCode(): number {
     return this.activeElement.error?.code ?? (this.sourceError ? 4 : 0);
   }
@@ -314,17 +401,30 @@ export class AudioProcessingDriver {
   get processingAvailable(): boolean {
     return this.graph !== undefined;
   }
+  get equalizerAvailable(): boolean {
+    return this.graph?.equalizerAvailable ?? false;
+  }
+  get gainReduction(): GainReductionStats | undefined {
+    return this.graph?.gainReduction;
+  }
   get context(): AudioContext | undefined {
     return this.graph?.context;
   }
   get gain(): GainNode | undefined {
     return this.graph?.gain;
   }
+  get output(): GainNode | undefined {
+    return this.graph?.output;
+  }
   get analyser(): AnalyserNode | undefined {
     return this.graph?.analyser;
   }
   get filters(): readonly BiquadFilterNode[] {
     return this.graph?.filters ?? [];
+  }
+
+  applyEqualizer(gains: readonly number[], preampDb: number): EqualizerResponse | undefined {
+    return this.graph?.applyEqualizer(gains, preampDb);
   }
 
   isCurrent(generation: number): boolean {
@@ -358,9 +458,13 @@ export class AudioProcessingDriver {
       element.crossOrigin = "anonymous";
       let graph: AudioGraphLease | undefined;
       try {
-        graph = (this.options.createGraph ?? createAudioGraph)(element, {
+        graph = await (this.options.createGraph ?? createAudioGraph)(element, {
           frequencies: this.options.frequencies,
           volume: this.volume,
+          onEqualizerUnavailable: () => {
+            if (graph && graph === this.graph)
+              this.emit("processingchange", new Event("processingchange"));
+          },
         });
       } catch {
         this.releaseElement(element, generation);
@@ -372,6 +476,7 @@ export class AudioProcessingDriver {
       }
       if (graph) {
         this.graph = graph;
+        graph.gain.gain.value = this.volume;
         graph.normalization.gain.value = this.normalizationScale;
         this.activate(element, generation);
         if (!this.matches(generation, element)) return "native";
@@ -544,8 +649,46 @@ export class AudioProcessingDriver {
     element.defaultPlaybackRate = value;
     if (element === this.activeElement) element.playbackRate = value;
   }
-  seek(value: number): void {
-    this.restorePosition(this.activeElement, this.loadGeneration, value);
+  seek(value: number, reloadOnSeek = false): void {
+    const element = this.activeElement;
+    const generation = this.loadGeneration;
+    if (this.seekReloadDuration !== undefined && element.readyState === 0) {
+      // 更新同一次重载的预设起播位置，不重复请求，也不从上次目标起播。
+      element.currentTime = value;
+      return;
+    }
+    if (
+      reloadOnSeek &&
+      this.graph &&
+      this.wantsPlay &&
+      /^https?:\/\//i.test(this.currentUrl) &&
+      this.sourceInfo?.platform !== "local" &&
+      element.readyState > 0 &&
+      Number.isFinite(value) &&
+      Number.isFinite(element.duration)
+    ) {
+      this.reloadForSeek(element, generation, value);
+      return;
+    }
+    this.restorePosition(element, generation, value);
+  }
+
+  private reloadForSeek(element: HTMLAudioElement, generation: number, value: number): void {
+    // macOS WKWebView 的媒体源节点可能在 seeked 之后仍输出旧 PCM。
+    // 重载同一元素清空旧音频，保留处理图谱；等待新数据期间不要继续播旧位置。
+    const intent = this.cancelPendingPlay();
+    this.seekReloadDuration = element.duration;
+    element.load();
+    if (!this.matches(generation, element)) return;
+    element.currentTime = value;
+    if (intent !== this.playRevision) return;
+    const playing = this.play();
+    const playRevision = this.playRevision;
+    void playing.catch(() => {
+      if (this.playRevision === playRevision && this.isCurrent(generation)) {
+        this.emit("error", new Event("error"));
+      }
+    });
   }
   on(event: AudioDriverEvent, listener: (event: Event) => void): void {
     if (this.disposed) return;
@@ -589,6 +732,9 @@ export class AudioProcessingDriver {
     for (const event of mediaEvents) {
       const handler: EventListener = (mediaEvent) => {
         if (!this.matches(generation, element)) return;
+        if (event === "loadedmetadata") this.seekReloadDuration = undefined;
+        if (event === "seeking") this.graph?.setSeeking(true);
+        if (event === "seeked" && !element.seeking) this.graph?.setSeeking(false);
         if (event === "error" && this.sourceNode?.element === element) {
           if (this.sourceError) return;
           this.sourceError = true;
@@ -675,6 +821,7 @@ export class AudioProcessingDriver {
     this.seekCleanup?.();
     this.seekCleanup = undefined;
     this.pendingSeek = undefined;
+    this.seekReloadDuration = undefined;
     this.graph = undefined;
     this.currentUrl = "";
     this.sourceInfo = undefined;

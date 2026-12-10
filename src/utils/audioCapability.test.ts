@@ -37,11 +37,19 @@ class FakeAudioParam {
 
 class FakeAudioContext {
   currentTime = 7;
+  sampleRate = 48000;
   readonly destination = new FakeNode();
   readonly source = new FakeNode();
   readonly analyser = new FakeNode() as FakeNode & { fftSize: number };
+  readonly preamp = new FakeNode() as FakeNode & { gain: FakeAudioParam };
   readonly normalization = new FakeNode() as FakeNode & { gain: FakeAudioParam };
   readonly gain = new FakeNode() as FakeNode & { gain: FakeAudioParam };
+  readonly output = new FakeNode() as FakeNode & { gain: FakeAudioParam };
+  readonly limiter = Object.assign(new FakeNode(), {
+    port: { postMessage: vi.fn(), close: vi.fn(), onmessage: null },
+    onprocessorerror: null,
+  });
+  createLimiter = () => this.limiter as unknown as AudioWorkletNode;
   private gainCount = 0;
   readonly filters: Array<
     FakeNode & {
@@ -58,8 +66,10 @@ class FakeAudioContext {
 
   constructor(failAt?: string) {
     this.failAt = failAt;
+    this.preamp.gain = new FakeAudioParam();
     this.normalization.gain = new FakeAudioParam();
     this.gain.gain = new FakeAudioParam();
+    this.output.gain = new FakeAudioParam();
     if (failAt === "connect") this.source.shouldThrow = true;
   }
 
@@ -79,7 +89,7 @@ class FakeAudioContext {
 
   createGain(): FakeNode {
     if (this.failAt === "gain") throw new Error("gain failed");
-    return this.gainCount++ === 0 ? this.normalization : this.gain;
+    return [this.preamp, this.normalization, this.gain, this.output][this.gainCount++];
   }
 
   createBiquadFilter(): FakeNode {
@@ -102,6 +112,7 @@ class FakeAudioContext {
 class FakeAudio extends EventTarget {
   src = "";
   readyState = 1;
+  duration = 120;
   removeAttribute(name: string): void {
     if (name === "src") this.src = "";
   }
@@ -141,7 +152,15 @@ function graphLease(context: FakeAudioContext): AudioGraphLease {
     analyser: analyser as unknown as AnalyserNode,
     normalization: context.normalization as unknown as GainNode,
     gain: gain as unknown as GainNode,
+    output: gain as unknown as GainNode,
     filters: [],
+    equalizerAvailable: true,
+    gainReduction: undefined,
+    setSeeking: vi.fn(),
+    applyEqualizer: vi.fn(() => ({
+      frequencies: new Float32Array(),
+      decibels: new Float32Array(),
+    })),
     dispose: vi.fn(),
   };
 }
@@ -231,53 +250,91 @@ describe("audio capability", () => {
     ).resolves.toBe(false);
   });
 
-  it("builds one ordered ten-band graph with clamped volume", () => {
+  it("builds one ordered ten-band graph with clamped volume", async () => {
     const context = new FakeAudioContext();
     const element = new FakeAudio();
     const frequencies = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
-    const graph = createAudioGraph(asElement(element), {
+    const graph = await createAudioGraph(asElement(element), {
       frequencies,
       volume: 2,
       contextFactory: () => asContext(context),
+      createLimiter: context.createLimiter,
     });
 
-    expect(context.filters).toHaveLength(10);
+    expect(graph.filters).toHaveLength(10);
     expect(context.gain.gain.value).toBe(1);
-    expect(context.source.connections[0]).toBe(context.filters[0]);
+    expect(context.source.connections[0]).toBe(context.preamp);
+    expect(context.preamp.connections[0]).toBe(context.filters[0]);
     expect(context.filters[9].connections[0]).toBe(context.analyser);
     expect(context.analyser.connections[0]).toBe(context.normalization);
     expect(context.normalization.connections[0]).toBe(context.gain);
-    expect(context.gain.connections[0]).toBe(context.destination);
-    expect(context.filters.map((filter) => filter.frequency.value)).toEqual(frequencies);
+    expect(context.gain.connections[0]).toBe(context.limiter);
+    expect(context.limiter.connections[0]).toBe(context.output);
+    expect(context.output.connections[0]).toBe(context.destination);
+    expect(graph.filters.map((filter) => filter.frequency.value)).toEqual(frequencies);
     graph.dispose();
   });
 
   it.each(["source", "analyser", "gain", "filter-4", "connect"])(
     "releases all resources when graph creation fails at %s",
-    (failAt) => {
+    async (failAt) => {
       const context = new FakeAudioContext(failAt);
-      expect(() =>
+      await expect(
         createAudioGraph(asElement(new FakeAudio()), {
           frequencies: [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000],
           volume: 0.5,
           contextFactory: () => asContext(context),
+          createLimiter: context.createLimiter,
         }),
-      ).toThrow();
+      ).rejects.toThrow();
       expect(context.close).toHaveBeenCalledOnce();
       expect(context.source.disconnectCount).toBeGreaterThanOrEqual(0);
     },
   );
 
-  it("disposes a graph idempotently", () => {
+  it("disposes a graph idempotently", async () => {
     const context = new FakeAudioContext();
-    const graph = createAudioGraph(asElement(new FakeAudio()), {
+    const graph = await createAudioGraph(asElement(new FakeAudio()), {
       frequencies: [32],
       volume: 0.5,
       contextFactory: () => asContext(context),
+      createLimiter: context.createLimiter,
     });
     graph.dispose();
     graph.dispose();
     expect(context.close).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the spectrum graph without a limiter instead of enabling unprotected EQ", async () => {
+    const context = new FakeAudioContext();
+    const graph = await createAudioGraph(asElement(new FakeAudio()), {
+      frequencies: [31.25],
+      volume: 1,
+      contextFactory: () => asContext(context),
+    });
+    expect(graph.equalizerAvailable).toBe(false);
+    expect(graph.applyEqualizer([12])).toBeUndefined();
+    expect(context.source.connections).toEqual([context.analyser]);
+    expect(graph.gain).not.toBe(graph.output);
+    graph.dispose();
+  });
+
+  it("empties limiter history and replaces the native filter sections on seek", async () => {
+    const context = new FakeAudioContext();
+    const graph = await createAudioGraph(asElement(new FakeAudio()), {
+      frequencies: [31.25],
+      volume: 1,
+      contextFactory: () => asContext(context),
+      createLimiter: context.createLimiter,
+    });
+    const [filter] = graph.filters;
+    graph.setSeeking(true);
+    graph.setSeeking(true);
+    graph.setSeeking(false);
+    expect(context.limiter.port.postMessage.mock.calls).toEqual([["block"], ["resume"]]);
+    expect(graph.filters[0]).not.toBe(filter);
+    expect(context.filters[0].disconnectCount).toBe(1);
+    graph.dispose();
   });
 
   it("keeps late work from becoming current after source replacement", () => {
@@ -388,6 +445,76 @@ describe("audio capability", () => {
     await driver.load("https://audio.example/a");
     driver.setVolume(0.4);
     expect(driver.element.volume).toBe(1);
+  });
+
+  it("reloads the element without replacing the graph and keeps the latest seek position", async () => {
+    const { driver, elements } = playbackFixture();
+    await driver.load("https://audio.example/a");
+    await driver.play();
+    const media = elements[1];
+    const graph = driver.analyser;
+    const generation = driver.loadGeneration;
+    const initialLoads = media.load.mock.calls.length;
+    media.load.mockImplementation(() => {
+      media.currentTime = 0;
+      media.paused = true;
+      media.readyState = 0;
+      media.duration = NaN;
+    });
+
+    driver.seek(60, true);
+    expect(media.currentTime).toBe(60);
+    expect(driver.duration).toBe(120);
+    expect(media.load).toHaveBeenCalledTimes(initialLoads + 1);
+    expect(media.play).toHaveBeenCalledTimes(2);
+    expect(driver.analyser).toBe(graph);
+    expect(driver.loadGeneration).toBe(generation);
+
+    driver.seek(90, true);
+    expect(media.currentTime).toBe(90);
+    expect(media.load).toHaveBeenCalledTimes(initialLoads + 1);
+    expect(media.play).toHaveBeenCalledTimes(2);
+
+    elements[0].duration = NaN;
+    await driver.load("https://audio.example/b");
+    expect(driver.element).not.toBe(media);
+    expect(driver.element.currentTime).toBe(0);
+    expect(driver.duration).toBe(0);
+  });
+
+  it.each([
+    { url: "https://audio.example/a", time: 50, reload: false, play: true },
+    { url: "https://audio.example/a", time: 50, reload: true, play: false },
+    { url: "https://audio.example/b", time: 50, reload: true, play: true },
+    { url: "blob:audio/a", time: 50, reload: true, play: true },
+    { url: "https://audio.example/a", time: 50, reload: true, play: true, local: true },
+  ])("keeps ordinary seeks in place: %j", async ({ url, time, reload, play, local }) => {
+    const { driver, elements } = playbackFixture();
+    await driver.load(url, local ? { platform: "local", format: "mp3" } : undefined);
+    if (play) await driver.play();
+    const media = elements[elements.length - 1];
+    media.load.mockClear();
+    driver.seek(time, reload);
+    expect(media.currentTime).toBe(time);
+    expect(media.load).not.toHaveBeenCalled();
+    expect(media.play).toHaveBeenCalledTimes(play ? 1 : 0);
+  });
+
+  it("does not resume a reloaded seek after the user pauses", async () => {
+    const output = deferred();
+    const prepareOutput = vi.fn().mockResolvedValueOnce(undefined).mockReturnValue(output.promise);
+    const { driver, elements } = playbackFixture(prepareOutput);
+    await driver.load("https://audio.example/a");
+    await driver.play();
+
+    driver.seek(60, true);
+    driver.pause();
+    output.resolve();
+    await output.promise;
+
+    expect(prepareOutput).toHaveBeenCalledTimes(2);
+    expect(elements[1].play).toHaveBeenCalledOnce();
+    expect(elements[1].paused).toBe(true);
   });
 
   it("clears discarded media buffers on dispose", async () => {
@@ -675,12 +802,13 @@ describe("audio capability", () => {
     expect(driver.element.src).toBe("https://audio.example/b");
   });
 
-  it("releases every graph node and closes context despite disconnect failures", () => {
+  it("releases every graph node and closes context despite disconnect failures", async () => {
     const context = new FakeAudioContext();
-    const graph = createAudioGraph(asElement(new FakeAudio()), {
+    const graph = await createAudioGraph(asElement(new FakeAudio()), {
       frequencies: [32],
       volume: 1,
       contextFactory: () => asContext(context),
+      createLimiter: context.createLimiter,
     });
     context.source.disconnectThrows = true;
     graph.dispose();
@@ -702,15 +830,15 @@ describe("audio capability", () => {
       },
       frequencies: [32],
       probe: async () => true,
-      createGraph: (element, options) =>
-        createAudioGraph(element, {
+      createGraph: (element, options) => {
+        const context = new FakeAudioContext();
+        contexts.push(context);
+        return createAudioGraph(element, {
           ...options,
-          contextFactory: () => {
-            const context = new FakeAudioContext();
-            contexts.push(context);
-            return asContext(context);
-          },
-        }),
+          contextFactory: () => asContext(context),
+          createLimiter: context.createLimiter,
+        });
+      },
     });
     const states: boolean[] = [];
     driver.on("processingchange", () => states.push(driver.processingAvailable));

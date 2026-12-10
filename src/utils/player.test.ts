@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
     engineId: "web-audio",
     on: vi.fn(),
     off: vi.fn(),
+    setEqualizerGains: vi.fn(),
     play: vi.fn(),
     pause: vi.fn(async () => {}),
     clearSource: vi.fn(),
@@ -17,6 +18,7 @@ const mocks = vi.hoisted(() => ({
     seek: vi.fn(),
     getErrorCode: vi.fn(),
     currentTime: 0,
+    duration: 90,
     src: "",
     paused: true,
     readyState: 0,
@@ -290,7 +292,7 @@ describe("HTTP playback recovery", () => {
       autoPlay: true,
       seek: 12,
     });
-    expect(mocks.audio.seek).toHaveBeenCalledWith(12);
+    expect(mocks.audio.seek).not.toHaveBeenCalled();
     expect(mocks.lyrics).toHaveBeenCalledWith(
       "a",
       "test",
@@ -372,6 +374,28 @@ describe("HTTP playback recovery", () => {
     await pending;
     expect(mocks.lyrics).not.toHaveBeenCalled();
     expect(mocks.audio.seek).not.toHaveBeenCalled();
+  });
+});
+
+describe("恢复播放进度", () => {
+  it("不会在音频就绪后把用户手动跳转的位置重置为恢复进度", async () => {
+    let finishPlay: (() => void) | undefined;
+    mocks.audio.play.mockImplementationOnce(
+      () => new Promise<void>((resolve) => (finishPlay = resolve)),
+    );
+    const pending = player.createPlayer("https://audio.example/a.mp3", true, 12_000);
+    await vi.waitFor(() =>
+      expect(mocks.audio.play).toHaveBeenCalledWith(
+        "https://audio.example/a.mp3",
+        expect.objectContaining({ seek: 12 }),
+      ),
+    );
+
+    player.beginProgressDrag()(30_000);
+    finishPlay?.();
+    await pending;
+
+    expect(mocks.audio.seek).toHaveBeenCalledExactlyOnceWith(30);
   });
 });
 

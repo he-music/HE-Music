@@ -357,15 +357,17 @@
     "waiting": "Waiting"
   },
   "equalizer": {
-    "acoustic": "Acoustic",
-    "bass": "Bass",
+    "frequency_response": "Equalizer frequency response",
+    "preamp": "Preamp",
     "classical": "Classical",
+    "club": "Club",
     "custom": "Custom",
     "dance": "Dance",
-    "jazz": "Jazz",
+    "flat": "Flat",
+    "fullbass": "Full Bass",
     "pop": "Pop",
     "rock": "Rock",
-    "vocal": "Vocal"
+    "softrock": "Soft Rock"
   },
   "history": {
     "no_record": "No history yet. Start playing some songs!"

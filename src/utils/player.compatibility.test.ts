@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   audio: {
     on: vi.fn(),
     off: vi.fn(),
+    setEqualizerGains: vi.fn(),
     play: vi.fn<(src?: string, options?: { autoPlay?: boolean }) => Promise<void>>(),
     pause: vi.fn(async () => {}),
     seek: vi.fn(),
@@ -157,7 +158,11 @@ describe("Player HTMLAudio compatibility", () => {
     expect(mocks.status.playLoading).toBe(false);
     expect(mocks.status.playStatus).toBe(false);
     expect(mocks.audio.src).toBe("https://audio.example/track.mp3");
-    expect(mocks.audio.seek).toHaveBeenCalledWith(12);
+    expect(mocks.audio.play).toHaveBeenCalledWith(
+      "https://audio.example/track.mp3",
+      expect.objectContaining({ seek: 12 }),
+    );
+    expect(mocks.audio.seek).not.toHaveBeenCalled();
     expect(mocks.lyrics).toHaveBeenCalledWith(
       "a",
       "test",
@@ -267,7 +272,11 @@ describe("Player HTMLAudio compatibility", () => {
       const notify = vi.fn();
       const off = player.onSeek(notify);
       await player.initPlayer(true, 12000);
-      expect(mocks.audio.seek).toHaveBeenCalledWith(12);
+      expect(mocks.audio.play).toHaveBeenCalledWith(
+        "https://audio.example/track.mp3",
+        expect.objectContaining({ seek: 12 }),
+      );
+      expect(mocks.audio.seek).not.toHaveBeenCalled();
       expect(notify).toHaveBeenCalledOnce();
       off();
       player.setSeek(0);

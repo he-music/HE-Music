@@ -5,10 +5,15 @@ import type {
   PlaybackEvent,
 } from "@/core/audio-player/IPlaybackEngine";
 
-const doubles = vi.hoisted(() => ({ engines: new Map<PlaybackEngineId, IPlaybackEngine>() }));
+const doubles = vi.hoisted(() => ({
+  engines: new Map<PlaybackEngineId, IPlaybackEngine>(),
+  browserOptions: vi.fn(),
+  platform: { kind: "web", os: "darwin", mpvPlayback: {} },
+}));
 vi.mock("@/core/audio-player/BrowserPlaybackEngine", () => ({
   BrowserPlaybackEngine: class {
-    constructor() {
+    constructor(options: { reloadOnSeek?: boolean }) {
+      doubles.browserOptions(options);
       const engine = doubles.engines.get("web-audio");
       if (!engine) throw new Error("browser");
       return engine;
@@ -24,7 +29,7 @@ vi.mock("@/core/audio-player/MpvPlaybackEngine", () => ({
     }
   },
 }));
-vi.mock("@/platform", () => ({ platform: { mpvPlayback: {} } }));
+vi.mock("@/platform", () => ({ platform: doubles.platform }));
 function engine(id: PlaybackEngineId) {
   const listeners = new Set<(event: PlaybackEvent) => void>();
   const value: IPlaybackEngine = {
@@ -74,9 +79,25 @@ function deferred() {
 beforeEach(() => {
   vi.resetModules();
   doubles.engines.clear();
+  doubles.browserOptions.mockClear();
+  Object.assign(doubles.platform, { kind: "web", os: "darwin" });
 });
 
 describe("AudioManager 引擎切换", () => {
+  it.each([
+    ["mygo", "darwin", true],
+    ["mygo", "win32", false],
+    ["web", "darwin", false],
+  ])("仅在 macOS mygo 上启用跳播重载：%s %s", async (kind, os, reloadOnSeek) => {
+    Object.assign(doubles.platform, { kind, os });
+    doubles.engines.set("web-audio", engine("web-audio").value);
+    doubles.engines.set("mpv", engine("mpv").value);
+    const { default: manager } = await import("./audioManager");
+    await manager.setEngine("mpv");
+    await manager.setEngine("web-audio");
+    expect(doubles.browserOptions.mock.calls).toEqual([[{ reloadOnSeek }], [{ reloadOnSeek }]]);
+  });
+
   it("等待旧源和旧实例释放后才初始化新引擎，忽略旧事件", async () => {
     const old = engine("web-audio"),
       native = engine("mpv");

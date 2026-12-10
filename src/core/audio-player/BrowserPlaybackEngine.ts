@@ -17,14 +17,19 @@ import {
   type PlaybackEventType,
   type PlaybackState,
 } from "./IPlaybackEngine";
-
-const frequencies = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+import {
+  clampEqualizerPreamp,
+  equalizerFrequencies,
+  equalizerMaxBandGain,
+  type EqualizerResponse,
+} from "./equalizer";
 
 export interface BrowserPlaybackEngineOptions extends Partial<
   Pick<AudioProcessingDriverOptions, "createElement" | "probe" | "createGraph" | "probeTimeoutMs">
 > {
   readonly frequencies?: readonly number[];
   readonly volume?: number;
+  readonly reloadOnSeek?: boolean;
 }
 
 /** 浏览器播放、处理图谱与输出路由的唯一所有者。 */
@@ -35,6 +40,8 @@ export class BrowserPlaybackEngine implements IPlaybackEngine {
   private readonly driver: AudioProcessingDriver;
   private readonly listeners = new Set<(event: PlaybackEvent) => void>();
   private readonly desiredGains: number[];
+  private desiredPreamp = 0;
+  private equalizerResponse?: EqualizerResponse;
   private volume: number;
   private revision = 0;
   private fade: { timer: ReturnType<typeof setTimeout>; resolve: () => void } | undefined;
@@ -64,19 +71,20 @@ export class BrowserPlaybackEngine implements IPlaybackEngine {
       });
   };
 
-  constructor(options: BrowserPlaybackEngineOptions = {}) {
+  constructor(private readonly options: BrowserPlaybackEngineOptions = {}) {
     this.volume = Math.max(0, Math.min(1, options.volume ?? 1));
-    this.desiredGains = Array<number>((options.frequencies ?? frequencies).length).fill(0);
+    const frequencies = options.frequencies ?? equalizerFrequencies;
+    this.desiredGains = Array<number>(frequencies.length).fill(0);
     this.output = new AudioOutputRouter(options.createElement);
     this.driver = new AudioProcessingDriver({
       createElement: options.createElement ?? (() => new Audio()),
-      frequencies: options.frequencies ?? frequencies,
+      frequencies,
       volume: this.volume,
       probe: options.probe,
       probeTimeoutMs: options.probeTimeoutMs,
       createGraph: options.createGraph,
       prepareOutput: (element, context) => {
-        this.output.setSource(element, context, this.driver.gain);
+        this.output.setSource(element, context, this.driver.output);
         return this.output.play();
       },
     });
@@ -91,7 +99,7 @@ export class BrowserPlaybackEngine implements IPlaybackEngine {
     const next: EngineCapabilities = {
       supportsRate: true,
       supportsSinkId: this.supportsSinkId,
-      supportsEqualizer: this.driver.processingAvailable,
+      supportsEqualizer: this.driver.equalizerAvailable,
       supportsSpectrum: this.driver.processingAvailable,
       supportsFade: this.driver.processingAvailable,
     };
@@ -129,7 +137,7 @@ export class BrowserPlaybackEngine implements IPlaybackEngine {
   }
 
   get duration(): number {
-    return Number.isFinite(this.driver.element.duration) ? this.driver.element.duration : 0;
+    return this.driver.duration;
   }
 
   get paused(): boolean {
@@ -265,7 +273,7 @@ export class BrowserPlaybackEngine implements IPlaybackEngine {
 
   async seek(seconds: number): Promise<void> {
     this.ensureUsable();
-    this.driver.seek(seconds);
+    this.driver.seek(seconds, this.options.reloadOnSeek);
   }
 
   async setVolume(value: number): Promise<void> {
@@ -325,9 +333,28 @@ export class BrowserPlaybackEngine implements IPlaybackEngine {
       !Number.isFinite(value)
     )
       return;
-    this.desiredGains[index] = Math.max(-40, Math.min(40, value));
-    const filter = this.driver.filters[index];
-    if (filter) filter.gain.value = this.desiredGains[index];
+    const gains = [...this.desiredGains];
+    gains[index] = value;
+    this.setEqualizerGains(gains, this.desiredPreamp);
+  }
+
+  setEqualizerGains(gains: readonly number[], preampDb = 0): void {
+    this.desiredPreamp = gains.length ? clampEqualizerPreamp(preampDb) : 0;
+    for (let index = 0; index < this.desiredGains.length; index++) {
+      const gain = gains[index] ?? 0;
+      this.desiredGains[index] = Number.isFinite(gain)
+        ? Math.max(-equalizerMaxBandGain, Math.min(equalizerMaxBandGain, gain))
+        : 0;
+    }
+    this.equalizerResponse = this.driver.applyEqualizer(this.desiredGains, this.desiredPreamp);
+  }
+
+  getEqualizerResponse(): EqualizerResponse | undefined {
+    return this.equalizerResponse;
+  }
+
+  getGainReduction() {
+    return this.driver.gainReduction;
   }
 
   getFilterGains(): readonly number[] {
@@ -395,13 +422,14 @@ export class BrowserPlaybackEngine implements IPlaybackEngine {
   }
 
   private syncOutput(): void {
-    this.output.setSource(this.driver.element, this.driver.context, this.driver.gain);
+    this.output.setSource(this.driver.element, this.driver.context, this.driver.output);
     void this.output.refresh().catch((error: unknown) => {
       console.error("AudioManager: 设置输出设备失败", error);
     });
   }
 
   private syncGains(fadeIn = false, fadeDuration = 1): void {
+    this.equalizerResponse = this.driver.applyEqualizer(this.desiredGains, this.desiredPreamp);
     const graph = this.driver.gain;
     const context = this.driver.context;
     if (!graph || !context) return;
@@ -409,10 +437,6 @@ export class BrowserPlaybackEngine implements IPlaybackEngine {
     graph.gain.cancelScheduledValues(now);
     graph.gain.setValueAtTime(fadeIn ? 0 : this.volume, now);
     if (fadeIn) graph.gain.linearRampToValueAtTime(this.volume, now + Math.max(0, fadeDuration));
-    this.desiredGains.forEach((gain, index) => {
-      const filter = this.driver.filters[index];
-      if (filter) filter.gain.value = gain;
-    });
   }
 
   private cancelFade(): void {

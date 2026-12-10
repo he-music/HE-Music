@@ -27,8 +27,17 @@ import {
   type PlaybackEvent,
 } from "@/core/audio-player/IPlaybackEngine";
 import { getAudioDecryption } from "@/platform/audioSource";
+import { platform } from "@/platform";
+import { shallowRef } from "vue";
+import type { EqualizerResponse } from "@/core/audio-player/equalizer";
 
 export type { AudioEventType } from "@/core/audio-player/IPlaybackEngine";
+
+function createBrowserPlaybackEngine(): BrowserPlaybackEngine {
+  return new BrowserPlaybackEngine({
+    reloadOnSeek: platform.kind === "mygo" && platform.os === "darwin",
+  });
+}
 
 function isAudioEvent(type: PlaybackEvent["type"]): type is AudioEventType {
   return audioEventTypes.some((event) => event === type);
@@ -36,6 +45,7 @@ function isAudioEvent(type: PlaybackEvent["type"]): type is AudioEventType {
 
 /** 兼容门面不持有 HTMLAudioElement、AudioContext 或输出路由。 */
 export class AudioManager {
+  public readonly equalizerResponse = shallowRef<EqualizerResponse>();
   private readonly eventListeners = new Map<AudioEventType, Set<(event: Event) => void>>();
   private unsubscribe: () => void;
   private readonly engineListeners = new Set<(event: PlaybackEvent) => void>();
@@ -44,7 +54,7 @@ export class AudioManager {
   private eventRevision = 0;
   private replayGainEnabled = false;
 
-  constructor(private engine: IPlaybackEngine = new BrowserPlaybackEngine()) {
+  constructor(private engine: IPlaybackEngine = createBrowserPlaybackEngine()) {
     this.unsubscribe = engine.onEvent((event) => {
       if (this.engine === engine) this.forward(event);
     });
@@ -64,11 +74,10 @@ export class AudioManager {
       await this.engine.clearSource();
       await this.engine.destroy();
       if (id === PLAYBACK_ENGINE_ID.MPV) {
-        const { platform } = await import("@/platform");
         if (!platform.mpvPlayback) throw new Error("mpv unavailable");
         this.engine = new MpvPlaybackEngine(platform.mpvPlayback);
       } else {
-        this.engine = new BrowserPlaybackEngine();
+        this.engine = createBrowserPlaybackEngine();
       }
       const engine = this.engine;
       this.unsubscribe = engine.onEvent((event) => {
@@ -161,10 +170,20 @@ export class AudioManager {
 
   public setFilterGain(index: number, value: number): void {
     this.engine.setFilterGain?.(index, value);
+    this.syncEqualizerResponse();
+  }
+
+  public setEqualizerGains(gains: readonly number[], preampDb?: number): void {
+    this.engine.setEqualizerGains?.(gains, preampDb);
+    this.syncEqualizerResponse();
   }
 
   public getFilterGains(): number[] {
     return [...(this.engine.getFilterGains?.() ?? [])];
+  }
+
+  public getGainReduction() {
+    return this.engine.getGainReduction?.();
   }
 
   public getFrequencyData(): Uint8Array {
@@ -287,6 +306,7 @@ export class AudioManager {
   }
 
   private syncCapabilities(): void {
+    this.syncEqualizerResponse();
     activePlaybackEngine.value = this.engine.id;
     const next = this.engine.capabilities;
     const current = playbackCapabilities.value;
@@ -300,6 +320,10 @@ export class AudioManager {
       playbackCapabilities.value = next;
     }
     audioProcessingAvailable.value = next.supportsEqualizer && next.supportsSpectrum;
+  }
+
+  private syncEqualizerResponse(): void {
+    this.equalizerResponse.value = this.engine.getEqualizerResponse?.();
   }
 }
 

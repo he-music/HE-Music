@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => {
     }),
     setVolume: vi.fn(),
     setRate: vi.fn(),
+    setEqualizerGains: vi.fn(),
     play: vi.fn(
       async (
         url?: string,

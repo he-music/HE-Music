@@ -107,6 +107,9 @@ export interface IPlaybackEngine {
   onEvent(listener: (event: PlaybackEvent) => void): () => void;
 
   setFilterGain?(index: number, value: number): void;
+  setEqualizerGains?(gains: readonly number[], preampDb?: number): void;
+  getEqualizerResponse?(): import("./equalizer").EqualizerResponse | undefined;
+  getGainReduction?(): import("./peakLimiter").GainReductionStats | undefined;
   getFilterGains?(): readonly number[];
   getFrequencyData?(): Uint8Array;
 }

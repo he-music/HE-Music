@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
   audio: {
     on: vi.fn(),
     off: vi.fn(),
+    setEqualizerGains: vi.fn(),
     play: vi.fn(),
     pause: vi.fn(),
     clearSource: vi.fn(),
