@@ -172,7 +172,6 @@
     "enter_fullscreen": "Enter Fullscreen",
     "equalizer": "Equalizer",
     "exit_fullscreen": "Exit Fullscreen",
-    "experimental_function_tip": "Experimental feature, please use with caution",
     "filename": "Filename",
     "fullscreen_failed": "Could not switch fullscreen. Please try again.",
     "global": "Global",
@@ -357,6 +356,25 @@
     "waiting": "Waiting"
   },
   "equalizer": {
+    "enabled": "Enable equalizer",
+    "mode": "Equalizer mode",
+    "graphic": "10-band EQ",
+    "calibration": "Headphone calibration",
+    "import_hint": "In AutoEq, choose EqualizerAPO ParametricEq, then download and import the .txt file.",
+    "import_file": "Import AutoEq file",
+    "replace_file": "Replace file",
+    "remove_calibration": "Remove",
+    "open_autoeq": "Open AutoEq",
+    "open_autoeq_failed": "Couldn't open AutoEq",
+    "import_error": {
+      "empty": "The file contains no enabled filters.",
+      "invalid": "Invalid AutoEq settings.",
+      "unsupported": "This filter type is not supported.",
+      "out_of_range": "The filter count or settings are out of range.",
+      "too_large": "The file exceeds 64 KB.",
+      "read_failed": "Couldn't read the file.",
+      "line": "Line {line}: {message}"
+    },
     "frequency_response": "Equalizer frequency response",
     "preamp": "Preamp",
     "classical": "Classical",

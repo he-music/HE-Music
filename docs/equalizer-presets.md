@@ -7,6 +7,12 @@ HE-Music 采用 [VideoLAN VLC 3.0.22 的十段均衡器预设表][vlc-presets]�
 
 增益表保留上游署名，许可见 [LGPL-2.1-or-later](../LICENSES/LGPL-2.1-or-later.txt)。
 
+## AutoEq 耳机校准
+
+- 在 [AutoEq](https://autoeq.app/) 选择耳机和「EqualizerAPO ParametricEq」，下载 .txt 文件并在均衡器的「耳机校准」中导入。「Custom Parametric Eq」也导出相同格式，适合需要自选滤波器的情况。支持 AutoEq 使用的 PK、LSC、HSC 以及前级，不执行 Equalizer APO 的其它指令。
+- 耳机校准与十段 EQ 互斥；每种模式分别保留参数。导入不会改变均衡器总开关。桌面 mpv 和回退到直连音源时，不应用校准，但保留配置。
+- 峰值滤波使用原生 Biquad；低架和高架用 RBJ 双二阶系数保留导出的 Q。播放和曲线使用同一组滤波参数，依照实际采样率忽略奈奎斯特频率及以上的滤波器；未建立 Web Audio 播放图时以 48 kHz 预览。频响图不包含前级、ReplayGain 和限幅。
+
 ## Web Audio 实现
 
 - 参考 [WAM Graphic Equalizer][wam-eq] 的原生滤波器串联、参数与绘图分离、对数频率轴设计。不引入 WAM SDK，不复制其七段混合类型。十段统一使用 peaking，便于独立提升或削减每段；频段相隔约一倍频程，选用 Q = √2，低频时约为一倍频程的增益带宽。高频的数字频响会随采样率变化，奈奎斯特频率及以上的频段不会应用增益。

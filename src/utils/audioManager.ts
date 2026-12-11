@@ -30,6 +30,7 @@ import { getAudioDecryption } from "@/platform/audioSource";
 import { platform } from "@/platform";
 import { shallowRef } from "vue";
 import type { EqualizerResponse } from "@/core/audio-player/equalizer";
+import type { EqualizerCalibration } from "@/core/audio-player/equalizerCalibration";
 
 export type { AudioEventType } from "@/core/audio-player/IPlaybackEngine";
 
@@ -175,6 +176,11 @@ export class AudioManager {
 
   public setEqualizerGains(gains: readonly number[], preampDb?: number): void {
     this.engine.setEqualizerGains?.(gains, preampDb);
+    this.syncEqualizerResponse();
+  }
+
+  public setEqualizerCalibration(calibration: EqualizerCalibration): void {
+    this.engine.setEqualizerCalibration?.(calibration);
     this.syncEqualizerResponse();
   }
 

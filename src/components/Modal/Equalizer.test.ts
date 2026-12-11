@@ -1,36 +1,24 @@
+import { createPinia } from "pinia";
 import { afterEach, expect, it, vi } from "vitest";
-import { reactive, shallowRef } from "vue";
+import { shallowRef } from "vue";
+import * as autoEq from "@/core/audio-player/autoEq";
 import * as equalizer from "@/core/audio-player/equalizer";
 import * as equalizerPresets from "@/core/audio-player/equalizerPresets";
+import { useStatusStore } from "@/stores/status";
 import { emitHostEvent, flushSfcHost, mountProductionSfc } from "@/test/productionSfc";
 
 const processing = shallowRef(false);
-const state = reactive({
-  eqEnabled: false,
-  eqPreset: "custom",
-  eqPreamp: 0,
-  eqBands: Array<number>(10).fill(0),
-  setEqEnabled: vi.fn((value: boolean) => {
-    state.eqEnabled = value;
-  }),
-  setEqBands: vi.fn((bands: number[]) => {
-    state.eqBands = bands;
-  }),
-  setEqPreset: vi.fn((value: string) => {
-    state.eqPreset = value;
-  }),
-  setEqPreamp: vi.fn((value: number) => {
-    state.eqPreamp = value;
-  }),
-});
-const player = { enableEq: vi.fn(), disableEq: vi.fn(), updateEq: vi.fn() };
+const state = useStatusStore(createPinia());
+const player = { syncEqualizer: vi.fn() };
 let close: (() => void) | undefined;
 function mount() {
   const host = mountProductionSfc(
     new URL("./Equalizer.vue", import.meta.url),
     {
+      "@/core/audio-player/autoEq": autoEq,
       "@/core/audio-player/equalizer": equalizer,
       "@/core/audio-player/equalizerPresets": equalizerPresets,
+      "@/platform": { platform: { openExternal: vi.fn() } },
       "@/utils/audioManager": {
         default: { equalizerResponse: shallowRef() },
         audioProcessingAvailable: processing,
@@ -39,8 +27,17 @@ function mount() {
       "@/utils/player": { usePlayer: () => player },
       "vue-i18n": { useI18n: () => ({ t: (key: string) => key }) },
     },
-    ["NFlex", "NAlert", "NTag", "NSwitch", "NSlider"],
-    'import { ref, watch } from "vue";',
+    [
+      "NFlex",
+      "NAlert",
+      "NTag",
+      "NSwitch",
+      "NSlider",
+      "NRadioGroup",
+      "NRadioButton",
+      "NButton",
+      "NText",
+    ],
   );
   close = host.close;
   return host;
@@ -49,11 +46,9 @@ afterEach(() => {
   close?.();
   close = undefined;
   processing.value = false;
-  state.eqEnabled = false;
-  state.eqPreset = "custom";
-  state.eqPreamp = 0;
-  state.eqBands = Array<number>(10).fill(0);
+  state.$reset();
   vi.clearAllMocks();
+  vi.unstubAllGlobals();
 });
 it("the real EQ template explains a source restriction and enables controls when its graph becomes available", async () => {
   const host = mount();
@@ -69,7 +64,7 @@ it("the real EQ template explains a source restriction and enables controls when
   emitHostEvent(toggle, "onUpdate:value", true);
   await flushSfcHost();
   expect(state.eqEnabled).toBe(true);
-  expect(player.enableEq).toHaveBeenCalledOnce();
+  expect(player.syncEqualizer).toHaveBeenCalledOnce();
   expect(
     host
       .all()
@@ -85,7 +80,7 @@ it("the real EQ template explains a source restriction and enables controls when
       .every((target) => target.props.disabled === true),
   ).toBe(true);
   expect(state.eqEnabled).toBe(true);
-  expect(player.disableEq).not.toHaveBeenCalled();
+  expect(player.syncEqualizer).toHaveBeenCalledOnce();
 });
 
 it("preserves saved legacy gains as custom until a VLC preset is selected", async () => {
@@ -100,7 +95,7 @@ it("preserves saved legacy gains as custom until a VLC preset is selected", asyn
       ?.children[0]?.text;
   expect(selectedPreset()).toBe("equalizer.custom");
   expect(state.eqBands).toEqual(savedGains);
-  expect(player.updateEq).not.toHaveBeenCalled();
+  expect(player.syncEqualizer).not.toHaveBeenCalled();
 
   const dance = host
     .all()
@@ -111,7 +106,7 @@ it("preserves saved legacy gains as custom until a VLC preset is selected", asyn
   const gains = [9.6, 7.2, 2.4, 0, 0, -5.6, -7.2, -7.2, 0, 0];
   expect(selectedPreset()).toBe("equalizer.dance");
   expect(state.eqBands).toEqual(gains);
-  expect(player.updateEq).toHaveBeenCalledExactlyOnceWith({ bands: gains, preampDb: 0 });
+  expect(player.syncEqualizer).toHaveBeenCalledOnce();
 });
 
 it("applies and saves a manual preamp without changing the preset", async () => {
@@ -124,7 +119,7 @@ it("applies and saves a manual preamp without changing the preset", async () => 
   await flushSfcHost();
   expect(state.eqPreamp).toBe(-2.5);
   expect(state.eqPreset).toBe("flat");
-  expect(player.updateEq).toHaveBeenCalledWith({ bands: state.eqBands, preampDb: -2.5 });
+  expect(player.syncEqualizer).toHaveBeenCalledOnce();
 });
 
 it("recognizes the legacy all-zero acoustic preset as Flat", () => {
@@ -134,5 +129,72 @@ it("recognizes the legacy all-zero acoustic preset as Flat", () => {
     host.all().find((target) => target.tag === "NTag" && target.props.type === "primary")
       ?.children[0]?.text,
   ).toBe("equalizer.flat");
-  expect(state.setEqBands).not.toHaveBeenCalled();
+  expect(state.eqPreset).toBe("acoustic");
+});
+
+function chooseMode(host: ReturnType<typeof mount>, mode: "graphic" | "calibration") {
+  const control = host.all().find((target) => target.tag === "NRadioGroup");
+  if (!control) throw new Error("Missing EQ mode control");
+  emitHostEvent(control, "onUpdate:value", mode);
+  return flushSfcHost();
+}
+
+async function importText(host: ReturnType<typeof mount>, content: string) {
+  class FileInput {
+    files = [new File([content], "My Headphones ParametricEq.txt")];
+    value = "My Headphones ParametricEq.txt";
+  }
+  vi.stubGlobal("HTMLInputElement", FileInput);
+  const control = host.all().find((target) => target.tag === "input");
+  if (!control) throw new Error("Missing EQ import input");
+  emitHostEvent(control, "onChange", { target: new FileInput() });
+  await flushSfcHost();
+}
+
+it.each([true, false])("applies a valid import without changing the %s switch", async (enabled) => {
+  processing.value = true;
+  state.eqEnabled = enabled;
+  state.setEqBands([2, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  const host = mount();
+  const hasImportHint = () => host.all().some(({ text }) => text.includes("equalizer.import_hint"));
+  expect(hasImportHint()).toBe(false);
+  await chooseMode(host, "calibration");
+  expect(hasImportHint()).toBe(true);
+  expect(host.all().some(({ text }) => text.includes("equalizer.import_file"))).toBe(true);
+  expect(state.eqMode).toBe("graphic");
+  expect(player.syncEqualizer).not.toHaveBeenCalled();
+
+  await importText(host, "Preamp: -6.3 dB\nFilter 1: ON PK Fc 8445 Hz Gain 3.3 dB Q 1.61");
+  expect(state.eqMode).toBe("calibration");
+  expect(state.eqEnabled).toBe(enabled);
+  expect(state.eqCalibration?.name).toBe("My Headphones");
+  expect(hasImportHint()).toBe(false);
+  expect(host.all().some(({ text }) => text.includes("My Headphones"))).toBe(true);
+  expect(host.all().some(({ tag }) => tag === "NSlider")).toBe(false);
+  expect(player.syncEqualizer).toHaveBeenCalledOnce();
+
+  const profile = state.eqCalibration;
+  await importText(host, "GraphicEQ: 20 0; 200 1");
+  expect(state.eqCalibration).toBe(profile);
+  expect(player.syncEqualizer).toHaveBeenCalledOnce();
+  expect(host.all().some(({ props }) => props.role === "alert")).toBe(true);
+
+  await chooseMode(host, "graphic");
+  expect(state.eqBands[0]).toBe(2);
+  expect(state.eqMode).toBe("graphic");
+  await chooseMode(host, "calibration");
+  expect(state.eqCalibration).toBe(profile);
+  const remove = host
+    .all()
+    .find(
+      ({ tag, children }) =>
+        tag === "NButton" && children[0]?.text === "equalizer.remove_calibration",
+    );
+  if (!remove) throw new Error("Missing remove calibration button");
+  emitHostEvent(remove, "onClick");
+  await flushSfcHost();
+  expect(state.eqMode).toBe("graphic");
+  expect(state.eqCalibration).toBeNull();
+  expect(state.eqBands[0]).toBe(2);
+  expect(player.syncEqualizer).toHaveBeenCalledTimes(4);
 });

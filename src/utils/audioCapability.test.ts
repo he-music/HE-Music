@@ -20,6 +20,9 @@ class FakeNode {
     this.disconnectCount += 1;
     if (this.disconnectThrows) throw new Error("disconnect failed");
   }
+  getFrequencyResponse(_frequencies: Float32Array, magnitudes: Float32Array): void {
+    magnitudes.fill(1);
+  }
 }
 
 class FakeAudioParam {
@@ -33,6 +36,7 @@ class FakeAudioParam {
     this.value = value;
     return this;
   });
+  setTargetAtTime = vi.fn();
 }
 
 class FakeAudioContext {
@@ -59,6 +63,7 @@ class FakeAudioContext {
       gain: { value: number };
     }
   > = [];
+  readonly shelves: FakeNode[] = [];
   readonly state: AudioContextState = "running";
   close = vi.fn(async () => undefined);
   resume = vi.fn(async (): Promise<void> => undefined);
@@ -106,6 +111,12 @@ class FakeAudioContext {
     filter.gain = { value: 0 };
     this.filters.push(filter);
     return filter;
+  }
+
+  createIIRFilter(): FakeNode {
+    const shelf = new FakeNode();
+    this.shelves.push(shelf);
+    return shelf;
   }
 }
 
@@ -334,6 +345,59 @@ describe("audio capability", () => {
     expect(context.limiter.port.postMessage.mock.calls).toEqual([["block"], ["resume"]]);
     expect(graph.filters[0]).not.toBe(filter);
     expect(context.filters[0].disconnectCount).toBe(1);
+    graph.dispose();
+  });
+
+  it("uses only the selected calibration path, retains its preview while bypassed and resets on seek", async () => {
+    const context = new FakeAudioContext();
+    context.sampleRate = 32000;
+    const graph = await createAudioGraph(asElement(new FakeAudio()), {
+      frequencies: [125],
+      volume: 1,
+      contextFactory: () => asContext(context),
+      createLimiter: context.createLimiter,
+    });
+    const graphic = context.filters[0];
+    const profile = {
+      name: "Headphones",
+      preampDb: -16,
+      filters: [
+        { type: "LSC" as const, frequency: 105, gain: 6.5, q: 0.7 },
+        { type: "PK" as const, frequency: 8445.5, gain: 3.3, q: 1.61 },
+        { type: "HSC" as const, frequency: 16000, gain: -3, q: 0.7 },
+      ],
+    };
+    const calibration = { profile, enabled: true };
+    const curve = graph.applyEqualizer([9], -3, calibration);
+    const [shelf] = context.shelves;
+    const peak = context.filters.at(-1);
+    expect(graph.filters).toEqual([]);
+    expect(graphic.disconnectCount).toBe(1);
+    expect(context.shelves).toHaveLength(1);
+    expect(context.preamp.connections.at(-1)).toBe(shelf);
+    expect(shelf.connections[0]).toBe(peak);
+    expect(peak?.connections[0]).toBe(context.analyser);
+    expect(peak).toMatchObject({
+      type: "peaking",
+      frequency: { value: 8445.5 },
+      Q: { value: 1.61 },
+    });
+    expect(context.preamp.gain.value).toBeCloseTo(10 ** (-16 / 20));
+    expect(curve?.frequencies).toContain(8445.5);
+    expect(graph.applyEqualizer([9], -3, calibration)).toBe(curve);
+
+    graph.setSeeking(true);
+    graph.setSeeking(false);
+    expect(shelf.disconnectCount).toBe(1);
+    expect(context.preamp.connections.at(-1)).toBe(context.shelves[1]);
+
+    expect(graph.applyEqualizer([], 0, { profile, enabled: false })).toBe(curve);
+    expect(context.preamp.connections.at(-1)).toBe(context.analyser);
+    expect(context.preamp.gain.setTargetAtTime).toHaveBeenLastCalledWith(1, 7, 0.015);
+    graph.applyEqualizer([4], -3);
+    expect(graph.filters).toHaveLength(1);
+    expect(context.preamp.connections.at(-1)).toBe(graph.filters[0]);
+    expect(context.preamp.gain.setTargetAtTime).toHaveBeenLastCalledWith(10 ** (-3 / 20), 7, 0.015);
     graph.dispose();
   });
 

@@ -56,6 +56,33 @@ it.each(["default", "title", "duration"])(
   },
 );
 
+it("保存并恢复耳机校准，同时保留十段 EQ 和总开关", async () => {
+  const first = await fixture();
+  const profile = {
+    name: "My Headphones",
+    preampDb: -6.3,
+    filters: [{ type: "LSC" as const, frequency: 105, gain: 6.5, q: 0.7 }],
+  };
+  const graphic = [2, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  first.store.setEqBands(graphic);
+  first.store.setEqCalibration(profile);
+  await nextTick();
+  const { store } = await fixture(first.values.get("status-store"));
+  expect(store.eqMode).toBe("calibration");
+  expect(store.eqCalibration).toEqual(profile);
+  expect(store.eqBands).toEqual(graphic);
+  expect(store.eqEnabled).toBe(false);
+});
+
+it("无效的耳机校准回退到十段 EQ，不覆盖原设置", async () => {
+  const { store } = await fixture(
+    JSON.stringify({ eqMode: "calibration", eqCalibration: { name: "Broken" }, eqEnabled: true }),
+  );
+  expect(store.eqMode).toBe("graphic");
+  expect(store.eqCalibration).toBeNull();
+  expect(store.eqEnabled).toBe(true);
+});
+
 it("保留章节排序的降序，切到默认字段不改方向，重置时恢复默认字段和升序", async () => {
   const { store, values } = await fixture(
     JSON.stringify({ listSortField: "chapter", listSortOrder: "desc" }),

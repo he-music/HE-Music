@@ -172,7 +172,6 @@
     "enter_fullscreen": "进入全屏",
     "equalizer": "均衡器",
     "exit_fullscreen": "退出全屏",
-    "experimental_function_tip": "实验性功能，请谨慎使用",
     "filename": "文件名",
     "fullscreen_failed": "无法切换全屏，请重试",
     "global": "全局",
@@ -357,6 +356,25 @@
     "waiting": "等待下载"
   },
   "equalizer": {
+    "enabled": "启用均衡器",
+    "mode": "均衡器模式",
+    "graphic": "十段 EQ",
+    "calibration": "耳机校准",
+    "import_hint": "在 AutoEq 选择「EqualizerAPO ParametricEq」，下载并导入 .txt 文件。",
+    "import_file": "导入 AutoEq 文件",
+    "replace_file": "更换文件",
+    "remove_calibration": "移除",
+    "open_autoeq": "打开 AutoEq",
+    "open_autoeq_failed": "无法打开 AutoEq",
+    "import_error": {
+      "empty": "文件中没有启用的滤波器。",
+      "invalid": "不是有效的 AutoEq 参数。",
+      "unsupported": "不支持此滤波器类型。",
+      "out_of_range": "滤波器数量或参数超出范围。",
+      "too_large": "文件超过 64 KB。",
+      "read_failed": "无法读取文件。",
+      "line": "第 {line} 行：{message}"
+    },
     "frequency_response": "均衡器频响曲线",
     "preamp": "前级增益",
     "classical": "古典",

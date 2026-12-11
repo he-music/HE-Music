@@ -23,6 +23,7 @@ import {
   equalizerMaxBandGain,
   type EqualizerResponse,
 } from "./equalizer";
+import type { EqualizerCalibration } from "./equalizerCalibration";
 
 export interface BrowserPlaybackEngineOptions extends Partial<
   Pick<AudioProcessingDriverOptions, "createElement" | "probe" | "createGraph" | "probeTimeoutMs">
@@ -41,6 +42,7 @@ export class BrowserPlaybackEngine implements IPlaybackEngine {
   private readonly listeners = new Set<(event: PlaybackEvent) => void>();
   private readonly desiredGains: number[];
   private desiredPreamp = 0;
+  private calibration?: EqualizerCalibration;
   private equalizerResponse?: EqualizerResponse;
   private volume: number;
   private revision = 0;
@@ -339,6 +341,7 @@ export class BrowserPlaybackEngine implements IPlaybackEngine {
   }
 
   setEqualizerGains(gains: readonly number[], preampDb = 0): void {
+    this.calibration = undefined;
     this.desiredPreamp = gains.length ? clampEqualizerPreamp(preampDb) : 0;
     for (let index = 0; index < this.desiredGains.length; index++) {
       const gain = gains[index] ?? 0;
@@ -346,7 +349,12 @@ export class BrowserPlaybackEngine implements IPlaybackEngine {
         ? Math.max(-equalizerMaxBandGain, Math.min(equalizerMaxBandGain, gain))
         : 0;
     }
-    this.equalizerResponse = this.driver.applyEqualizer(this.desiredGains, this.desiredPreamp);
+    this.syncEqualizer();
+  }
+
+  setEqualizerCalibration(calibration: EqualizerCalibration): void {
+    this.calibration = calibration;
+    this.syncEqualizer();
   }
 
   getEqualizerResponse(): EqualizerResponse | undefined {
@@ -428,8 +436,16 @@ export class BrowserPlaybackEngine implements IPlaybackEngine {
     });
   }
 
+  private syncEqualizer(): void {
+    this.equalizerResponse = this.driver.applyEqualizer(
+      this.desiredGains,
+      this.desiredPreamp,
+      this.calibration,
+    );
+  }
+
   private syncGains(fadeIn = false, fadeDuration = 1): void {
-    this.equalizerResponse = this.driver.applyEqualizer(this.desiredGains, this.desiredPreamp);
+    this.syncEqualizer();
     const graph = this.driver.gain;
     const context = this.driver.context;
     if (!graph || !context) return;

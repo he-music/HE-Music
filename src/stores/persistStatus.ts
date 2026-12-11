@@ -1,3 +1,4 @@
+import { isAutoEqProfile } from "@/core/audio-player/autoEq";
 import {
   applicationStorage,
   registerApplicationWriteCheckpoint,
@@ -30,6 +31,8 @@ const persistedKeys = [
   "eqBands",
   "eqPreamp",
   "eqPreset",
+  "eqMode",
+  "eqCalibration",
   "themeBackgroundMode",
   "backgroundConfig",
   "commentConfig",
@@ -73,6 +76,8 @@ export function persistStatus({ store, pinia }: PiniaPluginContext) {
         snapshot.listSortField = "default";
         snapshot.listSortOrder = "asc";
       }
+      if (!isAutoEqProfile(snapshot.eqCalibration)) snapshot.eqCalibration = null;
+      if (snapshot.eqMode !== "calibration" || !snapshot.eqCalibration) snapshot.eqMode = "graphic";
       store.$patch(
         Object.fromEntries(
           activeKeys.value

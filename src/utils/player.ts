@@ -528,12 +528,7 @@ class Player {
       // AudioManager reads autoPlay after its asynchronous source probe/load.
       // A getter keeps explicit pause and owner revocation effective during it.
       this.sourceRequestId = requestId;
-      const { eqEnabled, eqBands, eqPreamp } = useStatusStore();
-      if (eqEnabled && eqBands.length === equalizerFrequencies.length) {
-        audioManager.setEqualizerGains(eqBands, eqPreamp);
-      } else {
-        audioManager.setEqualizerGains([]);
-      }
+      this.syncEqualizer();
       await audioManager.play(src, {
         fadeIn: false,
         ...(sourceSeek > 0 ? { seek: sourceSeek } : {}),
@@ -1776,25 +1771,16 @@ class Player {
       throw new PlaybackOutputError(t("message.output_device_change_failed"), { cause: error });
     }
   }
-  /**
-   * 启用/更新均衡器
-   * @param options 均衡器选项
-   */
-  public enableEq(options: { bands: readonly number[]; preampDb?: number }) {
-    audioManager.setEqualizerGains(options.bands, options.preampDb);
-  }
-  /**
-   * 更新均衡器
-   * @param options 均衡器选项
-   */
-  public updateEq(options: { bands: readonly number[]; preampDb?: number }) {
-    this.enableEq(options);
-  }
-  /**
-   * 禁用 EQ 增益及手动前级，保留频谱与输出峰值保护
-   */
-  public disableEq() {
-    audioManager.setEqualizerGains([]);
+  /** 应用已选模式；关闭时仍保留频谱与输出峰值保护。 */
+  public syncEqualizer(): void {
+    const { eqMode, eqCalibration, eqEnabled, eqBands, eqPreamp } = useStatusStore();
+    if (eqMode === "calibration" && eqCalibration) {
+      audioManager.setEqualizerCalibration({ profile: eqCalibration, enabled: eqEnabled });
+    } else if (eqEnabled && eqBands.length === equalizerFrequencies.length) {
+      audioManager.setEqualizerGains(eqBands, eqPreamp);
+    } else {
+      audioManager.setEqualizerGains([]);
+    }
   }
   /**
    * 切换桌面歌词

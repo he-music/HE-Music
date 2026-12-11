@@ -1,3 +1,6 @@
+import type { AutoEqProfile } from "./autoEq";
+import { makeCalibrationFilter, type EqualizerCalibration } from "./equalizerCalibration";
+
 export const equalizerFrequencies = [
   31.25, 62.5, 125, 250, 500, 1000, 2000, 4000, 8000, 16000,
 ] as const;
@@ -21,6 +24,55 @@ export function clampEqualizerPreamp(value: number): number {
     : 0;
 }
 
+function sampleFrequencies(nyquist: number, extra: readonly number[]) {
+  const max = Math.min(equalizerMaxFrequency, nyquist);
+  const samples = Array.from({ length: 512 }, (_, index) =>
+    Math.min(nyquist, equalizerMinFrequency * (max / equalizerMinFrequency) ** (index / 511)),
+  );
+  samples.push(
+    ...extra.filter((frequency) => frequency > equalizerMinFrequency && frequency < max),
+  );
+  return Float32Array.from(samples.sort((a, b) => a - b));
+}
+
+function createCalibrationNodes(context: BaseAudioContext, profile: AutoEqProfile) {
+  return profile.filters
+    .filter(({ frequency, gain }) => frequency < context.sampleRate / 2 && gain !== 0)
+    .map((filter) => makeCalibrationFilter(context, filter));
+}
+
+function createCalibrationResponse(
+  context: BaseAudioContext,
+  profile: AutoEqProfile,
+  nodes: ReturnType<typeof createCalibrationNodes>,
+): EqualizerResponse {
+  const frequencies = sampleFrequencies(
+    context.sampleRate / 2,
+    profile.filters.map(({ frequency }) => frequency),
+  );
+  const decibels = new Float32Array(frequencies.length);
+  const magnitudes = new Float32Array(frequencies.length);
+  const phases = new Float32Array(frequencies.length);
+  for (const node of nodes) {
+    node.getFrequencyResponse(frequencies, magnitudes, phases);
+    for (let index = 0; index < frequencies.length; index++) {
+      decibels[index] += 20 * Math.log10(magnitudes[index]);
+    }
+  }
+  return { frequencies, decibels };
+}
+
+/** 尚未建立播放图时，以 48 kHz 预览，不启动音频输出。 */
+export function previewCalibration(profile: AutoEqProfile): EqualizerResponse | undefined {
+  if (typeof OfflineAudioContext === "undefined") return;
+  try {
+    const context = new OfflineAudioContext(1, 1, 48000);
+    return createCalibrationResponse(context, profile, createCalibrationNodes(context, profile));
+  } catch {
+    return undefined;
+  }
+}
+
 /** The meter uses the same native filter parameters at their settled target values. */
 export function createEqualizer(
   context: BaseAudioContext,
@@ -29,20 +81,15 @@ export function createEqualizer(
 ) {
   const input = context.createGain();
   const nyquist = context.sampleRate / 2;
-  const max = Math.min(equalizerMaxFrequency, nyquist);
-  const samples = Array.from({ length: 512 }, (_, index) =>
-    Math.min(nyquist, equalizerMinFrequency * (max / equalizerMinFrequency) ** (index / 511)),
-  );
-  samples.push(
-    ...centers.filter((frequency) => frequency > equalizerMinFrequency && frequency < max),
-  );
-  const frequencies = Float32Array.from(samples.sort((a, b) => a - b));
+  const frequencies = sampleFrequencies(nyquist, centers);
   const magnitudes = new Float32Array(frequencies.length);
   const phases = new Float32Array(frequencies.length);
   let filters: BiquadFilterNode[] = [];
   let gainTargets: number[] = [];
   let preampTarget = 0;
   let response: EqualizerResponse | undefined;
+  let path: readonly AudioNode[] | undefined;
+  let calibration: (EqualizerCalibration & { response: EqualizerResponse }) | undefined;
 
   function configure(filter: BiquadFilterNode, center: number, gain: number) {
     filter.type = "peaking";
@@ -52,28 +99,40 @@ export function createEqualizer(
   }
 
   function disconnect() {
+    if (!path) return;
     input.disconnect();
-    filters.forEach((filter) => filter.disconnect());
+    path.forEach((node) => node.disconnect());
+    path = undefined;
   }
 
-  function reset() {
-    // Allocate fresh native sections on a discontinuity; never carry old IIR delay lines into a seek.
-    if (filters.length) disconnect();
-    let tail: AudioNode = input;
-    filters = [];
+  function connectPath(nodes: readonly AudioNode[]) {
+    disconnect();
+    path = nodes;
     try {
-      centers.forEach((center, index) => {
-        const filter = context.createBiquadFilter();
-        filters.push(filter);
-        configure(filter, center, gainTargets[index] ?? 0);
-        tail.connect(filter);
-        tail = filter;
-      });
+      let tail: AudioNode = input;
+      for (const node of nodes) {
+        tail.connect(node);
+        tail = node;
+      }
       tail.connect(output);
     } catch (error) {
       disconnect();
       throw error;
     }
+  }
+
+  function reset() {
+    // 跳播后重新创建滤波器，不保留上一个播放位置的滤波历史。
+    if (calibration) {
+      if (calibration.enabled) connectPath(createCalibrationNodes(context, calibration.profile));
+      return;
+    }
+    filters = centers.map((center, index) => {
+      const filter = context.createBiquadFilter();
+      configure(filter, center, gainTargets[index] ?? 0);
+      return filter;
+    });
+    connectPath(filters);
   }
 
   function ramp(param: AudioParam, value: number) {
@@ -98,14 +157,43 @@ export function createEqualizer(
     get filters(): readonly BiquadFilterNode[] {
       return filters;
     },
-    apply(gains: readonly number[], preampDb: number): EqualizerResponse {
-      const next = centers.map((center, index) => (center < nyquist ? (gains[index] ?? 0) : 0));
+    apply(
+      gains: readonly number[],
+      preampDb: number,
+      nextCalibration?: EqualizerCalibration,
+    ): EqualizerResponse {
+      const hasResponse = response !== undefined || calibration !== undefined;
+      if (nextCalibration) {
+        preampDb = nextCalibration.enabled ? nextCalibration.profile.preampDb : 0;
+        if (
+          calibration?.profile !== nextCalibration.profile ||
+          calibration.enabled !== nextCalibration.enabled
+        ) {
+          const cached =
+            calibration?.profile === nextCalibration.profile ? calibration.response : undefined;
+          const nodes =
+            nextCalibration.enabled || !cached
+              ? createCalibrationNodes(context, nextCalibration.profile)
+              : [];
+          const curve =
+            cached ?? createCalibrationResponse(context, nextCalibration.profile, nodes);
+          connectPath(nextCalibration.enabled ? nodes : []);
+          calibration = { ...nextCalibration, response: curve };
+          filters = [];
+        }
+      } else if (calibration) {
+        calibration = undefined;
+        reset();
+      }
       if (preampDb !== preampTarget) {
         const amplitude = 10 ** (preampDb / 20);
-        if (response) ramp(input.gain, amplitude);
+        if (hasResponse) ramp(input.gain, amplitude);
         else input.gain.value = amplitude;
         preampTarget = preampDb;
       }
+      if (calibration) return calibration.response;
+
+      const next = centers.map((center, index) => (center < nyquist ? (gains[index] ?? 0) : 0));
       if (response && next.every((gain, index) => gain === gainTargets[index])) return response;
 
       const decibels = new Float32Array(frequencies.length);

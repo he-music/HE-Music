@@ -1,25 +1,75 @@
 <template>
   <n-flex class="equalizer" size="large" vertical>
-    <n-alert :show-icon="false"> {{ t("common.experimental_function_tip") }} </n-alert>
     <n-alert v-if="!audioProcessingAvailable" :show-icon="false">{{
       t("mygo.audio.effects_unavailable")
     }}</n-alert>
     <div class="eq-toolbar">
-      <n-flex wrap :size="8" class="eq-presets">
-        <n-tag
-          v-for="key in presetKeys"
-          :key="key"
-          :type="currentPreset === key ? 'primary' : 'default'"
-          :bordered="currentPreset === key"
-          :disabled="!enabled || !audioProcessingAvailable"
-          round
-          @click="applyPreset(key)"
-        >
-          {{ t(`equalizer.${key}`) }}
-        </n-tag>
-      </n-flex>
-      <n-switch v-model:value="enabled" :round="false" :disabled="!audioProcessingAvailable" />
+      <n-radio-group :value="viewMode" :aria-label="t('equalizer.mode')" @update:value="selectMode">
+        <n-radio-button value="graphic">{{ t("equalizer.graphic") }}</n-radio-button>
+        <n-radio-button value="calibration">{{ t("equalizer.calibration") }}</n-radio-button>
+      </n-radio-group>
+      <n-switch
+        :value="enabled"
+        :round="false"
+        :aria-label="t('equalizer.enabled')"
+        :disabled="!audioProcessingAvailable"
+        @update:value="setEnabled"
+      />
     </div>
+
+    <n-flex v-if="viewMode === 'graphic'" wrap :size="8" class="eq-presets">
+      <n-tag
+        v-for="key in presetKeys"
+        :key="key"
+        :type="currentPreset === key ? 'primary' : 'default'"
+        :bordered="currentPreset === key"
+        :disabled="!enabled || !audioProcessingAvailable"
+        round
+        @click="applyPreset(key)"
+      >
+        {{ t(`equalizer.${key}`) }}
+      </n-tag>
+    </n-flex>
+    <template v-else>
+      <input
+        ref="calibrationFile"
+        type="file"
+        accept=".txt,text/plain"
+        hidden
+        @change="importFile"
+      />
+      <div v-if="calibration" class="eq-calibration-header">
+        <strong :title="calibration.name">{{ calibration.name }}</strong>
+        <span>{{ t("equalizer.preamp") }} {{ formatDb(calibration.preampDb) }}</span>
+      </div>
+      <n-text v-else :depth="3">{{ t("equalizer.import_hint") }}</n-text>
+      <n-flex :size="8" align="center">
+        <n-button
+          :type="calibration ? 'default' : 'primary'"
+          :loading="importing"
+          @click="chooseFile"
+        >
+          {{ t(calibration ? "equalizer.replace_file" : "equalizer.import_file") }}
+        </n-button>
+        <n-button v-if="calibration" quaternary @click="removeCalibration">
+          {{ t("equalizer.remove_calibration") }}
+        </n-button>
+        <n-button
+          v-else
+          text
+          tag="a"
+          :href="autoEqUrl"
+          target="_blank"
+          rel="noopener noreferrer"
+          @click.prevent="openAutoEq"
+        >
+          {{ t("equalizer.open_autoeq") }}
+        </n-button>
+      </n-flex>
+      <n-alert v-if="importError" type="error" :show-icon="false" role="alert">
+        {{ importError }}
+      </n-alert>
+    </template>
 
     <figure v-if="response" class="eq-response">
       <canvas
@@ -34,7 +84,7 @@
       </div>
     </figure>
 
-    <div class="eq-preamp">
+    <div v-if="viewMode === 'graphic'" class="eq-preamp">
       <span>{{ t("equalizer.preamp") }}</span>
       <n-slider
         :aria-label="t('equalizer.preamp')"
@@ -48,11 +98,11 @@
       <span>{{ formatDb(preampDb) }}</span>
     </div>
 
-    <div class="eq-sliders">
+    <div v-if="viewMode === 'graphic'" class="eq-sliders">
       <div v-for="(freq, i) in freqLabels" :key="freq" class="eq-col">
         <div class="eq-freq">{{ freq }}</div>
         <n-slider
-          v-model:value="bands[i]"
+          :value="bands[i]"
           :min="-equalizerMaxBandGain"
           :max="equalizerMaxBandGain"
           :step="0.1"
@@ -67,6 +117,7 @@
 </template>
 
 <script setup lang="ts">
+import { autoEqMaxFileSize, parseAutoEq } from "@/core/audio-player/autoEq";
 import {
   equalizerFrequencies,
   equalizerMaxBandGain,
@@ -74,13 +125,16 @@ import {
   equalizerMaxPreamp,
   equalizerMinFrequency,
   clampEqualizerPreamp,
+  previewCalibration,
 } from "@/core/audio-player/equalizer";
 import { equalizerPresets } from "@/core/audio-player/equalizerPresets";
+import { platform } from "@/platform";
 import audioManager, { audioProcessingAvailable } from "@/utils/audioManager";
 import { useStatusStore } from "@/stores";
+import type { EqualizerMode } from "@/stores/status";
 import { usePlayer } from "@/utils/player";
 import { useI18n } from "vue-i18n";
-import { watchPostEffect } from "vue";
+import { computed, onBeforeUnmount, ref, watchPostEffect } from "vue";
 
 const { t } = useI18n();
 const player = usePlayer();
@@ -92,10 +146,26 @@ const presetKeys: readonly PresetKey[] = [...equalizerPresets.map(({ key }) => k
 // 频率文本
 const freqLabels = equalizerFrequencies.map((f) => (f >= 1000 ? `${f / 1000}kHz` : `${f}Hz`));
 
-const enabled = ref<boolean>(statusStore.eqEnabled);
-const preampDb = ref(clampEqualizerPreamp(statusStore.eqPreamp));
-const response = audioManager.equalizerResponse;
+const enabled = computed(() => statusStore.eqEnabled);
+const preampDb = computed(() => clampEqualizerPreamp(statusStore.eqPreamp));
+const viewMode = ref(statusStore.eqMode);
+const calibration = computed(() => statusStore.eqCalibration);
+const calibrationPreview = computed(() =>
+  calibration.value ? previewCalibration(calibration.value) : undefined,
+);
+const response = computed(() => {
+  if (viewMode.value !== statusStore.eqMode) return;
+  return (
+    audioManager.equalizerResponse.value ??
+    (viewMode.value === "calibration" ? calibrationPreview.value : undefined)
+  );
+});
 const responseCanvas = ref<HTMLCanvasElement>();
+const calibrationFile = ref<HTMLInputElement>();
+const importing = ref(false);
+const importError = ref("");
+const autoEqUrl = "https://autoeq.app/";
+let importRevision = 0;
 
 watchPostEffect(() => {
   const canvas = responseCanvas.value;
@@ -138,20 +208,21 @@ watchPostEffect(() => {
 });
 
 // 当前频段
-const bands = ref<number[]>(
-  statusStore.eqBands.length === equalizerFrequencies.length
-    ? [...statusStore.eqBands]
-    : Array<number>(equalizerFrequencies.length).fill(0),
+const flatBands = Array<number>(equalizerFrequencies.length).fill(0);
+const bands = computed(() =>
+  statusStore.eqBands.length === equalizerFrequencies.length ? statusStore.eqBands : flatBands,
 );
 
 // 保留用户已保存的频段；旧预设与新版不符时，作为自定义曲线显示。
-const savedPresetKey = statusStore.eqPreset === "acoustic" ? "flat" : statusStore.eqPreset;
-const currentPreset = ref<PresetKey>(
-  equalizerPresets.find(
-    (preset) =>
-      preset.key === savedPresetKey && preset.bands.every((gain, i) => gain === bands.value[i]),
-  )?.key ?? "custom",
-);
+const currentPreset = computed<PresetKey>(() => {
+  const savedPresetKey = statusStore.eqPreset === "acoustic" ? "flat" : statusStore.eqPreset;
+  return (
+    equalizerPresets.find(
+      (preset) =>
+        preset.key === savedPresetKey && preset.bands.every((gain, i) => gain === bands.value[i]),
+    )?.key ?? "custom"
+  );
+});
 
 /** 格式化 dB 文本 */
 const formatDb = (v: number) => `${v >= 0 ? "+" : ""}${v}dB`;
@@ -161,52 +232,100 @@ const formatDb = (v: number) => `${v >= 0 ? "+" : ""}${v}dB`;
  */
 const applyPreset = (key: PresetKey) => {
   if (!enabled.value || !audioProcessingAvailable.value) return;
-  currentPreset.value = key;
   statusStore.setEqPreset(key);
   const preset = equalizerPresets.find((preset) => preset.key === key);
   if (!preset) return;
-  bands.value = [...preset.bands];
-  statusStore.setEqBands(bands.value);
-  updateEq();
+  statusStore.setEqBands([...preset.bands]);
+  player.syncEqualizer();
 };
-
-const updateEq = () => player.updateEq({ bands: bands.value, preampDb: preampDb.value });
 
 const onPreampChange = (value: number) => {
-  preampDb.value = clampEqualizerPreamp(value);
-  statusStore.setEqPreamp(preampDb.value);
-  if (enabled.value) updateEq();
+  statusStore.setEqPreamp(value);
+  if (enabled.value) player.syncEqualizer();
 };
 
-/**
- * 根据当前开关状态应用/移除 EQ
- */
-const applyEq = () => {
+const setEnabled = (value: boolean) => {
   if (!audioProcessingAvailable.value) return;
-  statusStore.setEqEnabled(enabled.value);
-  statusStore.setEqBands(bands.value);
-  if (enabled.value) {
-    player.enableEq({ bands: bands.value, preampDb: preampDb.value });
-  } else {
-    player.disableEq();
-  }
+  if (value && statusStore.eqMode === "graphic" && bands.value === flatBands)
+    statusStore.setEqBands(flatBands);
+  statusStore.setEqEnabled(value);
+  player.syncEqualizer();
 };
 
 /**
  * 单段变更处理：实时更新 EQ
  */
 const onBandChange = (index: number, value: number) => {
-  bands.value[index] = value;
-  statusStore.setEqBands(bands.value);
-  // 任何手动拖动都切换为自定义
-  if (currentPreset.value !== "custom") {
-    currentPreset.value = "custom";
-    statusStore.setEqPreset("custom");
-  }
-  if (enabled.value) updateEq();
+  const next = [...bands.value];
+  next[index] = value;
+  statusStore.setEqBands(next);
+  statusStore.setEqPreset("custom");
+  if (enabled.value) player.syncEqualizer();
 };
 
-watch(enabled, () => applyEq());
+function selectMode(mode: EqualizerMode) {
+  viewMode.value = mode;
+  if (mode === statusStore.eqMode || (mode === "calibration" && !calibration.value)) return;
+  statusStore.setEqMode(mode);
+  player.syncEqualizer();
+}
+
+function chooseFile() {
+  calibrationFile.value?.click();
+}
+
+async function importFile(event: Event) {
+  const input = event.target;
+  if (!(input instanceof HTMLInputElement)) return;
+  const file = input.files?.[0];
+  if (!file) return;
+  input.value = "";
+  const revision = ++importRevision;
+  importError.value = "";
+  importing.value = true;
+  try {
+    if (file.size > autoEqMaxFileSize) {
+      importError.value = t("equalizer.import_error.too_large");
+      return;
+    }
+    const content = await file.text();
+    if (revision !== importRevision) return;
+    const result = parseAutoEq(content, file.name);
+    if ("error" in result) {
+      const message = t("equalizer.import_error." + result.error);
+      importError.value = result.line
+        ? t("equalizer.import_error.line", { line: result.line, message })
+        : message;
+      return;
+    }
+    statusStore.setEqCalibration(result.profile);
+    viewMode.value = "calibration";
+    player.syncEqualizer();
+  } catch {
+    if (revision === importRevision) importError.value = t("equalizer.import_error.read_failed");
+  } finally {
+    if (revision === importRevision) importing.value = false;
+  }
+}
+
+function removeCalibration() {
+  ++importRevision;
+  importing.value = false;
+  importError.value = "";
+  statusStore.setEqCalibration(null);
+  viewMode.value = "graphic";
+  player.syncEqualizer();
+}
+
+async function openAutoEq() {
+  try {
+    await platform.openExternal(autoEqUrl);
+  } catch {
+    window.$message.error(t("equalizer.open_autoeq_failed"));
+  }
+}
+
+onBeforeUnmount(() => ++importRevision);
 </script>
 
 <style scoped lang="scss">
@@ -214,8 +333,26 @@ watch(enabled, () => applyEq());
   .eq-toolbar {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    align-items: start;
+    align-items: center;
     gap: 8px;
+  }
+
+  .eq-calibration-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+
+    strong {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    span {
+      flex-shrink: 0;
+      font-size: 12px;
+    }
   }
 
   .eq-response {

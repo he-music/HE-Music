@@ -1,8 +1,11 @@
 import { defineStore } from "pinia";
+import type { AutoEqProfile } from "@/core/audio-player/autoEq";
 import { clampEqualizerPreamp } from "@/core/audio-player/equalizer";
 import type { ColorScheme, PlayModeType, RGB, SortField, SortOrder } from "@/types/main";
 import { CommentConfig, SongInfo } from "@/types/main.hemusic";
 import { manualLyricKey } from "@/utils/manualLyricRecord";
+
+export type EqualizerMode = "graphic" | "calibration";
 
 export interface StatusState {
   menuCollapsed: boolean;
@@ -58,6 +61,8 @@ export interface StatusState {
   eqPreamp: number;
   /** 均衡器当前预设 key */
   eqPreset: string;
+  eqMode: EqualizerMode;
+  eqCalibration: AutoEqProfile | null;
   /** 自动关闭 */
   autoClose: {
     /** 自动关闭 */
@@ -162,6 +167,8 @@ export const useStatusStore = defineStore("status", {
     eqBands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
     eqPreamp: 0,
     eqPreset: "flat",
+    eqMode: "graphic",
+    eqCalibration: null,
     autoClose: {
       enable: false,
       time: 30,
@@ -266,6 +273,13 @@ export const useStatusStore = defineStore("status", {
     },
     setEqPreamp(value: number) {
       this.eqPreamp = clampEqualizerPreamp(value);
+    },
+    setEqMode(mode: EqualizerMode) {
+      this.eqMode = mode === "calibration" && this.eqCalibration ? "calibration" : "graphic";
+    },
+    setEqCalibration(profile: AutoEqProfile | null) {
+      this.eqCalibration = profile;
+      this.setEqMode(profile ? "calibration" : "graphic");
     },
     /**
      * 重置播放状态

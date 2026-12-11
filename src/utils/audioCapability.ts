@@ -1,4 +1,5 @@
 import { createEqualizer, type EqualizerResponse } from "@/core/audio-player/equalizer";
+import type { EqualizerCalibration } from "@/core/audio-player/equalizerCalibration";
 import { peakLimiterName, type GainReductionStats } from "@/core/audio-player/peakLimiter";
 import limiterUrl from "@/core/audio-player/peakLimiter.worklet?worker&url";
 import { isMygoGatewayResourceUrl } from "@/platform/gateway";
@@ -85,7 +86,11 @@ export interface AudioGraphLease {
   readonly filters: readonly BiquadFilterNode[];
   readonly equalizerAvailable: boolean;
   readonly gainReduction: GainReductionStats | undefined;
-  applyEqualizer(gains: readonly number[], preampDb?: number): EqualizerResponse | undefined;
+  applyEqualizer(
+    gains: readonly number[],
+    preampDb?: number,
+    calibration?: EqualizerCalibration,
+  ): EqualizerResponse | undefined;
   setSeeking(seeking: boolean): void;
   dispose(): void;
 }
@@ -206,8 +211,8 @@ export async function createAudioGraph(
     get gainReduction() {
       return stats;
     },
-    applyEqualizer(gains, preampDb = 0) {
-      return equalizer?.apply(gains, preampDb);
+    applyEqualizer(gains, preampDb = 0, calibration) {
+      return equalizer?.apply(gains, preampDb, calibration);
     },
     setSeeking(next) {
       if (seeking === next) return;
@@ -423,8 +428,12 @@ export class AudioProcessingDriver {
     return this.graph?.filters ?? [];
   }
 
-  applyEqualizer(gains: readonly number[], preampDb: number): EqualizerResponse | undefined {
-    return this.graph?.applyEqualizer(gains, preampDb);
+  applyEqualizer(
+    gains: readonly number[],
+    preampDb: number,
+    calibration?: EqualizerCalibration,
+  ): EqualizerResponse | undefined {
+    return this.graph?.applyEqualizer(gains, preampDb, calibration);
   }
 
   isCurrent(generation: number): boolean {
