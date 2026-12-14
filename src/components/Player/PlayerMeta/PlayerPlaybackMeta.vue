@@ -31,7 +31,7 @@ const badges = computed(() => {
   if (!musicStore.isHasPlayer) return [];
   const items: { key: string; icon?: string; label: string; tip: string }[] = [];
   if (activePlaybackEngine.value === PLAYBACK_ENGINE_ID.MPV) {
-    items.push({ key: "mpv", icon: "Code", label: "mpv", tip: t("play.mpv_decoder") });
+    items.push({ key: "mpv", label: "mpv", tip: t("play.mpv_decoder") });
   }
   if (musicStore.isLocalSong) {
     items.push({
