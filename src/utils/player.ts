@@ -9,6 +9,10 @@ import { desktopLyricsSession } from "@/platform/desktopLyricsSession";
 import { localResourceURL } from "@/platform/localResource";
 import { droppedAudioURL, insertDroppedSongs } from "@/platform/droppedAudio";
 import {
+  localPlaybackAudioInfo,
+  parseLocalPlaybackAudioInfo,
+} from "@/core/audio-player/playbackAudioInfo";
+import {
   localAudioBlocked,
   registerLocalAudioStopper,
   type LocalAudioBlockTarget,
@@ -770,6 +774,9 @@ class Player {
           const replayGain = droppedURL
             ? playSongData.localReplayGain
             : nativeEntry?.metadata?.replayGain;
+          const audioInfo = droppedURL
+            ? parseLocalPlaybackAudioInfo(playSongData.localAudioInfo)
+            : nativeEntry?.metadata && localPlaybackAudioInfo(nativeEntry.metadata);
           const format = (nativeEntry?.path ?? path).split(".").pop()?.toLowerCase() ?? "";
           const source: AudioSourceInfo | undefined =
             engine === PLAYBACK_ENGINE_ID.MPV
@@ -777,6 +784,7 @@ class Player {
                   platform: "local",
                   format,
                   ...(replayGain ? { replayGain } : {}),
+                  ...(audioInfo ? { audioInfo } : {}),
                   ...(nativeEntry
                     ? {
                         localRef: nativeEntry.ref,
@@ -787,8 +795,13 @@ class Player {
                     : {}),
                   identity: nativeEntry && range ? localSongID(nativeEntry) : id,
                 }
-              : format === "flac" || replayGain
-                ? { platform: "local", format, ...(replayGain ? { replayGain } : {}) }
+              : format === "flac" || replayGain || audioInfo
+                ? {
+                    platform: "local",
+                    format,
+                    ...(replayGain ? { replayGain } : {}),
+                    ...(audioInfo ? { audioInfo } : {}),
+                  }
                 : undefined;
           await this.createPlayer(url, autoPlay, seek, this.autoPlayOwner, source);
         } catch (error) {

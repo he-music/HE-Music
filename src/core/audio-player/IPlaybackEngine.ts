@@ -1,5 +1,6 @@
 import type { AudioSourceInfo } from "@/utils/audioCapability";
 import type { EqualizerCalibration } from "./equalizerCalibration";
+import type { PlaybackAudioInfo } from "./playbackAudioInfo";
 
 export const PLAYBACK_ENGINE_ID = {
   WEB_AUDIO: "web-audio",
@@ -59,7 +60,13 @@ export const audioEventTypes = [
 export type AudioEventType = (typeof audioEventTypes)[number];
 
 export type PlaybackEventType =
-  AudioEventType | "statechange" | "capabilitieschange" | "deviceschange" | "audioformatchange";
+  | AudioEventType
+  | "emptied"
+  | "statechange"
+  | "capabilitieschange"
+  | "deviceschange"
+  | "audioformatchange"
+  | "audioinfochange";
 
 export interface PlaybackEvent {
   readonly type: PlaybackEventType;
@@ -85,6 +92,7 @@ export interface IPlaybackEngine {
   /** 音源代次；替换和清空音源时递增，旧事件不得跨代转发。 */
   readonly sessionId: number;
   readonly error: PlaybackError | undefined;
+  readonly audioInfo?: PlaybackAudioInfo;
   /** 浏览器缓冲快照；其他引擎由兼容门面按 state 映射。 */
   readonly readyState?: number;
 

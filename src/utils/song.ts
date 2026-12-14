@@ -4,6 +4,7 @@ import { getActivePinia } from "pinia";
 import { useSettingStore } from "@/stores/setting";
 import { isMyGo } from "mygo-runtime";
 import { PLAYBACK_ENGINE_ID, type PlaybackEngineId } from "@/core/audio-player/IPlaybackEngine";
+import { parseLocalPlaybackAudioInfo } from "@/core/audio-player/playbackAudioInfo";
 import { parseReplayGain } from "./replayGain";
 
 /** 创建与来源数据隔离且可写入 IndexedDB 的播放歌曲副本。 */
@@ -40,6 +41,8 @@ export const createPlaybackSongSnapshot = (song: SongInfo): SongInfo => {
   if (song.alias !== undefined) snapshot.alias = song.alias;
   const replayGain = parseReplayGain(song.localReplayGain);
   if (replayGain) snapshot.localReplayGain = replayGain;
+  const audioInfo = parseLocalPlaybackAudioInfo(song.localAudioInfo);
+  if (audioInfo) snapshot.localAudioInfo = audioInfo;
 
   return snapshot;
 };

@@ -63,6 +63,9 @@ export class MpvPlaybackEngine implements IPlaybackEngine {
   get equalizerSampleRate() {
     return this.snapshot?.sampleRate || undefined;
   }
+  get audioInfo() {
+    return this.snapshot?.audioInfo;
+  }
   get paused() {
     return !this.intent || !["playing", "buffering"].includes(this.state);
   }
@@ -298,6 +301,20 @@ export class MpvPlaybackEngine implements IPlaybackEngine {
     this.failure = this.playbackError(next);
     this.clock.update({ ...next, state: this.intent ? next.state : "paused" });
     if (next.sampleRate !== (previous?.sampleRate ?? 0)) this.emitEvent("audioformatchange");
+    const info = next.audioInfo;
+    const before = previous?.audioInfo;
+    if (
+      this.source &&
+      (!this.loading || this.activeLoadRevision === this.revision) &&
+      ((info && next.session !== previous?.session) ||
+        info?.codec !== before?.codec ||
+        info?.bitrateKbps !== before?.bitrateKbps ||
+        info?.approximate !== before?.approximate ||
+        info?.bitsPerSample !== before?.bitsPerSample ||
+        info?.sampleRateHz !== before?.sampleRateHz)
+    ) {
+      this.emitEvent("audioinfochange");
+    }
     return true;
   }
   private playbackError(snapshot: MpvSnapshot): PlaybackError | undefined {
@@ -336,7 +353,9 @@ export class MpvPlaybackEngine implements IPlaybackEngine {
       this.emitEvent("playing");
     const type =
       audioEventTypes.find((type) => type === event.type) ??
-      (event.type === "deviceschange" || event.type === "statechange" ? event.type : undefined);
+      (event.type === "deviceschange" || event.type === "statechange" || event.type === "emptied"
+        ? event.type
+        : undefined);
     if (type)
       this.emitEvent(
         type,

@@ -434,6 +434,14 @@ export interface MiniPlayerView {
   playback: MiniPlayerSnapshot;
 }
 
+export interface MpvAudioInfo {
+  codec: string;
+  sampleRateHz: number;
+  bitsPerSample?: number;
+  bitrateKbps: number;
+  approximate: boolean;
+}
+
 export interface MpvEqualizerBand {
   type: string;
   frequency: number;
@@ -446,7 +454,7 @@ export interface MpvEvent {
   snapshot: MpvSnapshot;
 }
 
-export type MpvEventType = "loadstart" | "loadedmetadata" | "durationchange" | "loadeddata" | "canplay" | "play" | "playing" | "pause" | "waiting" | "statechange" | "seeking" | "seeked" | "ended" | "emptied" | "error" | "volumechange" | "ratechange" | "timeupdate" | "deviceschange";
+export type MpvEventType = "loadstart" | "loadedmetadata" | "audioinfochange" | "durationchange" | "loadeddata" | "canplay" | "play" | "playing" | "pause" | "waiting" | "statechange" | "seeking" | "seeked" | "ended" | "emptied" | "error" | "volumechange" | "ratechange" | "timeupdate" | "deviceschange";
 
 export interface MpvFailure {
   kind: MpvFailureKind;
@@ -478,6 +486,7 @@ export interface MpvSnapshot {
   position: number;
   duration: number;
   sampleRate: number;
+  audioInfo?: MpvAudioInfo;
   rate: number;
   volume: number;
   source: string;

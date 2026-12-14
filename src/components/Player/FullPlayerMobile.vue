@@ -38,7 +38,7 @@
           <!-- 歌曲信息与操作 -->
           <div class="song-info-bar">
             <div class="info-section">
-              <PlayerData :center="false" :light="false" class="mobile-data" />
+              <PlayerData hide-playback-meta class="mobile-data" />
             </div>
             <div class="info-actions">
               <!-- 喜欢 -->
@@ -60,6 +60,7 @@
                 <SvgIcon name="More" :size="26" />
               </div>
             </div>
+            <PlayerPlaybackMeta class="song-playback-meta" />
           </div>
           <MobilePlayerSongMenu
             ref="mobilePlayerSongMenuRef"
@@ -303,13 +304,11 @@ const contentTransform = computed(() => {
         flex-direction: column;
         .song-info-bar {
           width: 100%;
-          display: flex;
-          justify-content: space-between;
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) auto;
+          column-gap: 16px;
           margin-bottom: 24px;
           .info-section {
-            flex: 1;
-            min-width: 0;
-            margin-right: 16px;
             :deep(.mobile-data) {
               width: 100%;
               max-width: 100%;
@@ -317,6 +316,9 @@ const contentTransform = computed(() => {
                 margin-left: 0;
               }
             }
+          }
+          .song-playback-meta {
+            grid-column: 1 / -1;
           }
           .info-actions {
             display: flex;

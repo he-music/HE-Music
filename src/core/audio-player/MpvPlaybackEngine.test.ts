@@ -36,6 +36,7 @@ function setup() {
         session: snapshot.session + 1,
         source: request.url,
         sampleRate: 0,
+        audioInfo: undefined,
         position: request.start,
         state: "paused",
       }),
@@ -54,6 +55,7 @@ function setup() {
         source: "",
         position: 0,
         sampleRate: 0,
+        audioInfo: undefined,
       }),
     ),
     seek: vi.fn(async (_lifecycle, _session, seconds) => {
@@ -108,6 +110,43 @@ describe("MpvPlaybackEngine", () => {
     emit("statechange", { sampleRate: 48000 });
     await engine.clearSource();
     expect(rates).toEqual([44100, undefined, 96000, 48000, undefined]);
+  });
+
+  it("仅在音轨观测数据变化时通知，拒绝上一音源的码率", async () => {
+    const { engine, emit, next, send } = setup();
+    const changes = vi.fn();
+    engine.onEvent(({ type }) => {
+      if (type === "audioinfochange") changes(engine.audioInfo);
+    });
+    await engine.play("https://audio.example/first", { autoPlay: false });
+    const first = { codec: "aac", sampleRateHz: 44100, bitrateKbps: 0, approximate: false };
+    emit("loadedmetadata", { audioInfo: first });
+    emit("timeupdate", { position: 1, audioInfo: { ...first } });
+    emit("timeupdate", { position: 2, audioInfo: { ...first } });
+    const estimated = { ...first, bitrateKbps: 256, approximate: true };
+    emit("audioinfochange", { audioInfo: estimated });
+    const old = next();
+    expect(changes.mock.calls).toEqual([[first], [estimated]]);
+
+    await engine.play("https://audio.example/second", { autoPlay: false });
+    expect(engine.audioInfo).toBeUndefined();
+    send({ type: "audioinfochange", snapshot: { ...old, sequence: old.sequence + 100 } });
+    expect(engine.audioInfo).toBeUndefined();
+    expect(changes.mock.calls).toEqual([[first], [estimated], [undefined]]);
+  });
+
+  it("平均码率和采样率不变时，也会转发补到的原始位深", async () => {
+    const { engine, emit } = setup();
+    const depths: (number | undefined)[] = [];
+    engine.onEvent(({ type }) => {
+      if (type === "audioinfochange") depths.push(engine.audioInfo?.bitsPerSample);
+    });
+    await engine.play("https://audio.example/hi-res", { autoPlay: false });
+    const initial = { codec: "flac", sampleRateHz: 44100, bitrateKbps: 1902, approximate: false };
+    emit("loadedmetadata", { audioInfo: initial });
+    emit("audioinfochange", { audioInfo: { ...initial, bitsPerSample: 24 } });
+    emit("timeupdate", { audioInfo: { ...initial, bitsPerSample: 24 }, position: 1 });
+    expect(depths).toEqual([undefined, 24]);
   });
 
   it("在同一生命周期内保留均衡器，关闭时清空滤镜", async () => {

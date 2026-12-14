@@ -7,6 +7,7 @@
 import {
   activePlaybackEngine,
   playbackDecryption,
+  playbackAudioInfo,
   audioProcessingAvailable,
   playbackCapabilities,
 } from "@/core/audio-player/playbackCapabilities";
@@ -31,6 +32,7 @@ import { platform } from "@/platform";
 import { shallowRef } from "vue";
 import type { EqualizerResponse } from "@/core/audio-player/equalizer";
 import type { EqualizerCalibration } from "@/core/audio-player/equalizerCalibration";
+import type { PlaybackAudioInfo } from "@/core/audio-player/playbackAudioInfo";
 
 export type { AudioEventType } from "@/core/audio-player/IPlaybackEngine";
 
@@ -54,6 +56,7 @@ export class AudioManager {
   private switchTail: Promise<void> = Promise.resolve();
   private pendingSwitches = 0;
   private eventRevision = 0;
+  private audioInfoSource?: { local?: PlaybackAudioInfo };
   private replayGainEnabled = false;
   private equalizerSettings?:
     { gains: readonly number[]; preampDb?: number } | EqualizerCalibration;
@@ -76,6 +79,7 @@ export class AudioManager {
       ++this.eventRevision;
       this.unsubscribe();
       playbackDecryption.value = null;
+      this.clearAudioInfo();
       await this.engine.clearSource();
       await this.engine.destroy();
       if (id === PLAYBACK_ENGINE_ID.MPV) {
@@ -108,6 +112,7 @@ export class AudioManager {
   public async destroy(): Promise<void> {
     this.unsubscribe();
     playbackDecryption.value = null;
+    this.clearAudioInfo();
     this.offAll();
     this.engineListeners.clear();
     await this.engine.destroy();
@@ -115,10 +120,16 @@ export class AudioManager {
   }
 
   public async play(url?: string, options: PlayOptions = {}): Promise<void> {
-    if (url !== undefined) playbackDecryption.value = getAudioDecryption(url);
+    if (url !== undefined) {
+      playbackDecryption.value = getAudioDecryption(url);
+      playbackAudioInfo.value = undefined;
+      this.audioInfoSource = { local: options.source?.audioInfo };
+    }
+    const source = this.audioInfoSource;
     try {
       await this.engine.play(url, options);
     } catch (error) {
+      if (url !== undefined && this.audioInfoSource === source) this.clearAudioInfo();
       console.error("AudioManager: 播放失败", error);
       throw error;
     }
@@ -133,12 +144,14 @@ export class AudioManager {
   }
 
   public stop(): Promise<void> {
+    if (this.engine.id === PLAYBACK_ENGINE_ID.MPV) this.clearAudioInfo();
     return this.engine.stop();
   }
 
   /** 清空已撤销的本地音源，同时释放已缓冲的字节和读取句柄。 */
   public clearSource(): Promise<void> {
     playbackDecryption.value = null;
+    this.clearAudioInfo();
     if (this.pendingSwitches) return this.switchTail.then(() => this.engine.clearSource());
     return this.engine.clearSource();
   }
@@ -296,11 +309,25 @@ export class AudioManager {
     }
   }
 
+  private clearAudioInfo(): void {
+    this.audioInfoSource = undefined;
+    playbackAudioInfo.value = undefined;
+  }
+
   private forward(event: PlaybackEvent): void {
     if (this.pendingSwitches) return;
     if (event.sessionId !== this.engine.sessionId) return;
     if (event.type === "audioformatchange") {
       this.equalizerSampleRate.value = this.engine.equalizerSampleRate;
+    }
+    if (event.type === "error" || event.type === "emptied") {
+      playbackAudioInfo.value = undefined;
+    } else if (
+      this.audioInfoSource &&
+      !event.error &&
+      (event.type === "audioinfochange" || event.type === "loadedmetadata")
+    ) {
+      playbackAudioInfo.value = this.audioInfoSource.local ?? this.engine.audioInfo;
     }
     for (const listener of this.engineListeners) listener(event);
     if (this.pendingSwitches || event.sessionId !== this.engine.sessionId) return;

@@ -182,6 +182,18 @@ func (a *mpvAPI) number(handle uintptr, property string) (float64, error) {
 	return value, err
 }
 
+func (a *mpvAPI) text(handle uintptr, property string) string {
+	var value mpvNode
+	if a.getProperty(handle, property, 6, unsafe.Pointer(&value)) < 0 {
+		return ""
+	}
+	defer a.freeNodeContents(&value)
+	if value.format != 1 {
+		return ""
+	}
+	return mpvString((*byte)(value.data))
+}
+
 func (a *mpvAPI) flag(handle uintptr, property string) (bool, error) {
 	var value int32
 	err := mpvResult(property, a.getProperty(handle, property, 3, unsafe.Pointer(&value)))

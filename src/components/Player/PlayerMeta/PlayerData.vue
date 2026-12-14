@@ -81,7 +81,7 @@
           {{ musicStore.playSong.album || "未知专辑" }}
         </span>
       </div>
-      <PlayerPlaybackMeta v-if="!light" :center="center" />
+      <PlayerPlaybackMeta v-if="!light && !hidePlaybackMeta" :center="center" />
     </n-flex>
   </div>
 </template>
@@ -99,6 +99,7 @@ defineProps<{
   center?: boolean;
   // 少量数据模式
   light?: boolean;
+  hidePlaybackMeta?: boolean;
 }>();
 
 const router = useRouter();

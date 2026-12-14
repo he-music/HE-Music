@@ -3,7 +3,7 @@
     <n-tooltip v-for="badge in badges" :key="badge.key" :show-arrow="false">
       <template #trigger>
         <span class="playback-badge" tabindex="0" :aria-label="badge.tip">
-          <SvgIcon :name="badge.icon" :size="14" aria-hidden="true" />
+          <SvgIcon v-if="badge.icon" :name="badge.icon" :size="14" aria-hidden="true" />
           <span>{{ badge.label }}</span>
         </span>
       </template>
@@ -16,15 +16,20 @@
 import { PLAYBACK_ENGINE_ID } from "@/core/audio-player/IPlaybackEngine";
 import { useI18n } from "vue-i18n";
 import { useMusicStore } from "@/stores";
-import { activePlaybackEngine, playbackDecryption } from "@/core/audio-player/playbackCapabilities";
+import {
+  activePlaybackEngine,
+  playbackAudioInfo,
+  playbackDecryption,
+} from "@/core/audio-player/playbackCapabilities";
+import { formatPlaybackAudioInfo } from "@/core/audio-player/playbackAudioInfo";
 
 defineProps<{ center?: boolean }>();
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const musicStore = useMusicStore();
 const badges = computed(() => {
   if (!musicStore.isHasPlayer) return [];
-  const items: { key: string; icon: string; label: string; tip: string }[] = [];
+  const items: { key: string; icon?: string; label: string; tip: string }[] = [];
   if (activePlaybackEngine.value === PLAYBACK_ENGINE_ID.MPV) {
     items.push({ key: "mpv", icon: "Code", label: "mpv", tip: t("play.mpv_decoder") });
   }
@@ -43,6 +48,10 @@ const badges = computed(() => {
       label: t(`play.${key}`),
       tip: t(`play.${key}_tip`),
     });
+  }
+  if (playbackAudioInfo.value) {
+    const audioInfo = formatPlaybackAudioInfo(playbackAudioInfo.value, locale.value);
+    if (audioInfo.label) items.push({ key: "audio-info", ...audioInfo });
   }
   return items;
 });
@@ -67,6 +76,7 @@ const badges = computed(() => {
     background-color: rgba(var(--main-cover-color), 0.08);
     font-size: 11px;
     line-height: 16px;
+    white-space: nowrap;
     cursor: default;
     &:focus-visible {
       outline: 1px solid currentColor;

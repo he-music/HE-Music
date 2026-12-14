@@ -32,20 +32,29 @@ type MpvLoadRequest struct {
 	Start     float64       `json:"start"`
 }
 
+type MpvAudioInfo struct {
+	Codec         string `json:"codec"`
+	SampleRateHz  int    `json:"sampleRateHz"`
+	BitsPerSample int    `json:"bitsPerSample,omitempty"`
+	BitrateKbps   int    `json:"bitrateKbps"`
+	Approximate   bool   `json:"approximate"`
+}
+
 type MpvSnapshot struct {
-	Lifecycle         uint64      `json:"lifecycle"`
-	Session           uint64      `json:"session"`
-	Sequence          uint64      `json:"sequence"`
-	State             MpvState    `json:"state"`
-	Position          float64     `json:"position"`
-	Duration          float64     `json:"duration"`
-	SampleRate        int         `json:"sampleRate"`
-	Rate              float64     `json:"rate"`
-	Volume            float64     `json:"volume"`
-	Source            string      `json:"source"`
-	Device            string      `json:"device"`
-	Error             *MpvFailure `json:"error"`
-	SupportsEqualizer bool        `json:"supportsEqualizer"`
+	Lifecycle         uint64        `json:"lifecycle"`
+	Session           uint64        `json:"session"`
+	Sequence          uint64        `json:"sequence"`
+	State             MpvState      `json:"state"`
+	Position          float64       `json:"position"`
+	Duration          float64       `json:"duration"`
+	SampleRate        int           `json:"sampleRate"`
+	AudioInfo         *MpvAudioInfo `json:"audioInfo,omitempty"`
+	Rate              float64       `json:"rate"`
+	Volume            float64       `json:"volume"`
+	Source            string        `json:"source"`
+	Device            string        `json:"device"`
+	Error             *MpvFailure   `json:"error"`
+	SupportsEqualizer bool          `json:"supportsEqualizer"`
 }
 
 type MpvEvent struct {
@@ -79,6 +88,7 @@ type mpvSession struct {
 	resource      *mpvResource
 	entry         int64
 	loaded        bool
+	audioProbe    mpvAudioProbe
 	seeking       bool
 	intent        bool
 	awaitingPlay  bool
@@ -446,6 +456,7 @@ func (s *mpvSession) stopLocked() error {
 	s.entry, s.loaded, s.seeking = -1, false, false
 	s.snapshot.State, s.snapshot.Source, s.snapshot.Position, s.snapshot.Duration = "idle", "", 0, 0
 	s.snapshot.SampleRate = 0
+	s.snapshot.AudioInfo, s.audioProbe = nil, mpvAudioProbe{}
 	s.snapshot.Error = nil
 	return s.persistEqualizerLocked()
 }
@@ -633,6 +644,7 @@ func (s *mpvSession) destroyLocked() {
 	s.snapshot.Session++
 	s.snapshot.State, s.snapshot.Source = "idle", ""
 	s.snapshot.SampleRate = 0
+	s.snapshot.AudioInfo, s.audioProbe = nil, mpvAudioProbe{}
 }
 
 func (s *mpvSession) poll(ctx context.Context) {
@@ -677,6 +689,7 @@ func (s *mpvSession) poll(ctx context.Context) {
 			}
 			if s.snapshot.State != "error" && s.snapshot.State != "ended" {
 				s.syncPlaybackStateLocked()
+				s.pollAudioInfoLocked()
 				s.emitLocked("timeupdate")
 			}
 		}
@@ -771,6 +784,7 @@ func (s *mpvSession) fileLoadedLocked() {
 	s.loaded = true
 	s.snapshot.State = "paused"
 	s.syncSampleRateLocked()
+	s.readAudioInfoLocked()
 	if value, err := s.api.number(s.handle, "duration"); err == nil {
 		s.snapshot.Duration = value
 	}

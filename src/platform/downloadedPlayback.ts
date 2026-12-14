@@ -1,5 +1,6 @@
 import type { Ref } from "vue";
 import { PLAYBACK_ENGINE_ID, type PlaybackEngineId } from "@/core/audio-player/IPlaybackEngine";
+import { localPlaybackAudioInfo } from "@/core/audio-player/playbackAudioInfo";
 import type { SongInfo } from "@/types/main.hemusic";
 import type { AudioSourceInfo } from "@/utils/audioCapability";
 import type { DirectoryGrant, ScanEntry } from "./mygo.bindings";
@@ -86,6 +87,7 @@ export async function resolveDownloadedPlayback(
       });
       if (!stillCurrent()) return;
       if (!response.ok) continue;
+      const audioInfo = entry.metadata && localPlaybackAudioInfo(entry.metadata);
       return {
         key,
         entry,
@@ -94,6 +96,7 @@ export async function resolveDownloadedPlayback(
           platform: "local",
           format,
           ...(entry.metadata?.replayGain ? { replayGain: entry.metadata.replayGain } : {}),
+          ...(audioInfo ? { audioInfo } : {}),
           ...(engine === PLAYBACK_ENGINE_ID.MPV
             ? {
                 localRef: entry.ref,

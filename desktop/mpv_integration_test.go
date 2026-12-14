@@ -49,6 +49,22 @@ func checkMpvVolumeGainRange(t *testing.T, api *mpvAPI, handle uintptr) {
 	}
 }
 
+func checkMpvPCMAudioInfo(t *testing.T, api *mpvAPI, handle uintptr, sampleRate int, wait func(string, func() bool)) {
+	t.Helper()
+	probe := &mpvSession{api: api, handle: handle}
+	wait("真实音轨元数据", func() bool {
+		probe.syncSampleRateLocked()
+		probe.readAudioInfoLocked()
+		info := probe.snapshot.AudioInfo
+		return info != nil && info.Codec != "" && info.SampleRateHz > 0 && info.BitrateKbps > 0
+	})
+	if got, want := *probe.snapshot.AudioInfo, (MpvAudioInfo{
+		Codec: "pcm_s16le", SampleRateHz: sampleRate, BitrateKbps: sampleRate * 32 / 1000,
+	}); got != want {
+		t.Fatalf("真实音轨元数据 = %+v，期望 %+v", got, want)
+	}
+}
+
 func TestMpvBundledLibraryNullAudio(t *testing.T) {
 	api := mpvIntegrationLibrary(t)
 	handle := api.create()
@@ -114,6 +130,7 @@ func TestMpvBundledLibraryNullAudio(t *testing.T) {
 		duration, err := api.number(handle, "duration")
 		return err == nil && duration > 5.5
 	})
+	checkMpvPCMAudioInfo(t, api, handle, sampleRate, wait)
 	checkMpvVolumeGainRange(t, api, handle)
 	setPause := func(value string) {
 		t.Helper()
@@ -174,7 +191,7 @@ func TestMpvBundledProductionGatewayContainers(t *testing.T) {
 		t.Fatalf("生成 WebM 音频: %v\n%s", err, output)
 	}
 	flac := filepath.Join(directory, "合成.flac")
-	generate = exec.CommandContext(t.Context(), "ffmpeg", "-hide_banner", "-loglevel", "error", "-i", filepath.Join(directory, "合成 sample.wav"), "-c:a", "flac", flac)
+	generate = exec.CommandContext(t.Context(), "ffmpeg", "-hide_banner", "-loglevel", "error", "-i", filepath.Join(directory, "合成 sample.wav"), "-c:a", "flac", "-sample_fmt", "s32", "-bits_per_raw_sample", "24", flac)
 	if output, err := generate.CombinedOutput(); err != nil {
 		t.Fatalf("生成 FLAC 音频: %v\n%s", err, output)
 	}
@@ -201,8 +218,9 @@ func TestMpvBundledProductionGatewayContainers(t *testing.T) {
 	for _, fixture := range []struct {
 		name  string
 		start float64
+		depth int
 	}{
-		{"合成 sample.wav", 1.5}, {"合成.flac", 1.5}, {"合成.dsf", 0}, {"合成.dff", 0}, {"合成.webm", 0},
+		{"合成 sample.wav", 1.5, 16}, {"合成.flac", 1.5, 24}, {"合成.dsf", 0, 0}, {"合成.dff", 0, 0}, {"合成.webm", 0, 0},
 	} {
 		t.Run(filepath.Ext(fixture.name), func(t *testing.T) {
 			// owner context 与初始化一致；子测试的 context 不能冒充会话 owner。
@@ -230,6 +248,11 @@ func TestMpvBundledProductionGatewayContainers(t *testing.T) {
 				t.Fatalf("等待 %s 超时", label)
 			}
 			wait("暂停载入", func(value MpvSnapshot) bool { return value.State == "paused" && value.Duration > 5.5 })
+			if fixture.depth > 0 {
+				wait("在线源文件位深", func(value MpvSnapshot) bool {
+					return value.AudioInfo != nil && value.AudioInfo.BitsPerSample == fixture.depth
+				})
+			}
 			if fixture.start > 0 {
 				// 等效于从整轨 CUE 的非首轨开始；验证引擎的文件起点 seek。
 				wait("从文件中段开始", func(value MpvSnapshot) bool { return math.Abs(value.Position-fixture.start) < 0.3 })

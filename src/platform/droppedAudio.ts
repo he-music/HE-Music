@@ -1,4 +1,5 @@
 import type { SongInfo } from "@/types/main.hemusic";
+import { localPlaybackAudioInfo } from "@/core/audio-player/playbackAudioInfo";
 import { mygoGatewayOrigin } from "./gateway";
 import { localSongQuality } from "./librarySongRows";
 import type { DroppedAudio } from "./mygo.bindings";
@@ -31,6 +32,7 @@ export function insertDroppedSongs(
 
 export function toDroppedSong(track: DroppedAudio): SongInfo {
   const { id, filename, size, metadata } = track;
+  const audioInfo = localPlaybackAudioInfo(metadata);
   return {
     id: prefix + id,
     name: metadata.Title || filename,
@@ -42,6 +44,7 @@ export function toDroppedSong(track: DroppedAudio): SongInfo {
     path: filename,
     size,
     ...(metadata.replayGain ? { localReplayGain: metadata.replayGain } : {}),
+    ...(audioInfo ? { localAudioInfo: audioInfo } : {}),
     mv_id: "",
     platform: "local",
     links: [],

@@ -100,6 +100,28 @@ describe.each(["web", "mygo"])("AudioManager %s HTMLAudio path", (kind) => {
     expect(playbackDecryption.value).toBeNull();
   });
 
+  it("只在本地音源加载后展示元数据，切换浏览器在线音源时清空", async () => {
+    const { playbackAudioInfo } = await import("@/core/audio-player/playbackCapabilities");
+    const local = { codec: "flac", bitrateKbps: 1420, bitsPerSample: 24, sampleRateHz: 96000 };
+    await manager.play("blob:local.flac", {
+      autoPlay: false,
+      source: { platform: "local", format: "flac", audioInfo: local },
+    });
+    expect(playbackAudioInfo.value).toBeUndefined();
+    audio.dispatchEvent(new Event("loadedmetadata"));
+    expect(playbackAudioInfo.value).toEqual(local);
+    audio.dispatchEvent(new Event("timeupdate"));
+    expect(playbackAudioInfo.value).toBe(local);
+
+    await manager.play("https://audio.example/online.aac", {
+      autoPlay: false,
+      source: { platform: "kuwo", format: "aac" },
+    });
+    expect(playbackAudioInfo.value).toBeUndefined();
+    audio.dispatchEvent(new Event("loadedmetadata"));
+    expect(playbackAudioInfo.value).toBeUndefined();
+  });
+
   it("preserves typed source admission and its element-less media error through the engine facade", async () => {
     const url = "https://audio.example/container-without-extension";
     const error = vi.fn();

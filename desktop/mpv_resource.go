@@ -32,6 +32,7 @@ type mpvResource struct {
 	stopLease func() bool
 
 	lastMediaStatus atomic.Int32
+	audioHeader     atomic.Pointer[mpvAudioHeader]
 }
 
 type mpvResourceRegistry struct {
@@ -218,15 +219,17 @@ func (registry *mpvResourceRegistry) serve(gateway *NetworkGateway, w http.Respo
 	}
 	upstream.Header = request.Header.Clone()
 	upstream.Host = upstream.URL.Host
-	gateway.serveHTTP(&mpvMediaWriter{ResponseWriter: w, status: &resource.lastMediaStatus}, upstream)
+	gateway.serveHTTP(&mpvMediaWriter{ResponseWriter: w, resource: resource}, upstream)
 }
 
 // 网关负责上游重定向与播放列表重写；原生入口仅接受独立音频，禁止向 libmpv 透传重定向和清单。
 type mpvMediaWriter struct {
 	http.ResponseWriter
-	status      *atomic.Int32
+	resource    *mpvResource
 	rejected    bool
 	wroteHeader bool
+	sniffHeader bool
+	headerBytes []byte
 }
 
 func (w *mpvMediaWriter) WriteHeader(status int) {
@@ -236,7 +239,7 @@ func (w *mpvMediaWriter) WriteHeader(status int) {
 	if status >= 200 {
 		w.wroteHeader = true
 		// 只保存当前音源最后一个最终 HTTP 状态，不保存 URL、响应体或请求头。
-		w.status.Store(int32(status))
+		w.resource.lastMediaStatus.Store(int32(status))
 	}
 	header := w.Header()
 	mime := strings.ToLower(header.Get("Content-Type"))
@@ -249,18 +252,53 @@ func (w *mpvMediaWriter) WriteHeader(status int) {
 		return
 	}
 	header.Del("Location")
+	w.beginAudioHeaderProbe(status)
 	w.ResponseWriter.WriteHeader(status)
 }
 
 func (w *mpvMediaWriter) Write(data []byte) (int, error) {
 	if !w.wroteHeader {
 		w.wroteHeader = true
-		w.status.Store(http.StatusOK)
+		w.resource.lastMediaStatus.Store(http.StatusOK)
+		w.beginAudioHeaderProbe(http.StatusOK)
 	}
 	if w.rejected {
 		return len(data), nil
 	}
+	if w.sniffHeader {
+		w.probeAudioHeader(data)
+	}
 	return w.ResponseWriter.Write(data)
+}
+
+func (w *mpvMediaWriter) beginAudioHeaderProbe(status int) {
+	if w.resource.audioHeader.Load() != nil {
+		return
+	}
+	// 非零起点的 Range 响应不是音源头部，不能作为位深的依据。
+	w.sniffHeader = status == http.StatusOK || status == http.StatusPartialContent &&
+		strings.HasPrefix(w.Header().Get("Content-Range"), "bytes 0-")
+}
+
+func (w *mpvMediaWriter) probeAudioHeader(data []byte) {
+	remaining := mpvAudioHeaderLimit - len(w.headerBytes)
+	prefix := data[:min(len(data), remaining)]
+	if len(w.headerBytes) > 0 {
+		prefix = append(w.headerBytes, prefix...)
+	}
+	header, done := inspectMpvAudioHeader(prefix)
+	if done || len(prefix) == mpvAudioHeaderLimit {
+		w.sniffHeader, w.headerBytes = false, nil
+		if header.depth > 0 {
+			w.resource.audioHeader.CompareAndSwap(nil, &header)
+		}
+		return
+	}
+	// ResponseWriter 的调用方可以复用 data，只缓存尚未识别的头部。
+	if len(w.headerBytes) == 0 {
+		prefix = append([]byte(nil), prefix...)
+	}
+	w.headerBytes = prefix
 }
 func (w *mpvMediaWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 

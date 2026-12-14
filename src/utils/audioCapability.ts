@@ -1,5 +1,6 @@
 import { createEqualizer, type EqualizerResponse } from "@/core/audio-player/equalizer";
 import type { EqualizerCalibration } from "@/core/audio-player/equalizerCalibration";
+import type { PlaybackAudioInfo } from "@/core/audio-player/playbackAudioInfo";
 import { peakLimiterName, type GainReductionStats } from "@/core/audio-player/peakLimiter";
 import limiterUrl from "@/core/audio-player/peakLimiter.worklet?worker&url";
 import { isMygoGatewayResourceUrl } from "@/platform/gateway";
@@ -14,6 +15,7 @@ export interface AudioSourceInfo {
   readonly fileEpoch?: number;
   readonly identity?: string;
   readonly replayGain?: ReplayGain;
+  readonly audioInfo?: PlaybackAudioInfo;
 }
 
 export interface AudioSourceProbeOptions {
