@@ -4,17 +4,13 @@ import type { SongLyric } from "@/types/lyric";
 import { useStatusStore } from "@/stores/status";
 import { localEntry } from "@/test/fixtures/localMedia";
 import type { ScanEntry } from "@/platform/mygo.bindings";
+import type { SongInfo } from "@/types/main.hemusic";
 import { manualLyricKey } from "./manualLyricRecord";
 import { manualLyrics } from "./manualLyrics";
 import lyricManager from "./lyricManager";
 
-const mocks = vi.hoisted(() => ({
-  database: new Map<string, unknown>(),
-  save: vi.fn(),
-  online: vi.fn(),
-  local: vi.fn(),
-  entries: [] as ScanEntry[],
-  song: {
+const mocks = vi.hoisted(() => {
+  const song: SongInfo = {
     id: "shared-id",
     platform: "netease",
     name: "歌名",
@@ -24,9 +20,17 @@ const mocks = vi.hoisted(() => ({
     album: "",
     links: [],
     cover: "",
-  },
-  lyrics: { lrcData: [], yrcData: [] } as SongLyric,
-}));
+  };
+  return {
+    database: new Map<string, unknown>(),
+    save: vi.fn(),
+    online: vi.fn(),
+    local: vi.fn(),
+    entries: [] as ScanEntry[],
+    song,
+    lyrics: { lrcData: [], yrcData: [] } as SongLyric,
+  };
+});
 
 vi.mock("@/platform/applicationStorage", () => ({
   manualLyricsDatabase: {},
@@ -77,14 +81,16 @@ const manual = {
   roma: "[00:00.00]romanization",
 };
 const load = (download?: ScanEntry) =>
-  lyricManager.handleLyric(mocks.song.id, mocks.song.platform, undefined, download);
+  lyricManager.handleLyric(mocks.song.id, mocks.song.platform, mocks.song.path, download);
 const lyricText = (index = 0) =>
   mocks.lyrics.lrcData[index]?.words.map((word) => word.word).join("");
 
 beforeEach(() => {
   setActivePinia(createPinia());
   mocks.database.clear();
+  mocks.song.id = "shared-id";
   mocks.song.platform = "netease";
+  delete mocks.song.path;
   mocks.lyrics = { lrcData: [], yrcData: [] };
   mocks.entries = [localEntry()];
   mocks.save.mockReset();
@@ -142,13 +148,54 @@ it("同 ID 不同音乐平台互不影响；配额失败保留旧选择；全清
   expect(status.currentTimeOffsetMap).toEqual({ "netease-shared-id": 0.5 });
 });
 
-it("不会把预览空内容写入，也不为真正的本地曲目生成替换键", async () => {
+it("不会把预览空内容写入，也不为缺少本地路径的曲目生成替换键", async () => {
   await expect(
     lyricManager.saveManualLyric(key, { ...manual, lyric: "[00:00.00] " }),
   ).rejects.toThrow();
   expect(await manualLyrics.get(key)).toBeNull();
   expect(manualLyricKey({ ...mocks.song, path: "album/song.mp3" })).toBeNull();
   expect(manualLyricKey({ ...mocks.song, platform: "local" })).toBeNull();
+});
+
+it("为本地歌曲保存独立的歌词选择，切回时仍生效，恢复后按原优先级读取本地歌词", async () => {
+  mocks.local.mockResolvedValue("[00:00.00]内嵌歌词");
+  mocks.song.platform = "local";
+  mocks.song.path = mocks.entries[0].relativePath;
+  const localKey = manualLyricKey(mocks.song);
+  if (!localKey) throw new Error("本地歌曲缺少手动歌词键");
+  const status = useStatusStore();
+  status.setSongOffset(mocks.song, 500);
+
+  await lyricManager.saveManualLyric(key, { ...manual, lyric: "[00:00.00]在线手动歌词" });
+  await lyricManager.saveManualLyric(localKey, manual);
+  await load();
+  expect(lyricText()).toBe("首句");
+  expect(status.manualLyricTarget).toBe(localKey);
+  expect(status.getSongOffset(mocks.song)).toBe(0);
+  status.setSongOffset(mocks.song, -250);
+  expect(mocks.local).not.toHaveBeenCalled();
+
+  mocks.song.id = "another-local-song";
+  await load();
+  expect(lyricText()).toBe("内嵌歌词");
+  expect(status.manualLyricTarget).toBeNull();
+
+  mocks.song.id = "shared-id";
+  await load();
+  expect(lyricText()).toBe("首句");
+  expect(status.getSongOffset(mocks.song)).toBe(-250);
+  expect(mocks.local).toHaveBeenCalledTimes(1);
+
+  mocks.local.mockClear().mockResolvedValueOnce("").mockResolvedValueOnce("[00:00.00]同名歌词");
+  await lyricManager.restoreDefaultLyric(localKey);
+  await load();
+  expect(status.manualLyricTarget).toBeNull();
+  expect(status.getSongOffset(mocks.song)).toBe(500);
+  expect(lyricText()).toBe("同名歌词");
+  expect(mocks.local.mock.calls.map(([, source]) => source)).toEqual(["embedded", "sidecar"]);
+  expect(mocks.online).not.toHaveBeenCalled();
+  expect(await manualLyrics.get(localKey)).toBeNull();
+  expect(await manualLyrics.get(key)).toMatchObject({ lyric: "[00:00.00]在线手动歌词" });
 });
 
 it("默认在线词晚到时，不能覆盖同一首歌已经换上的歌词", async () => {

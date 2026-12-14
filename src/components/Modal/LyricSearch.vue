@@ -61,7 +61,7 @@
             size="small"
             :aria-label="t(searching ? 'lyricSearch.searching' : 'lyricSearch.loadingPreview')"
           />
-          <span v-else>{{ t(notice) }}</span>
+          <span v-else-if="notice">{{ t(notice) }}</span>
         </div>
       </section>
     </div>
@@ -112,7 +112,7 @@ const artists = ref(
 );
 const artistNames = computed(() =>
   artists.value
-    .split(/[、,，]/)
+    .split(/[、,，]|\s+\/\s+/)
     .map((v) => v.trim())
     .filter(Boolean),
 );
@@ -127,7 +127,11 @@ const searchNotice = ref("");
 const previewNotice = ref("");
 const notice = computed(() => {
   if (!platform.value) return "lyricSearch.noPlatforms";
-  return searchNotice.value || previewNotice.value || "lyricSearch.choosePreview";
+  return (
+    searchNotice.value ||
+    previewNotice.value ||
+    (candidates.value.length ? "lyricSearch.choosePreview" : "")
+  );
 });
 const canSubmit = computed(
   () => !!platform.value && !!name.value.trim() && !!artistNames.value.length && !saving.value,
@@ -174,7 +178,7 @@ function changePlatform(value: string | null) {
   if (platform.value === value) return;
   platform.value = value;
   resetResults();
-  if (canSubmit.value) void search();
+  if (target.platform !== "local" && canSubmit.value) void search();
 }
 
 watch(

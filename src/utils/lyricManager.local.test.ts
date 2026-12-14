@@ -31,6 +31,7 @@ vi.mock("@/api/song", () => ({ songLyric: mocks.online }));
 vi.mock("@/platform/localFilesSession", () => ({ nativeLocalEntry: mocks.lookup }));
 vi.mock("@/platform/filesSession", () => ({ filesSession: mocks.source }));
 vi.mock("@/platform/localResource", () => ({ readLocalLyrics: mocks.read }));
+vi.mock("./manualLyrics", () => ({ manualLyrics: { get: async () => null } }));
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -169,8 +170,10 @@ it("快速切换优先级时忽略迟到的歌词", async () => {
   mocks.read.mockReturnValueOnce(pending).mockResolvedValueOnce("[00:00.00]新优先级的歌词");
   const manager = (await import("./lyricManager")).default;
   const previous = manager.handleLyric("mygo-local:file", "local", "album/song.mp3");
+  await vi.waitFor(() => expect(mocks.read).toHaveBeenNthCalledWith(1, entry, "sidecar"));
   mocks.settings.localLyricPriority = "embedded";
   await manager.handleLyric("mygo-local:file", "local", "album/song.mp3");
+  expect(mocks.read).toHaveBeenNthCalledWith(2, entry, "embedded");
   finish("[00:00.00]迟到的歌词");
   await previous;
   expect(mocks.setSongLyric).toHaveBeenCalledOnce();

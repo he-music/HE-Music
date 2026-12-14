@@ -1,8 +1,9 @@
 import { expect, it } from "vitest";
+import { manualLyricKey } from "@/utils/manualLyricRecord";
 import { parseApplicationBackup } from "./applicationBackup";
 import { encodeApplicationValue } from "./applicationStorage";
 
-it("保留手动歌词的来源和原始内容，拒绝非在线曲目的存储键", async () => {
+it("保留在线和本地歌曲的手动歌词来源及原始内容，拒绝无效存储键", async () => {
   const record = {
     namespace: "lyrics-data/manual",
     key: JSON.stringify(["qq", "song"]),
@@ -21,7 +22,16 @@ it("保留手动歌词的来源和原始内容，拒绝非在线曲目的存储�
       records: [{ ...record, key }],
     });
   expect(parseApplicationBackup(wrap(record.key)).records).toEqual([record]);
+  const localKey = manualLyricKey({
+    platform: "local",
+    id: "mygo-local:path:" + "目录/".repeat(400) + "song.flac",
+    path: "song.flac",
+  });
+  if (!localKey) throw new Error("本地歌曲缺少手动歌词键");
+  expect(localKey.length).toBeLessThan(1024);
+  expect(parseApplicationBackup(wrap(localKey)).records).toEqual([{ ...record, key: localKey }]);
   expect(() => parseApplicationBackup(wrap(JSON.stringify(["local", "song"])))).toThrow();
+  expect(() => parseApplicationBackup(wrap(JSON.stringify(["qq", ""])))).toThrow();
 });
 
 it("imports an Electron helper export with accounts, playlists, background and native lyric preferences", async () => {
