@@ -1,6 +1,10 @@
 <template>
   <div class="ranking-list platform-page">
-    <PagePlatformTabs :value="platform" @update:value="platformChange">
+    <PagePlatformTabs
+      v-if="availablePlatforms.length"
+      :value="platform"
+      @update:value="platformChange"
+    >
       <n-tab-pane
         v-for="platform in supportPlatforms"
         :key="`ranking-list-${platform.id}`"
@@ -14,16 +18,17 @@
         </PagePlatformScroll>
       </n-tab-pane>
     </PagePlatformTabs>
+    <PagePlatformFallback v-else />
   </div>
 </template>
 
 <script setup lang="ts">
+import PagePlatformFallback from "@/components/Page/PagePlatformFallback.vue";
 import PagePlatformTabs from "@/components/Page/PagePlatformTabs.vue";
 import PagePlatformScroll from "@/components/Page/PagePlatformScroll.vue";
 import { usePlatformStore } from "@/stores";
-import { onBeforeRouteUpdate } from "vue-router";
 import { FeatureSupportFlag } from "@/api/platform";
-import { computed, onActivated, watch } from "vue";
+import { computed, watch } from "vue";
 import type { PlatformInfo } from "@/types/main.hemusic";
 import RankingListResult from "@/views/RankingList/RankingListResult.vue";
 
@@ -31,6 +36,9 @@ const router = useRouter();
 const platformStore = usePlatformStore();
 const supportPlatforms = computed<PlatformInfo[]>(
   () => platformStore.featureSupportList(FeatureSupportFlag.GetTopList) || [],
+);
+const availablePlatforms = computed(() =>
+  supportPlatforms.value.filter((platform) => platform.status === 1),
 );
 
 // 搜索分类
@@ -52,36 +60,16 @@ const platformChange = (value: string) => {
   });
 };
 
-onBeforeRouteUpdate((to) => {
-  const targetPlatform = to.query.platform as string;
-  if (
-    supportPlatforms.value.length > 0 &&
-    !supportPlatforms.value.find((p) => p.id === targetPlatform && p.status === 1)
-  ) {
-    platformChange(supportPlatforms.value[0]?.id || "");
-  }
-});
-
-onActivated(() => {
-  if (
-    supportPlatforms.value.length > 0 &&
-    !supportPlatforms.value.find((p) => p.id === platform.value && p.status === 1)
-  ) {
-    platformChange(supportPlatforms.value[0]?.id || "");
-  }
-});
-
-const watcher = watch(
-  () => platformStore.platforms,
-  async () => {
-    watcher.stop();
-    if (
-      supportPlatforms.value.length > 0 &&
-      !supportPlatforms.value.find((p) => p.id === platform.value && p.status === 1)
-    ) {
-      platformChange(supportPlatforms.value[0]?.id);
+watch(
+  [availablePlatforms, platform, () => router.currentRoute.value.name],
+  ([platforms, currentPlatform, routeName]) => {
+    const firstPlatform = platforms[0];
+    if (routeName !== "ranking-list" || !firstPlatform) return;
+    if (!platforms.some((item) => item.id === currentPlatform)) {
+      platformChange(firstPlatform.id);
     }
   },
+  { immediate: true },
 );
 </script>
 

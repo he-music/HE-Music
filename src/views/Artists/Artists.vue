@@ -1,6 +1,10 @@
 <template>
   <div class="artists platform-page">
-    <PagePlatformTabs :value="platform" @update:value="platformChange">
+    <PagePlatformTabs
+      v-if="availablePlatforms.length"
+      :value="platform"
+      @update:value="platformChange"
+    >
       <n-tab-pane
         v-for="platform in supportPlatforms"
         :key="`artists-${platform.id}`"
@@ -14,15 +18,16 @@
         </PagePlatformScroll>
       </n-tab-pane>
     </PagePlatformTabs>
+    <PagePlatformFallback v-else />
   </div>
 </template>
 
 <script setup lang="ts">
+import PagePlatformFallback from "@/components/Page/PagePlatformFallback.vue";
 import PagePlatformTabs from "@/components/Page/PagePlatformTabs.vue";
 import PagePlatformScroll from "@/components/Page/PagePlatformScroll.vue";
 import { usePlatformStore } from "@/stores";
-import { onBeforeRouteUpdate } from "vue-router";
-import { computed, onActivated, watch } from "vue";
+import { computed, watch } from "vue";
 import { FeatureSupportFlag } from "@/api/platform";
 import type { PlatformInfo } from "@/types/main.hemusic";
 import ArtistsResult from "@/views/Artists/ArtistsResult.vue";
@@ -31,6 +36,9 @@ const router = useRouter();
 const platformStore = usePlatformStore();
 const supportPlatforms = computed<PlatformInfo[]>(
   () => platformStore.featureSupportList(FeatureSupportFlag.ListArtistTabs) || [],
+);
+const availablePlatforms = computed(() =>
+  supportPlatforms.value.filter((platform) => platform.status === 1),
 );
 const platform = computed<string>(() => {
   // 只有当前路由是 ranking-list 时才返回 platform，否则返回空字符串
@@ -50,36 +58,16 @@ const platformChange = (value: string) => {
   });
 };
 
-onBeforeRouteUpdate((to) => {
-  const targetPlatform = to.query.platform as string;
-  if (
-    supportPlatforms.value.length > 0 &&
-    !supportPlatforms.value.find((p) => p.id === targetPlatform && p.status === 1)
-  ) {
-    platformChange(supportPlatforms.value[0]?.id);
-  }
-});
-
-onActivated(() => {
-  if (
-    supportPlatforms.value.length > 0 &&
-    !supportPlatforms.value.find((p) => p.id === platform.value && p.status === 1)
-  ) {
-    platformChange(supportPlatforms.value[0]?.id);
-  }
-});
-
-const watcher = watch(
-  () => platformStore.platforms,
-  async () => {
-    watcher.stop();
-    if (
-      supportPlatforms.value.length > 0 &&
-      !supportPlatforms.value.find((p) => p.id === platform.value && p.status === 1)
-    ) {
-      platformChange(supportPlatforms.value[0]?.id);
+watch(
+  [availablePlatforms, platform, () => router.currentRoute.value.name],
+  ([platforms, currentPlatform, routeName]) => {
+    const firstPlatform = platforms[0];
+    if (routeName !== "artists" || !firstPlatform) return;
+    if (!platforms.some((item) => item.id === currentPlatform)) {
+      platformChange(firstPlatform.id);
     }
   },
+  { immediate: true },
 );
 </script>
 

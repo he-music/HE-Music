@@ -1,6 +1,10 @@
 <template>
   <div class="playlist-square platform-page">
-    <PagePlatformTabs :value="activePlatform" @update:value="platformChange">
+    <PagePlatformTabs
+      v-if="availablePlatforms.length"
+      :value="activePlatform"
+      @update:value="platformChange"
+    >
       <n-tab-pane
         v-for="platform in supportPlatforms"
         :key="`playlist-square-${platform.id}`"
@@ -18,15 +22,16 @@
         />
       </n-tab-pane>
     </PagePlatformTabs>
+    <PagePlatformFallback v-else />
   </div>
 </template>
 
 <script setup lang="ts">
+import PagePlatformFallback from "@/components/Page/PagePlatformFallback.vue";
 import PagePlatformTabs from "@/components/Page/PagePlatformTabs.vue";
 import { usePlatformStore } from "@/stores";
-import { onBeforeRouteUpdate } from "vue-router";
 import PlaylistSquareResult from "@/views/PlaylistSquare/PlaylistSquareResult.vue";
-import { computed, onActivated, watch } from "vue";
+import { computed, watch } from "vue";
 import { FeatureSupportFlag } from "@/api/platform";
 import type { PlatformInfo } from "@/types/main.hemusic";
 
@@ -34,6 +39,9 @@ const router = useRouter();
 const platformStore = usePlatformStore();
 const supportPlatforms = computed<PlatformInfo[]>(
   () => platformStore.featureSupportList(FeatureSupportFlag.GetTagList) || [],
+);
+const availablePlatforms = computed(() =>
+  supportPlatforms.value.filter((platform) => platform.status === 1),
 );
 const selectedCategories = reactive(new Map<string, string>());
 const playlistQuery = computed(() => {
@@ -80,36 +88,16 @@ const tagChange = (categoryId: string) => {
   });
 };
 
-onBeforeRouteUpdate((to) => {
-  const targetPlatform = to.query.platform as string;
-  if (
-    supportPlatforms.value.length > 0 &&
-    !supportPlatforms.value.find((p) => p.id === targetPlatform && p.status === 1)
-  ) {
-    platformChange(supportPlatforms.value[0]?.id);
-  }
-});
-
-onActivated(() => {
-  if (
-    supportPlatforms.value.length > 0 &&
-    !supportPlatforms.value.find((p) => p.id === activePlatform.value && p.status === 1)
-  ) {
-    platformChange(supportPlatforms.value[0]?.id);
-  }
-});
-
-const watcher = watch(
-  () => platformStore.platforms,
-  async () => {
-    watcher.stop();
-    if (
-      supportPlatforms.value.length > 0 &&
-      !supportPlatforms.value.find((p) => p.id === activePlatform.value && p.status === 1)
-    ) {
-      platformChange(supportPlatforms.value[0]?.id);
+watch(
+  [availablePlatforms, activePlatform, () => router.currentRoute.value.name],
+  ([platforms, currentPlatform, routeName]) => {
+    const firstPlatform = platforms[0];
+    if (routeName !== "playlist-square" || !firstPlatform) return;
+    if (!platforms.some((item) => item.id === currentPlatform)) {
+      platformChange(firstPlatform.id);
     }
   },
+  { immediate: true },
 );
 </script>
 
