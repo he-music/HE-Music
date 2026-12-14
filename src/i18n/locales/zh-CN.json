@@ -46,6 +46,8 @@
   "lyricToolbar": {
     "label": "歌词选项",
     "shortLabel": "词",
+    "lyricsOnly": "纯歌词模式",
+    "versions": "歌词版本",
     "delay": "歌词延后 0.5 秒",
     "advance": "歌词提前 0.5 秒",
     "offset": "歌词偏移",
@@ -55,7 +57,7 @@
   },
   "lyricSearch": {
     "title": "搜索歌词",
-    "replace": "更换歌词",
+    "empty": "暂无歌词",
     "restore": "恢复默认歌词",
     "platform": "音乐平台",
     "song": "歌名",

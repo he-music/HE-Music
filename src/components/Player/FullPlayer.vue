@@ -40,8 +40,6 @@
               :class="[
                 'player-content',
                 {
-                  'no-lrc': noLrc,
-                  'full-screen': settingStore.playerType === 'fullscreen',
                   pure: pureLyricMode,
                   'pv-pure': fullBleedPV,
                 },
@@ -79,13 +77,12 @@
                       ? settingStore.showPureLyricSongInfo
                       : settingStore.playerType === 'fullscreen'
                   "
-                  :center="pureLyricMode || noLrc"
-                  :light="!(settingStore.playerType === 'fullscreen' && noLrc)"
+                  :center="pureLyricMode"
+                  light
                 />
                 <!-- 歌词 -->
-                <PlayerLyric v-if="!noLrc" />
+                <PlayerLyric />
               </div>
-              <LyricEmptyActions v-if="noLrc" class="no-lrc-actions" />
             </div>
           </Transition>
           <!-- 评论 -->
@@ -108,6 +105,7 @@
 </template>
 
 <script setup lang="ts">
+import { storeToRefs } from "pinia";
 import { useMobile } from "@/composables/useMobile";
 import { platform } from "@/platform";
 import { useStatusStore, useMusicStore, useSettingStore, usePlatformStore } from "@/stores";
@@ -115,7 +113,6 @@ import { FeatureSupportFlag } from "@/api/platform";
 import { playbackCapabilities } from "@/utils/audioManager";
 import { isPVLyricRenderer } from "@/utils/lyric/renderer";
 import { useOverlayBack } from "@/composables/useOverlayBack";
-import LyricEmptyActions from "./PlayerLyric/LyricEmptyActions.vue";
 
 const musicStore = useMusicStore();
 const statusStore = useStatusStore();
@@ -141,17 +138,8 @@ const isShowComment = computed<boolean>(
     platformStore.isFeatureSupport(musicStore.playSong.platform, FeatureSupportFlag.GetCommentList),
 );
 
-/** 没有可显示的歌词区域；PV 效果在纯音乐时仍保留画布 */
-const noLrc = computed<boolean>(() => {
-  const noNormalLrc = !musicStore.isHasLrc;
-  const noYrcAvailable = !musicStore.isHasYrc || !settingStore.showYrc;
-  // const notLoading = !statusStore.lyricLoading;
-
-  return noNormalLrc && noYrcAvailable && !isPVLyricRenderer(settingStore.lyricRenderer);
-});
-
-/** 是否处于纯净模式 */
-const pureLyricMode = computed<boolean>(() => statusStore.pureLyricMode && !noLrc.value);
+/** 是否处于纯歌词模式 */
+const { pureLyricMode } = storeToRefs(statusStore);
 const fullBleedPV = computed(
   () => pureLyricMode.value && isPVLyricRenderer(settingStore.lyricRenderer),
 );
@@ -162,9 +150,7 @@ const playerContentKey = computed(
 );
 
 // 数据是否居中
-const playerDataCenter = computed<boolean>(
-  () => !musicStore.isHasLrc || statusStore.pureLyricMode || settingStore.playerType === "record",
-);
+const playerDataCenter = computed<boolean>(() => settingStore.playerType === "record");
 
 // 当前实时歌词
 const instantLyrics = computed(() => {
@@ -362,33 +348,6 @@ onBeforeUnmount(() => {
           margin: 0;
           z-index: 2;
           pointer-events: auto;
-        }
-      }
-    }
-    // 无歌词
-    &.no-lrc {
-      .no-lrc-actions {
-        position: absolute;
-        bottom: 16px;
-        inset-inline: 0;
-      }
-      &:not(.full-screen) {
-        .content-left {
-          width: 50% !important;
-          transform: translateX(50%);
-        }
-        .content-right {
-          opacity: 0;
-          pointer-events: none;
-        }
-      }
-      &.full-screen {
-        .content-right {
-          .player-data {
-            width: 100%;
-            max-width: 100%;
-            transform: translateY(30vh);
-          }
         }
       }
     }

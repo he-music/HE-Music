@@ -1,12 +1,24 @@
 <template>
-  <div v-if="!status.lyricLoading && (canSearch || hasManual)" class="lyric-empty-actions">
-    <button v-if="canSearch" type="button" :disabled="restoring" @click="search">
+  <div
+    v-if="!status.lyricLoading && (canSearch || hasManual || showFallback)"
+    class="lyric-empty-actions"
+  >
+    <button
+      v-if="canSearch"
+      type="button"
+      aria-haspopup="dialog"
+      :disabled="restoring"
+      @click="search"
+    >
       <SvgIcon name="Search" :size="18" />
       {{ t("lyricSearch.title") }}
     </button>
     <button v-if="hasManual" type="button" :disabled="restoring" @click="restore">
       {{ t("lyricSearch.restore") }}
     </button>
+    <span v-if="showFallback && !canSearch && !hasManual" class="empty-label">
+      {{ t("lyricSearch.empty") }}
+    </span>
   </div>
 </template>
 
@@ -14,6 +26,8 @@
 import { useI18n } from "vue-i18n";
 import { useStatusStore } from "@/stores";
 import { useManualLyricActions } from "@/composables/useManualLyricActions";
+
+defineProps<{ showFallback?: boolean }>();
 
 const status = useStatusStore();
 const { t } = useI18n();
@@ -28,6 +42,9 @@ const { canSearch, hasManual, restoring, search, restore } = useManualLyricActio
   gap: 4px 12px;
   color: rgb(var(--main-cover-color));
 
+  .empty-label {
+    opacity: 0.65;
+  }
   button {
     display: inline-flex;
     align-items: center;
@@ -41,6 +58,10 @@ const { canSearch, hasManual, restoring, search, restore } = useManualLyricActio
     color: inherit;
     font: inherit;
     cursor: pointer;
+    &:focus-visible {
+      outline: 2px solid currentColor;
+      outline-offset: 2px;
+    }
   }
 }
 </style>

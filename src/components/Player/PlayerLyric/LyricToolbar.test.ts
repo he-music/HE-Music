@@ -1,14 +1,17 @@
 import { afterEach, expect, it, vi } from "vitest";
+import { defineComponent, h } from "vue";
 import { emitHostEvent, flushSfcHost, mountProductionSfc } from "@/test/productionSfc";
 
 const cleanups: Array<() => void> = [];
 afterEach(() => cleanups.splice(0).forEach((close) => close()));
 
-function mount(compact: boolean) {
+function mount(compact: boolean, options: { canSearch?: boolean; hasManual?: boolean } = {}) {
   const push = vi.fn();
   const openSetting = vi.fn();
   const close = vi.fn();
   const style = vi.fn();
+  const search = vi.fn();
+  const restore = vi.fn();
   const status = { showFullPlayer: true, getSongOffset: () => 0 };
   const host = mountProductionSfc(
     new URL("./LyricToolbar.vue", import.meta.url),
@@ -21,10 +24,18 @@ function mount(compact: boolean) {
       "@/utils/modal": { openSetting, openCopyLyrics: vi.fn() },
       "@/router": { default: { push } },
       "../PlayerStylePanel.vue": { default: { render: () => null } },
+      "naive-ui": {
+        NDropdown: defineComponent({
+          inheritAttrs: false,
+          setup(_props, { attrs, slots }) {
+            return () => h("NDropdown", attrs, slots.default?.());
+          },
+        }),
+      },
     },
     ["SvgIcon", "NPopover", "NFlex", "NInputNumber", "NButton"],
-    "",
-    { compact, onClose: close, onStyle: style },
+    'import { NDropdown } from "naive-ui";',
+    { compact, ...options, onClose: close, onStyle: style, onSearch: search, onRestore: restore },
   );
   cleanups.push(host.close);
   const click = (label: string) => {
@@ -32,7 +43,7 @@ function mount(compact: boolean) {
     if (!button) throw new Error(`Missing lyric toolbar button: ${label}`);
     emitHostEvent(button, "onClick");
   };
-  return { ...host, click, status, push, openSetting, close, style };
+  return { ...host, click, status, push, openSetting, close, style, search, restore };
 }
 
 it("closes the phone/tablet player and routes directly to lyric settings", async () => {
@@ -65,4 +76,48 @@ it("opens mobile style options in the existing lyric options surface", async () 
   expect(host.close).not.toHaveBeenCalled();
   expect(host.push).not.toHaveBeenCalled();
   expect(host.all().filter((node) => node.tag === "NPopover")).toHaveLength(1);
+});
+
+it("groups desktop version actions and offers restore only for a manual version", async () => {
+  const findDropdown = (host: ReturnType<typeof mount>) =>
+    host.all().find((node) => node.tag === "NDropdown");
+  expect(findDropdown(mount(false))).toBeUndefined();
+  expect(findDropdown(mount(false, { canSearch: true }))?.props.options).toEqual([
+    { key: "search", label: "lyricSearch.title" },
+  ]);
+  const host = mount(false, { canSearch: true, hasManual: true });
+  const dropdown = findDropdown(host)!;
+  expect(dropdown.props.options).toEqual([
+    { key: "search", label: "lyricSearch.title" },
+    { key: "restore", label: "lyricSearch.restore" },
+  ]);
+  const triggers = host
+    .all()
+    .filter((node) => node.props["aria-label"] === "lyricToolbar.versions");
+  expect(triggers).toHaveLength(1);
+  const focus = vi.fn();
+  const trigger = Object.assign(triggers[0], { focus });
+  emitHostEvent(dropdown, "onUpdate:show", true);
+  await flushSfcHost();
+  expect(focus).toHaveBeenCalledOnce();
+  expect(trigger.props["aria-expanded"]).toBe(true);
+  const stopPropagation = vi.fn();
+  emitHostEvent(trigger, "onKeydown", { key: "Escape", stopPropagation });
+  await flushSfcHost();
+  expect(trigger.props["aria-expanded"]).toBe(false);
+  expect(stopPropagation).toHaveBeenCalledOnce();
+  emitHostEvent(dropdown, "onSelect", "restore");
+  expect(host.restore).toHaveBeenCalledOnce();
+  expect(host.search).not.toHaveBeenCalled();
+});
+
+it("lists version actions directly in the compact lyric tools", () => {
+  const host = mount(true, { canSearch: true, hasManual: true });
+  expect(host.all().some((node) => node.tag === "NDropdown")).toBe(false);
+  const actions = host.all().find((node) => node.props.class === "version-actions")!;
+  const buttons = actions.children.filter((node) => node.tag === "button");
+  expect(buttons).toHaveLength(2);
+  emitHostEvent(buttons[0], "onClick");
+  expect(host.search).toHaveBeenCalledOnce();
+  expect(host.close).toHaveBeenCalledOnce();
 });

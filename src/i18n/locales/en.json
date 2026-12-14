@@ -46,6 +46,8 @@
   "lyricToolbar": {
     "label": "Lyric options",
     "shortLabel": "Lyrics",
+    "lyricsOnly": "Lyrics-only mode",
+    "versions": "Lyric versions",
     "delay": "Delay lyrics by 0.5 seconds",
     "advance": "Advance lyrics by 0.5 seconds",
     "offset": "Lyric offset",
@@ -55,7 +57,7 @@
   },
   "lyricSearch": {
     "title": "Search lyrics",
-    "replace": "Change lyrics",
+    "empty": "No lyrics",
     "restore": "Restore default lyrics",
     "platform": "Music platform",
     "song": "Song",

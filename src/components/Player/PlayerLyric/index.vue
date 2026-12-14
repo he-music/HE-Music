@@ -8,31 +8,28 @@
         partita: settingStore.lyricRenderer === 'partita',
         kinetic: settingStore.lyricRenderer === 'kinetic',
         classic: settingStore.lyricRenderer === 'classic',
-        pv: isPVLyricRenderer(settingStore.lyricRenderer),
+        pv: isPV,
       },
     ]"
   >
     <!-- 歌词内容 -->
-    <div class="lyric-stage">
-      <AMLyric v-if="settingStore.lyricRenderer === 'amll'" :clock="lyricClock" />
-      <MonetLyric v-else-if="settingStore.lyricRenderer === 'monet'" :clock="lyricClock" />
-      <PartitaLyric v-else-if="settingStore.lyricRenderer === 'partita'" :clock="lyricClock" />
-      <ClassicLyric v-else-if="settingStore.lyricRenderer === 'classic'" :clock="lyricClock" />
-      <KineticLyric v-else-if="settingStore.lyricRenderer === 'kinetic'" :clock="lyricClock" />
-      <PVLyric
-        v-else-if="isPVLyricRenderer(settingStore.lyricRenderer)"
-        :mode="settingStore.lyricRenderer"
-        :clock="lyricClock"
-        :full-bleed="statusStore.pureLyricMode && !compactToolbar"
-      />
-      <DefaultLyric v-else :clock="lyricClock" />
+    <div class="lyric-body">
+      <div v-if="hasLyrics || isPV" class="lyric-stage">
+        <AMLyric v-if="settingStore.lyricRenderer === 'amll'" :clock="lyricClock" />
+        <MonetLyric v-else-if="settingStore.lyricRenderer === 'monet'" :clock="lyricClock" />
+        <PartitaLyric v-else-if="settingStore.lyricRenderer === 'partita'" :clock="lyricClock" />
+        <ClassicLyric v-else-if="settingStore.lyricRenderer === 'classic'" :clock="lyricClock" />
+        <KineticLyric v-else-if="settingStore.lyricRenderer === 'kinetic'" :clock="lyricClock" />
+        <PVLyric
+          v-else-if="isPVLyricRenderer(settingStore.lyricRenderer)"
+          :mode="settingStore.lyricRenderer"
+          :clock="lyricClock"
+          :full-bleed="statusStore.pureLyricMode && !compactToolbar"
+        />
+        <DefaultLyric v-else :clock="lyricClock" />
+      </div>
+      <LyricEmptyActions v-if="!hasLyrics" class="stage-empty-actions" :show-fallback="!isPV" />
     </div>
-    <LyricEmptyActions
-      v-if="
-        !musicStore.isHasLrc && (!compactToolbar || isPVLyricRenderer(settingStore.lyricRenderer))
-      "
-      class="stage-empty-actions"
-    />
     <!-- 歌词菜单 -->
     <div v-if="compactToolbar" class="mobile-lyric-controls" @touchstart.stop>
       <n-popover
@@ -74,8 +71,9 @@
           <LyricToolbar
             v-else
             compact
-            :can-search="musicStore.isHasLrc && canSearch"
-            :has-manual="musicStore.isHasLrc && hasManual"
+            :has-lyrics="hasLyrics"
+            :can-search="hasLyrics && canSearch"
+            :has-manual="hasLyrics && hasManual"
             :restoring="restoring"
             @close="toolbarShow = false"
             @style="toolbarView = 'style'"
@@ -89,8 +87,9 @@
     <LyricToolbar
       v-else
       class="lyric-menu"
-      :can-search="musicStore.isHasLrc && canSearch"
-      :has-manual="musicStore.isHasLrc && hasManual"
+      :has-lyrics="hasLyrics"
+      :can-search="hasLyrics && canSearch"
+      :has-manual="hasLyrics && hasManual"
       :restoring="restoring"
       @search="search"
       @restore="restore"
@@ -127,6 +126,10 @@ const player = usePlayer();
 const { t } = useI18n();
 const { isMobilePlayer: compactToolbar } = useMobile();
 const { canSearch, hasManual, restoring, search, restore } = useManualLyricActions();
+const hasLyrics = computed(
+  () => musicStore.isHasLrc || (musicStore.isHasYrc && settingStore.showYrc),
+);
+const isPV = computed(() => isPVLyricRenderer(settingStore.lyricRenderer));
 const toolbarShow = ref(false);
 const toolbarView = ref<"tools" | "style">("tools");
 watch(toolbarShow, (show) => {
@@ -150,7 +153,7 @@ watch([() => currentSong.value.id, () => currentSong.value.platform, compactTool
 const documentVisibility = useDocumentVisibility();
 const playSeek = useLyricPlaybackClock({
   playing: () => statusStore.playStatus,
-  visible: () => documentVisibility.value === "visible",
+  visible: () => documentVisibility.value === "visible" && (hasLyrics.value || isPV.value),
   identity: () => `${currentSong.value.platform}-${currentSong.value.id}`,
   offset: () => statusStore.getSongOffset(currentSong.value),
   readTime: () => player.getSeek(),
@@ -172,10 +175,18 @@ const lyricClock = { time: playSeek };
   width: 100%;
   height: 100%;
   min-height: 0;
+  .lyric-body {
+    position: relative;
+    height: 100%;
+    min-height: 0;
+  }
   .stage-empty-actions {
     position: absolute;
-    inset: 50% 0 auto;
-    transform: translateY(-50%);
+    top: 50%;
+    left: 50%;
+    width: max-content;
+    max-width: 100%;
+    transform: translate(-50%, -50%);
   }
   .lyric-stage {
     width: 100%;
@@ -283,7 +294,7 @@ const lyricClock = { time: playSeek };
   --lyric-toolbar-space: 0px;
   display: flex;
   flex-direction: column;
-  .lyric-stage {
+  .lyric-body {
     flex: 1;
     height: auto;
   }

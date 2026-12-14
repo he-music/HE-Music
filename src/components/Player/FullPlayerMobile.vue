@@ -3,11 +3,14 @@
     <!-- 顶部功能栏 -->
     <div class="top-bar">
       <!-- 页面指示器 -->
-      <div class="pagination" v-if="hasLyric">
-        <div
+      <div class="pagination">
+        <button
           v-for="i in totalPage"
           :key="i"
+          type="button"
           :class="['dot', { active: pageIndex === i - 1 }]"
+          :aria-label="t(i === 1 ? 'common.player' : 'common.lyrics')"
+          :aria-pressed="pageIndex === i - 1"
           @click="pageIndex = i - 1"
         />
       </div>
@@ -24,7 +27,7 @@
       @click.stop
     >
       <!-- 歌曲信息页 -->
-      <div class="page info-page">
+      <div class="page info-page" :inert="pageIndex !== 0">
         <!-- 封面 -->
         <div class="cover-section">
           <PlayerCover :no-lyric="true" />
@@ -63,7 +66,6 @@
             @click-quality="mobileSongQualityMenuRef?.open(musicStore.playSong)"
           />
           <MobileSongQualityMenu ref="mobileSongQualityMenuRef" />
-          <LyricEmptyActions v-if="!musicStore.isHasLrc" />
           <!-- 进度条 -->
           <div class="progress-section">
             <PlayerTime class="time" />
@@ -108,7 +110,7 @@
       </div>
 
       <!-- 歌词页 -->
-      <div class="page lyric-page">
+      <div class="page lyric-page" :inert="pageIndex !== 1">
         <div class="lyric-header">
           <s-image :src="musicStore.getSongCover(-1)" class="lyric-cover" />
           <div class="lyric-info">
@@ -139,21 +141,20 @@
 
 <script setup lang="ts">
 import { useSwipe } from "@vueuse/core";
-import { useMusicStore, useStatusStore, useDataStore, useSettingStore } from "@/stores";
+import { useI18n } from "vue-i18n";
+import { useMusicStore, useStatusStore, useDataStore } from "@/stores";
 import { toLikeSong } from "@/utils/auth";
-import { isPVLyricRenderer } from "@/utils/lyric/renderer";
 import { usePlayer } from "@/utils/player";
 import PlayerTime from "./PlayerComponents/PlayerTime.vue";
 import MobilePlayButton from "./PlayerComponents/MobilePlayButton.vue";
 import MobilePlayerSongMenu from "@/components/Menu/MobilePlayerSongMenu.vue";
 import MobileSongQualityMenu from "@/components/Menu/MobileSongQualityMenu.vue";
-import LyricEmptyActions from "./PlayerLyric/LyricEmptyActions.vue";
 
 const musicStore = useMusicStore();
-const settingStore = useSettingStore();
 const statusStore = useStatusStore();
 const dataStore = useDataStore();
 const player = usePlayer();
+const { t } = useI18n();
 
 const mobilePlayerSongMenuRef = ref<InstanceType<typeof MobilePlayerSongMenu> | null>(null);
 const mobileSongQualityMenuRef = ref<InstanceType<typeof MobileSongQualityMenu> | null>(null);
@@ -161,10 +162,6 @@ const mobileSongQualityMenuRef = ref<InstanceType<typeof MobileSongQualityMenu> 
 const mobileStart = ref<HTMLElement | null>(null);
 const pageIndex = ref(0);
 const totalPage = 2;
-
-const hasLyric = computed(() => {
-  return musicStore.isHasLrc || isPVLyricRenderer(settingStore.lyricRenderer);
-});
 
 const artistName = computed(() => {
   const artists = musicStore.playSong.artists;
@@ -174,15 +171,9 @@ const artistName = computed(() => {
   return (artists as string) || "未知艺术家";
 });
 
-// 没有歌词强制回到第一页
-watch(hasLyric, (val) => {
-  if (!val) pageIndex.value = 0;
-});
-
 const { direction, isSwiping, lengthX } = useSwipe(mobileStart, {
   threshold: 10,
   onSwipeEnd: () => {
-    if (!hasLyric.value) return;
     // 超过阈值则切换页面
     if (direction.value === "left" && lengthX.value > 100) {
       pageIndex.value = pageIndex.value === totalPage - 1 ? pageIndex.value : pageIndex.value + 1;
@@ -199,7 +190,7 @@ const isPaging = computed(
 // 计算实时的变换位置
 const contentTransform = computed(() => {
   const baseOffset = pageIndex.value * 50; // 百分比
-  if (!isPaging.value || !hasLyric.value) {
+  if (!isPaging.value) {
     return `translateX(-${baseOffset}%)`;
   }
   let pixelOffset = lengthX.value;
@@ -484,23 +475,31 @@ const contentTransform = computed(() => {
   }
   .pagination {
     position: absolute;
-    bottom: 24px;
-    left: 0;
-    width: 100%;
+    bottom: 5px;
+    left: 50%;
+    transform: translateX(-50%);
     display: flex;
-    justify-content: center;
-    gap: 8px;
-    //pointer-events: none;
     .dot {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background-color: rgba(255, 255, 255, 0.2);
-      transition: all 0.3s;
-      &.active {
+      display: grid;
+      place-items: center;
+      width: 32px;
+      height: 44px;
+      padding: 0;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      cursor: pointer;
+      &::after {
+        content: "";
+        width: 6px;
+        height: 6px;
+        border-radius: 4px;
+        background-color: rgba(255, 255, 255, 0.2);
+        transition: width 0.3s;
+      }
+      &.active::after {
         background-color: rgb(var(--main-cover-color));
         width: 16px;
-        border-radius: 4px;
         opacity: 0.8;
       }
     }

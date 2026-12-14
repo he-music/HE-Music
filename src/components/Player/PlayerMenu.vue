@@ -3,13 +3,16 @@
     <Transition name="fade" mode="out-in">
       <div v-show="statusStore.playerMetaShow" class="menu-content">
         <n-flex class="left">
-          <div
-            v-if="musicStore.isHasLrc"
-            :class="['menu-icon', { open: statusStore.pureLyricMode }]"
+          <button
+            type="button"
+            :class="['menu-icon', 'pure-lyric-button', { open: statusStore.pureLyricMode }]"
+            :aria-label="t('lyricToolbar.lyricsOnly')"
+            :title="t('lyricToolbar.lyricsOnly')"
+            :aria-pressed="statusStore.pureLyricMode"
             @click="setPureLyricMode"
           >
             <SvgIcon name="TextPlay" />
-          </div>
+          </button>
         </n-flex>
         <div class="drag-dom" />
         <n-flex class="right" justify="end">
@@ -35,8 +38,7 @@
 <script setup lang="ts">
 import { useI18n } from "vue-i18n";
 import { platform } from "@/platform";
-import { useMusicStore, useStatusStore } from "@/stores";
-const musicStore = useMusicStore();
+import { useStatusStore } from "@/stores";
 const statusStore = useStatusStore();
 
 const { t } = useI18n();
@@ -131,7 +133,8 @@ const setPureLyricMode = () => {
       }
     }
   }
-  .fullscreen-button {
+  .fullscreen-button,
+  .pure-lyric-button {
     padding: 0;
     border: 0;
     background: transparent;

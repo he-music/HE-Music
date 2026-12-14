@@ -4,97 +4,108 @@
     role="toolbar"
     :aria-label="t('lyricToolbar.label')"
   >
-    <button
-      v-if="canSearch"
-      type="button"
-      class="menu-icon"
-      :disabled="restoring"
-      :aria-label="t('lyricSearch.replace')"
-      :title="t('lyricSearch.replace')"
-      aria-haspopup="dialog"
-      @click="
-        emit('close');
-        emit('search');
-      "
-    >
-      <SvgIcon name="Search" />
-    </button>
-    <button
-      v-if="hasManual"
-      type="button"
-      class="menu-icon"
-      :disabled="restoring"
-      :aria-label="t('lyricSearch.restore')"
-      :title="t('lyricSearch.restore')"
-      @click="
-        emit('close');
-        emit('restore');
-      "
-    >
-      <SvgIcon name="Refresh" />
-    </button>
-    <button
-      type="button"
-      class="menu-icon"
-      :aria-label="t('common.copy_lyrics')"
-      @click="openCopyLyrics"
-    >
-      <SvgIcon name="Copy" />
-    </button>
-    <div class="divider" />
-    <button
-      type="button"
-      class="menu-icon"
-      :aria-label="t('lyricToolbar.delay')"
-      @click="changeOffset(-500)"
-    >
-      <SvgIcon name="Replay5" />
-    </button>
-    <n-popover
-      class="player"
-      trigger="click"
-      :placement="compact ? 'bottom' : 'left'"
-      style="padding: 8px"
-    >
-      <template #trigger>
-        <button type="button" class="time" :aria-label="t('lyricToolbar.offset')">
-          {{ currentTimeOffsetValue }}
+    <template v-if="versionOptions.length">
+      <div v-if="compact" class="version-actions">
+        <button
+          v-for="option in versionOptions"
+          :key="option.key"
+          type="button"
+          :disabled="restoring"
+          :aria-haspopup="option.key === 'search' ? 'dialog' : undefined"
+          @click="selectVersionAction(option.key)"
+        >
+          {{ option.label }}
         </button>
-      </template>
-      <n-flex class="offset-menu" :size="4" vertical>
-        <span class="title">{{ t("lyricToolbar.offset") }}</span>
-        <span class="tip">{{ t("lyricToolbar.offsetHint") }}</span>
-        <n-input-number
-          v-model:value="offsetMilliseconds"
-          class="offset-input"
-          :precision="0"
-          :step="100"
-          placeholder="0"
-          size="small"
+      </div>
+      <n-dropdown
+        v-else
+        :show="versionMenuShow"
+        class="player"
+        trigger="click"
+        placement="left-start"
+        :options="versionOptions"
+        @update:show="setVersionMenuShow"
+        @select="selectVersionAction"
+      >
+        <button
+          ref="versionTrigger"
+          type="button"
+          class="menu-icon"
+          :disabled="restoring"
+          :aria-label="t('lyricToolbar.versions')"
+          :title="t('lyricToolbar.versions')"
+          aria-haspopup="menu"
+          :aria-expanded="versionMenuShow"
+          @keydown.esc="closeVersionMenu"
         >
-          <template #suffix>ms</template>
-        </n-input-number>
-        <n-button
-          :disabled="offsetMilliseconds === 0"
-          class="player"
-          size="small"
-          secondary
-          strong
-          @click="resetOffset"
-        >
-          {{ t("lyricToolbar.reset") }}
-        </n-button>
-      </n-flex>
-    </n-popover>
-    <button
-      type="button"
-      class="menu-icon"
-      :aria-label="t('lyricToolbar.advance')"
-      @click="changeOffset(500)"
-    >
-      <SvgIcon name="Forward5" />
-    </button>
-    <div class="divider" />
+          <SvgIcon name="Lyrics" />
+        </button>
+      </n-dropdown>
+    </template>
+    <template v-if="hasLyrics">
+      <button
+        type="button"
+        class="menu-icon"
+        :aria-label="t('common.copy_lyrics')"
+        @click="openCopyLyrics"
+      >
+        <SvgIcon name="Copy" />
+      </button>
+      <div class="divider" />
+      <button
+        type="button"
+        class="menu-icon"
+        :aria-label="t('lyricToolbar.delay')"
+        @click="changeOffset(-500)"
+      >
+        <SvgIcon name="Replay5" />
+      </button>
+      <n-popover
+        class="player"
+        trigger="click"
+        :placement="compact ? 'bottom' : 'left'"
+        style="padding: 8px"
+      >
+        <template #trigger>
+          <button type="button" class="time" :aria-label="t('lyricToolbar.offset')">
+            {{ currentTimeOffsetValue }}
+          </button>
+        </template>
+        <n-flex class="offset-menu" :size="4" vertical>
+          <span class="title">{{ t("lyricToolbar.offset") }}</span>
+          <span class="tip">{{ t("lyricToolbar.offsetHint") }}</span>
+          <n-input-number
+            v-model:value="offsetMilliseconds"
+            class="offset-input"
+            :precision="0"
+            :step="100"
+            placeholder="0"
+            size="small"
+          >
+            <template #suffix>ms</template>
+          </n-input-number>
+          <n-button
+            :disabled="offsetMilliseconds === 0"
+            class="player"
+            size="small"
+            secondary
+            strong
+            @click="resetOffset"
+          >
+            {{ t("lyricToolbar.reset") }}
+          </n-button>
+        </n-flex>
+      </n-popover>
+      <button
+        type="button"
+        class="menu-icon"
+        :aria-label="t('lyricToolbar.advance')"
+        @click="changeOffset(500)"
+      >
+        <SvgIcon name="Forward5" />
+      </button>
+      <div class="divider" />
+    </template>
     <button
       type="button"
       class="menu-icon"
@@ -148,17 +159,45 @@ import { openSetting, openCopyLyrics } from "@/utils/modal";
 import PlayerStylePanel from "../PlayerStylePanel.vue";
 import router from "@/router";
 
-const props = defineProps<{
-  compact?: boolean;
-  canSearch?: boolean;
-  hasManual?: boolean;
-  restoring?: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    compact?: boolean;
+    hasLyrics?: boolean;
+    canSearch?: boolean;
+    hasManual?: boolean;
+    restoring?: boolean;
+  }>(),
+  { hasLyrics: true },
+);
 const emit = defineEmits<{ close: []; style: []; search: []; restore: [] }>();
 const musicStore = useMusicStore();
 const statusStore = useStatusStore();
 const { t } = useI18n();
 const styleMenuShow = ref(false);
+const versionMenuShow = ref(false);
+const versionTrigger = ref<HTMLButtonElement>();
+const versionOptions = computed(() => {
+  const options: { key: "search" | "restore"; label: string }[] = [];
+  if (props.canSearch) options.push({ key: "search", label: t("lyricSearch.title") });
+  if (props.hasManual) options.push({ key: "restore", label: t("lyricSearch.restore") });
+  return options;
+});
+const setVersionMenuShow = (show: boolean) => {
+  versionMenuShow.value = show;
+  if (show) versionTrigger.value?.focus();
+};
+const closeVersionMenu = (event: KeyboardEvent) => {
+  if (!versionMenuShow.value) return;
+  event.stopPropagation();
+  versionMenuShow.value = false;
+};
+const selectVersionAction = (key: string | number) => {
+  if (props.restoring) return;
+  versionMenuShow.value = false;
+  emit("close");
+  if (key === "search") emit("search");
+  else if (key === "restore") emit("restore");
+};
 const currentSong = computed(() => musicStore.playSong);
 const currentTimeOffsetValue = computed(() => {
   const offset = statusStore.getSongOffset(currentSong.value);
@@ -285,6 +324,22 @@ const openLyricSetting = () => {
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
     opacity: 1;
     gap: 0;
+    .version-actions {
+      display: grid;
+      flex: 0 0 100%;
+      border-bottom: 1px solid rgba(var(--main-cover-color), 0.12);
+      button {
+        min-height: 44px;
+        padding: 6px 12px;
+        border: 0;
+        border-radius: 8px;
+        text-align: start;
+        background: transparent;
+        &:active {
+          background: rgba(var(--main-cover-color), 0.12);
+        }
+      }
+    }
     .divider {
       display: none;
     }
