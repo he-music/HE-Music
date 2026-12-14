@@ -77,18 +77,17 @@ const { canSearch, hasManual, restoring, search, restore } = useManualLyricActio
     }
   }
   .search-action {
-    padding: 0 16px;
-    border: 1px solid rgba(var(--main-cover-color), 0.28);
+    padding: 0 17px;
     border-radius: 8px;
-    background: rgba(var(--main-cover-color), 0.2);
+    background: transparent;
     font-weight: 600;
     @media (hover: hover) and (pointer: fine) {
       &:enabled:hover {
-        background: rgba(var(--main-cover-color), 0.28);
+        background: rgba(var(--main-cover-color), 0.12);
       }
     }
     &:enabled:active {
-      background: rgba(var(--main-cover-color), 0.36);
+      background: rgba(var(--main-cover-color), 0.2);
     }
   }
 }
