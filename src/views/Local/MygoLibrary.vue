@@ -58,7 +58,7 @@
           </n-button>
         </n-dropdown>
       </n-flex>
-      <n-flex class="right" justify="end">
+      <n-flex class="right" vertical>
         <n-input
           v-model:value="query"
           data-library-filter
@@ -281,15 +281,22 @@ const moreOptions = computed<DropdownOption[]>(() => [
     .more {
       width: 40px;
     }
+    .right {
+      --search-focus-width: 200px;
+      min-width: min(var(--search-focus-width), 100%);
+      max-width: 100%;
+    }
     .search {
+      align-self: flex-end;
       height: 40px;
       width: 130px;
+      max-width: 100%;
       display: flex;
       align-items: center;
       border-radius: 25px;
       transition: all 0.3s var(--n-bezier);
       &.n-input--focus {
-        width: 200px;
+        width: var(--search-focus-width);
       }
     }
   }
