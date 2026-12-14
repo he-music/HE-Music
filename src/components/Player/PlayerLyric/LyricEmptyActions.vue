@@ -6,6 +6,7 @@
     <button
       v-if="canSearch"
       type="button"
+      class="search-action"
       aria-haspopup="dialog"
       :disabled="restoring"
       @click="search"
@@ -58,9 +59,36 @@ const { canSearch, hasManual, restoring, search, restore } = useManualLyricActio
     color: inherit;
     font: inherit;
     cursor: pointer;
+    @media (hover: hover) and (pointer: fine) {
+      &:enabled:hover {
+        background: rgba(var(--main-cover-color), 0.16);
+      }
+    }
+    &:enabled:active {
+      background: rgba(var(--main-cover-color), 0.24);
+    }
+    &:disabled {
+      opacity: 0.6;
+      cursor: default;
+    }
     &:focus-visible {
       outline: 2px solid currentColor;
       outline-offset: 2px;
+    }
+  }
+  .search-action {
+    padding: 0 16px;
+    border: 1px solid rgba(var(--main-cover-color), 0.28);
+    border-radius: 8px;
+    background: rgba(var(--main-cover-color), 0.2);
+    font-weight: 600;
+    @media (hover: hover) and (pointer: fine) {
+      &:enabled:hover {
+        background: rgba(var(--main-cover-color), 0.28);
+      }
+    }
+    &:enabled:active {
+      background: rgba(var(--main-cover-color), 0.36);
     }
   }
 }

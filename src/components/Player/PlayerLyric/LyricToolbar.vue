@@ -4,21 +4,9 @@
     role="toolbar"
     :aria-label="t('lyricToolbar.label')"
   >
-    <template v-if="versionOptions.length">
-      <div v-if="compact" class="version-actions">
-        <button
-          v-for="option in versionOptions"
-          :key="option.key"
-          type="button"
-          :disabled="restoring"
-          :aria-haspopup="option.key === 'search' ? 'dialog' : undefined"
-          @click="selectVersionAction(option.key)"
-        >
-          {{ option.label }}
-        </button>
-      </div>
+    <div v-if="versionOptions.length" class="version-actions">
       <n-dropdown
-        v-else
+        v-if="!compact && versionOptions.length > 1"
         :show="versionMenuShow"
         class="player"
         trigger="click"
@@ -30,7 +18,7 @@
         <button
           ref="versionTrigger"
           type="button"
-          class="menu-icon"
+          class="menu-icon version-button"
           :disabled="restoring"
           :aria-label="t('lyricToolbar.versions')"
           :title="t('lyricToolbar.versions')"
@@ -38,10 +26,32 @@
           :aria-expanded="versionMenuShow"
           @keydown.esc="closeVersionMenu"
         >
-          <SvgIcon name="Lyrics" />
+          <SvgIcon name="Search" aria-hidden="true" />
+          <SvgIcon class="version-chevron" name="Down" :size="10" aria-hidden="true" />
         </button>
       </n-dropdown>
-    </template>
+      <template v-else>
+        <button
+          v-for="option in versionOptions"
+          :key="option.key"
+          type="button"
+          class="version-button"
+          :class="{ 'menu-icon': !compact }"
+          :disabled="restoring"
+          :aria-label="compact ? undefined : option.label"
+          :title="compact ? undefined : option.label"
+          :aria-haspopup="option.key === 'search' ? 'dialog' : undefined"
+          @click="selectVersionAction(option.key)"
+        >
+          <template v-if="compact">{{ option.label }}</template>
+          <SvgIcon
+            v-else
+            :name="option.key === 'search' ? 'Search' : 'Refresh'"
+            aria-hidden="true"
+          />
+        </button>
+      </template>
+    </div>
     <template v-if="hasLyrics">
       <button
         type="button"
@@ -152,7 +162,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useMusicStore, useStatusStore } from "@/stores";
 import { openSetting, openCopyLyrics } from "@/utils/modal";
@@ -182,6 +192,12 @@ const versionOptions = computed(() => {
   if (props.hasManual) options.push({ key: "restore", label: t("lyricSearch.restore") });
   return options;
 });
+watch(
+  () => !props.compact && versionOptions.value.length > 1,
+  (hasMenu) => {
+    if (!hasMenu) versionMenuShow.value = false;
+  },
+);
 const setVersionMenuShow = (show: boolean) => {
   versionMenuShow.value = show;
   if (show) versionTrigger.value?.focus();
@@ -235,13 +251,28 @@ const openLyricSetting = () => {
   width: 80px;
   padding: 12px 0;
   transform: translateY(-50%);
-  opacity: 0;
-  transition: opacity 0.3s;
 
-  &:focus-within {
-    pointer-events: auto;
-    &.show {
-      opacity: 1;
+  &:not(.compact) {
+    > :not(.version-actions) {
+      pointer-events: var(--lyric-tools-events, none);
+      opacity: var(--lyric-tools-opacity, 0);
+      transition: opacity 0.3s;
+    }
+    &.show:focus-within {
+      --lyric-tools-events: auto;
+      --lyric-tools-opacity: 1;
+    }
+    .version-actions {
+      visibility: hidden;
+    }
+    &.show .version-actions,
+    .version-actions:has(.version-button[aria-expanded="true"]) {
+      visibility: visible;
+      pointer-events: auto;
+    }
+    @media (hover: none), (any-pointer: coarse) {
+      --lyric-tools-events: auto;
+      --lyric-tools-opacity: 0.8;
     }
   }
   .divider {
@@ -286,6 +317,22 @@ const openLyricSetting = () => {
       transform: scale(1);
     }
   }
+  .menu-icon.version-button {
+    position: relative;
+    .version-chevron {
+      position: absolute;
+      right: 2px;
+      bottom: 2px;
+    }
+    &[aria-expanded="true"] {
+      background-color: rgba(var(--main-cover-color), 0.14);
+    }
+    &:disabled {
+      opacity: 0.6;
+      cursor: default;
+      transform: none;
+    }
+  }
   .time {
     width: 40px;
     margin: 8px 0;
@@ -303,10 +350,6 @@ const openLyricSetting = () => {
       margin-left: 2px;
     }
   }
-  @media (hover: none), (any-pointer: coarse) {
-    pointer-events: auto;
-    opacity: 0.8;
-  }
   &.compact {
     position: static;
     transform: none;
@@ -322,7 +365,6 @@ const openLyricSetting = () => {
     border-radius: 12px;
     background: rgba(28, 28, 30, 0.96);
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
-    opacity: 1;
     gap: 0;
     .version-actions {
       display: grid;

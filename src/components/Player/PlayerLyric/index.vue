@@ -215,11 +215,9 @@ const lyricClock = { time: playSeek };
   }
   @media (hover: hover) and (pointer: fine) {
     &:hover {
-      :deep(.lyric-menu) {
-        pointer-events: auto;
-        &.show {
-          opacity: 0.6;
-        }
+      :deep(.lyric-menu.show) {
+        --lyric-tools-events: auto;
+        --lyric-tools-opacity: 0.6;
       }
     }
   }
