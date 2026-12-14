@@ -434,6 +434,13 @@ export interface MiniPlayerView {
   playback: MiniPlayerSnapshot;
 }
 
+export interface MpvEqualizerBand {
+  type: string;
+  frequency: number;
+  gain: number;
+  q: number;
+}
+
 export interface MpvEvent {
   type: MpvEventType;
   snapshot: MpvSnapshot;
@@ -475,6 +482,7 @@ export interface MpvSnapshot {
   source: string;
   device: string;
   error: MpvFailure | null;
+  supportsEqualizer: boolean;
 }
 
 /** 原生协议使用封闭字符串类型，生成绑定会保留这些状态、事件和错误分类。 */
@@ -955,6 +963,8 @@ export const MpvPlayback = {
   pause: bind<[number, number], void>("MpvPlayback.Pause", (lifecycle: number, session: number) => [lifecycle, session]),
   play: bind<[number, number], void>("MpvPlayback.Play", (lifecycle: number, session: number) => [lifecycle, session]),
   seek: bind<[number, number, number], void>("MpvPlayback.Seek", (lifecycle: number, session: number, seconds: number) => [lifecycle, session, seconds]),
+  /** 均衡器属于播放器实例，切歌不需要重新挂载滤镜。 */
+  setEqualizer: bind<[number, MpvEqualizerBand[], number], void>("MpvPlayback.SetEqualizer", (lifecycle: number, bands: MpvEqualizerBand[], preampDb: number) => [lifecycle, bands, preampDb]),
   setOutputDevice: bind<[number, string], void>("MpvPlayback.SetOutputDevice", (lifecycle: number, device: string) => [lifecycle, device]),
   setRate: bind<[number, number, number], void>("MpvPlayback.SetRate", (lifecycle: number, session: number, value: number) => [lifecycle, session, value]),
   setReplayGainDb: bind<[number, number, number], void>("MpvPlayback.SetReplayGainDb", (lifecycle: number, session: number, db: number) => [lifecycle, session, db]),

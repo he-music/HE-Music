@@ -125,7 +125,8 @@ import {
   equalizerMaxPreamp,
   equalizerMinFrequency,
   clampEqualizerPreamp,
-  previewCalibration,
+  graphicEqualizerFilters,
+  previewEqualizer,
 } from "@/core/audio-player/equalizer";
 import { equalizerPresets } from "@/core/audio-player/equalizerPresets";
 import { platform } from "@/platform";
@@ -151,13 +152,18 @@ const preampDb = computed(() => clampEqualizerPreamp(statusStore.eqPreamp));
 const viewMode = ref(statusStore.eqMode);
 const calibration = computed(() => statusStore.eqCalibration);
 const calibrationPreview = computed(() =>
-  calibration.value ? previewCalibration(calibration.value) : undefined,
+  calibration.value ? previewEqualizer(calibration.value.filters) : undefined,
+);
+const graphicPreview = computed(() =>
+  audioProcessingAvailable.value
+    ? previewEqualizer(graphicEqualizerFilters(bands.value))
+    : undefined,
 );
 const response = computed(() => {
   if (viewMode.value !== statusStore.eqMode) return;
   return (
     audioManager.equalizerResponse.value ??
-    (viewMode.value === "calibration" ? calibrationPreview.value : undefined)
+    (viewMode.value === "calibration" ? calibrationPreview.value : graphicPreview.value)
   );
 });
 const responseCanvas = ref<HTMLCanvasElement>();

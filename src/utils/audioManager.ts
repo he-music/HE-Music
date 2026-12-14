@@ -54,6 +54,8 @@ export class AudioManager {
   private pendingSwitches = 0;
   private eventRevision = 0;
   private replayGainEnabled = false;
+  private equalizerSettings?:
+    { gains: readonly number[]; preampDb?: number } | EqualizerCalibration;
 
   constructor(private engine: IPlaybackEngine = createBrowserPlaybackEngine()) {
     this.unsubscribe = engine.onEvent((event) => {
@@ -67,6 +69,7 @@ export class AudioManager {
     const switchEngine = async () => {
       if (this.engine.id === id) {
         await this.engine.init();
+        this.syncCapabilities();
         return;
       }
       ++this.eventRevision;
@@ -86,6 +89,8 @@ export class AudioManager {
       });
       this.syncCapabilities();
       await engine.init();
+      this.applyEqualizer();
+      this.syncCapabilities();
       await engine.setReplayGainEnabled(this.replayGainEnabled);
     };
     const result = this.switchTail.then(switchEngine).finally(() => {
@@ -94,8 +99,9 @@ export class AudioManager {
     this.switchTail = result.catch(() => undefined);
     return result;
   }
-  public init(): Promise<void> {
-    return this.engine.init();
+  public async init(): Promise<void> {
+    await this.engine.init();
+    this.syncCapabilities();
   }
 
   public async destroy(): Promise<void> {
@@ -175,13 +181,22 @@ export class AudioManager {
   }
 
   public setEqualizerGains(gains: readonly number[], preampDb?: number): void {
-    this.engine.setEqualizerGains?.(gains, preampDb);
+    this.equalizerSettings = { gains: [...gains], preampDb };
+    this.applyEqualizer();
     this.syncEqualizerResponse();
   }
 
   public setEqualizerCalibration(calibration: EqualizerCalibration): void {
-    this.engine.setEqualizerCalibration?.(calibration);
+    this.equalizerSettings = calibration;
+    this.applyEqualizer();
     this.syncEqualizerResponse();
+  }
+
+  private applyEqualizer(): void {
+    const settings = this.equalizerSettings;
+    if (!settings) return;
+    if ("gains" in settings) this.engine.setEqualizerGains?.(settings.gains, settings.preampDb);
+    else this.engine.setEqualizerCalibration?.(settings);
   }
 
   public getFilterGains(): number[] {
@@ -325,7 +340,7 @@ export class AudioManager {
     ) {
       playbackCapabilities.value = next;
     }
-    audioProcessingAvailable.value = next.supportsEqualizer && next.supportsSpectrum;
+    audioProcessingAvailable.value = next.supportsEqualizer;
   }
 
   private syncEqualizerResponse(): void {

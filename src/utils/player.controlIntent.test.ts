@@ -385,6 +385,7 @@ function mpvProvider() {
     source: "",
     device: "auto",
     error: null,
+    supportsEqualizer: false,
   };
   let listener: ((event: MpvEvent) => void) | undefined;
   const emit = (type: MpvEvent["type"], patch: Partial<MpvSnapshot>) =>
@@ -395,7 +396,6 @@ function mpvProvider() {
     capabilities: {
       supportsRate: true,
       supportsSinkId: true,
-      supportsEqualizer: false,
       supportsSpectrum: false,
       supportsFade: false,
     },
@@ -431,6 +431,7 @@ function mpvProvider() {
     }),
     setVolume: vi.fn(async () => {}),
     setReplayGainDb: vi.fn(async () => {}),
+    setEqualizer: vi.fn(async () => {}),
     setRate: vi.fn(async () => {}),
     setOutputDevice: vi.fn(async () => {}),
     getOutputDevices: vi.fn(async () => []),
@@ -643,13 +644,13 @@ describe("real Player + MpvPlaybackEngine errors", () => {
         source: "",
         device: "auto",
         error: null,
+        supportsEqualizer: false,
       };
       const next = () => (snapshot = { ...snapshot, sequence: snapshot.sequence + 1 });
       const provider: PlatformMpvPlayback = {
         capabilities: {
           supportsRate: true,
           supportsSinkId: true,
-          supportsEqualizer: false,
           supportsSpectrum: false,
           supportsFade: false,
         },
@@ -664,6 +665,7 @@ describe("real Player + MpvPlaybackEngine errors", () => {
         seek: vi.fn(async () => {}),
         setVolume: vi.fn(async () => {}),
         setReplayGainDb: vi.fn(async () => {}),
+        setEqualizer: vi.fn(async () => {}),
         setRate: vi.fn(async () => {}),
         setOutputDevice: vi.fn(async () => {}),
         getOutputDevices: vi.fn(async () => []),

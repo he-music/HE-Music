@@ -18,6 +18,7 @@ const snapshot = (lifecycle = 1, session = 1, sequence = 1): MpvSnapshot => ({
   source: "synthetic",
   device: "auto",
   error: null,
+  supportsEqualizer: false,
 });
 
 function fixture() {
@@ -31,6 +32,7 @@ function fixture() {
     seek: vi.fn(async () => {}),
     setVolume: vi.fn(async () => {}),
     setReplayGainDb: vi.fn(async () => {}),
+    setEqualizer: vi.fn(async () => {}),
     setRate: vi.fn(async () => {}),
     getOutputDevices: vi.fn(async () => []),
     setOutputDevice: vi.fn(async () => {}),
@@ -69,7 +71,6 @@ describe("mpvPlayback 平台 provider", () => {
     expect(provider.capabilities).toEqual({
       supportsRate: true,
       supportsSinkId: true,
-      supportsEqualizer: false,
       supportsSpectrum: false,
       supportsFade: false,
     });

@@ -337,3 +337,153 @@ func TestMpvBundledReloadAfterEOFAndHTTPFailure(t *testing.T) {
 		wait(t, MpvStatePlaying, func(value MpvSnapshot) bool { return value.Error == nil && value.Position > 0.1 })
 	})
 }
+
+func TestMpvBundledEqualizerPCM(t *testing.T) {
+	api := mpvIntegrationLibrary(t)
+	dir := t.TempDir()
+	input := filepath.Join(dir, "tone.wav")
+	generate := exec.CommandContext(t.Context(), "ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=1000:sample_rate=48000:duration=1", input)
+	if output, err := generate.CombinedOutput(); err != nil {
+		t.Fatalf("生成测试音频: %v\n%s", err, output)
+	}
+	measure := func(output string, bands []MpvEqualizerBand) float64 {
+		t.Helper()
+		handle := api.create()
+		if handle == 0 {
+			t.Fatal("真实 libmpv 创建失败")
+		}
+		defer api.terminateDestroy(handle)
+		for key, value := range map[string]string{
+			"config": "no", "load-scripts": "no", "video": "no", "terminal": "no", "ao": "pcm",
+			"ao-pcm-file": output, "ao-pcm-waveheader": "no", "audio-format": "s16", "audio-samplerate": "48000",
+		} {
+			requireTestNoError(t, mpvResult(key, api.setOptionString(handle, key, value)))
+		}
+		requireTestNoError(t, mpvResult("initialize", api.initialize(handle)))
+		if !api.supportsEqualizer(handle) {
+			t.Skip("指定的 libmpv 不含随包均衡器")
+		}
+		graph, err := mpvEqualizerGraph(bands, 0)
+		requireTestNoError(t, err)
+		requireTestNoError(t, mpvResult("af", api.setPropertyString(handle, "af", graph)))
+		requireTestNoError(t, api.run(handle, "loadfile", input))
+		deadline := time.Now().Add(8 * time.Second)
+		for time.Now().Before(deadline) {
+			event := api.waitEvent(handle, 0.05)
+			if event != nil && event.id == 7 { // MPV_EVENT_END_FILE
+				pcm, err := os.ReadFile(output)
+				requireTestNoError(t, err)
+				if len(pcm) < 48000 || len(pcm)%2 != 0 {
+					t.Fatalf("PCM 输出长度异常: %d", len(pcm))
+				}
+				// 忽略开头和结尾，测量滤镜达到稳态后的增益。
+				start, end := len(pcm)/4&^1, len(pcm)*3/4&^1
+				var power float64
+				for index := start; index < end; index += 2 {
+					sample := float64(int16(binary.NativeEndian.Uint16(pcm[index:])))
+					power += sample * sample
+				}
+				return power / float64((end-start)/2)
+			}
+		}
+		t.Fatal("等待 PCM 输出超时")
+		return 0
+	}
+	flat := measure(filepath.Join(dir, "flat.pcm"), nil)
+	boost := measure(filepath.Join(dir, "boost.pcm"), []MpvEqualizerBand{{Type: "PK", Frequency: 1000, Gain: 6, Q: math.Sqrt2}})
+	db := 10 * math.Log10(boost/flat)
+	if !(math.Abs(db-6) < 0.05) {
+		t.Fatalf("1 kHz 设为 +6 dB，实际增益 %f dB", db)
+	}
+	t.Logf("1 kHz 实测增益 %.3f dB", db)
+}
+
+func TestMpvBundledAC4Equalizer(t *testing.T) {
+	input := os.Getenv("MPV_INTEGRATION_AC4_FILES")
+	if input == "" {
+		t.Skip("未指定 MPV_INTEGRATION_AC4_FILES，跳过 MP4 内 AC-4 验证")
+	}
+	tracks := filepath.SplitList(input)
+	for _, track := range tracks {
+		info, err := os.Stat(track)
+		requireTestNoError(t, err)
+		if !info.Mode().IsRegular() {
+			t.Fatalf("AC-4 测试音频不是普通文件: %s", track)
+		}
+	}
+	api := mpvIntegrationLibrary(t)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		index, err := strconv.Atoi(strings.TrimPrefix(r.URL.Path, "/"))
+		if err != nil || index < 0 || index >= len(tracks) {
+			http.NotFound(w, r)
+			return
+		}
+		http.ServeFile(w, r, tracks[index])
+	}))
+	t.Cleanup(upstream.Close)
+	prefix, err := newDirectoryToken()
+	requireTestNoError(t, err)
+	gateway := &NetworkGateway{prefix: "/" + prefix, media: newDesktopGatewayClient()}
+	server := httptest.NewUnstartedServer(http.HandlerFunc(gateway.serveHTTP))
+	gateway.host = server.Listener.Addr().String()
+	server.Start()
+	t.Cleanup(server.Close)
+	p := &MpvPlayback{checkOwner: func(ctx context.Context) error { return ctx.Err() }}
+	p.createResource = func(ctx, owner context.Context, request MpvLoadRequest) (*mpvResource, error) {
+		return mpvResources.create(ctx, owner, nil, gateway, request)
+	}
+	ctx := t.Context()
+	s := &p.session
+	s.mu.Lock()
+	err = s.initializeLocked(ctx, api, "null")
+	initial := s.snapshot
+	s.mu.Unlock()
+	requireTestNoError(t, err)
+	t.Cleanup(func() { s.mu.Lock(); s.destroyLocked(); s.mu.Unlock() })
+	if !initial.SupportsEqualizer {
+		t.Fatal("AC-4 候选库未报告均衡器能力")
+	}
+	wait := func(session uint64, match func(MpvSnapshot) bool) MpvSnapshot {
+		t.Helper()
+		var snapshot MpvSnapshot
+		deadline := time.Now().Add(8 * time.Second)
+		for time.Now().Before(deadline) {
+			snapshot, err = p.Snapshot(ctx, initial.Lifecycle)
+			requireTestNoError(t, err)
+			if snapshot.Session == session && snapshot.Error != nil {
+				t.Fatalf("AC-4 播放失败: %v", snapshot.Error)
+			}
+			if snapshot.Session == session && match(snapshot) {
+				return snapshot
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		t.Fatalf("AC-4 播放超时: %+v", snapshot)
+		return MpvSnapshot{}
+	}
+	bands := []MpvEqualizerBand{{Type: "PK", Frequency: 1000, Gain: 6, Q: math.Sqrt2}}
+	requireTestNoError(t, p.SetEqualizer(ctx, initial.Lifecycle, bands, -3))
+	var session uint64
+	for index := range tracks {
+		loaded, err := p.Load(ctx, initial.Lifecycle, MpvLoadRequest{
+			URL: server.URL + gateway.prefix + "/__proxy/" + upstream.URL + "/" + strconv.Itoa(index), Format: "mp4",
+		})
+		requireTestNoError(t, err)
+		if loaded.Session <= session {
+			t.Fatal("切歌未切换到新音源代次")
+		}
+		session = loaded.Session
+		ready := wait(session, func(v MpvSnapshot) bool { return v.State == MpvStatePaused && v.Duration > 1 })
+		requireTestNoError(t, p.Play(ctx, initial.Lifecycle, session))
+		wait(session, func(v MpvSnapshot) bool { return v.State == MpvStatePlaying && v.Position > 0.15 })
+		seek := ready.Duration / 2
+		requireTestNoError(t, p.Seek(ctx, initial.Lifecycle, session, seek))
+		wait(session, func(v MpvSnapshot) bool {
+			return v.State == MpvStatePlaying && v.Position > seek && v.Position-seek < 0.25
+		})
+	}
+	requireTestNoError(t, p.SetEqualizer(ctx, initial.Lifecycle, nil, 0))
+	last := wait(session, func(v MpvSnapshot) bool { return v.State == MpvStatePlaying })
+	requireTestNoError(t, p.Seek(ctx, initial.Lifecycle, session, last.Duration-0.5))
+	wait(session, func(v MpvSnapshot) bool { return v.State == MpvStateEnded })
+}

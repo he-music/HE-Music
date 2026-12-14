@@ -15,6 +15,7 @@ function setup() {
     source: "",
     device: "auto",
     error: null,
+    supportsEqualizer: true,
   };
   let listener: ((event: MpvEvent) => void) | undefined;
   const next = (patch: Partial<MpvSnapshot> = {}) =>
@@ -25,7 +26,6 @@ function setup() {
     capabilities: {
       supportsRate: true,
       supportsSinkId: true,
-      supportsEqualizer: false,
       supportsSpectrum: false,
       supportsFade: false,
     },
@@ -53,6 +53,7 @@ function setup() {
     }),
     setVolume: vi.fn(async () => {}),
     setReplayGainDb: vi.fn(async () => {}),
+    setEqualizer: vi.fn(async () => {}),
     setRate: vi.fn(async () => {}),
     getOutputDevices: vi.fn(async () => [{ id: "auto", label: "Default", available: true }]),
     setOutputDevice: vi.fn(async () => {}),
@@ -81,6 +82,27 @@ function deferred<T>() {
 }
 
 describe("MpvPlaybackEngine", () => {
+  it("在同一生命周期内保留均衡器，关闭时清空滤镜", async () => {
+    const { engine, provider } = setup();
+    expect(engine.capabilities.supportsEqualizer).toBe(false);
+    await engine.init();
+    expect(engine.capabilities.supportsEqualizer).toBe(true);
+    expect(engine.capabilities.supportsSpectrum).toBe(false);
+
+    const gains = Array.from({ length: 10 }, (_, index) => (index === 5 ? 6 : 0));
+    engine.setEqualizerGains(gains, -3);
+    await engine.play("first", { autoPlay: false });
+    expect(provider.setEqualizer).toHaveBeenLastCalledWith(
+      1,
+      [{ type: "PK", frequency: 1000, gain: 6, q: Math.SQRT2 }],
+      -3,
+    );
+    engine.setEqualizerGains(gains, -3);
+    await engine.play("second", { autoPlay: false });
+    expect(provider.setEqualizer).toHaveBeenCalledTimes(1);
+    engine.setEqualizerGains([]);
+    await vi.waitFor(() => expect(provider.setEqualizer).toHaveBeenLastCalledWith(1, [], 0));
+  });
   it("先暂停加载、恢复音量倍速，再播放；高频 getter 不调用 Go", async () => {
     const { engine, provider } = setup();
     await engine.setVolume(0.4);

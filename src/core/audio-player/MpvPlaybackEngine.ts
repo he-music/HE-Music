@@ -1,4 +1,7 @@
 import type { PlatformMpvPlayback, MpvSnapshot, MpvEvent } from "@/platform/mpvPlayback";
+import type { AutoEqFilter } from "./autoEq";
+import type { EqualizerCalibration } from "./equalizerCalibration";
+import { clampEqualizerPreamp, graphicEqualizerFilters } from "./equalizer";
 import { trackReplayGainDb } from "@/utils/replayGain";
 import { MpvPlaybackClock } from "./MpvPlaybackClock";
 import {
@@ -13,13 +16,12 @@ import {
 /** 单一原生实例；源命令串行发送，播放意图独立于异步源所有权。 */
 export class MpvPlaybackEngine implements IPlaybackEngine {
   readonly id = PLAYBACK_ENGINE_ID.MPV;
-  readonly capabilities = {
-    supportsRate: true,
-    supportsSinkId: true,
-    supportsEqualizer: false,
-    supportsSpectrum: false,
-    supportsFade: false,
-  };
+  get capabilities() {
+    return {
+      ...this.provider.capabilities,
+      supportsEqualizer: this.snapshot?.supportsEqualizer === true,
+    };
+  }
   private snapshot?: MpvSnapshot;
   // 命令快照可先于原生事件返回；业务通知单独去重，不能被状态校正吞掉。
   private readonly eventSequences = new Map<MpvEvent["type"], number>();
@@ -39,6 +41,8 @@ export class MpvPlaybackEngine implements IPlaybackEngine {
   private replayGainEnabled = false;
   private sourceReplayGainDb = 0;
   private appliedReplayGainDb = 0;
+  private pendingEqualizer?: { bands: AutoEqFilter[]; preampDb: number };
+  private appliedEqualizer = "";
   private rate = 1;
   private failure?: PlaybackError;
   private destroyed = false;
@@ -190,6 +194,36 @@ export class MpvPlaybackEngine implements IPlaybackEngine {
   getVolume() {
     return this.volume;
   }
+  setEqualizerGains(gains: readonly number[], preampDb = 0): void {
+    this.setEqualizer(
+      graphicEqualizerFilters(gains),
+      gains.length ? clampEqualizerPreamp(preampDb) : 0,
+    );
+  }
+
+  setEqualizerCalibration({ profile, enabled }: EqualizerCalibration): void {
+    this.setEqualizer(
+      enabled ? profile.filters.filter(({ gain }) => gain !== 0) : [],
+      enabled ? profile.preampDb : 0,
+    );
+  }
+
+  private setEqualizer(bands: AutoEqFilter[], preampDb: number): void {
+    const settings = { bands, preampDb };
+    this.pendingEqualizer = settings;
+    void this.enqueue(async () => {
+      if (this.destroyed || this.pendingEqualizer !== settings) return;
+      await this.init();
+      if (!this.snapshot?.supportsEqualizer || this.pendingEqualizer !== settings) return;
+      const key = JSON.stringify(settings);
+      if (key === this.appliedEqualizer) return;
+      await this.provider.setEqualizer(this.snapshot.lifecycle, bands, preampDb);
+      this.appliedEqualizer = key;
+    }).catch((error: unknown) => {
+      if (!this.destroyed) console.error("设置 mpv 均衡器失败", error);
+    });
+  }
+
   async setReplayGainEnabled(enabled: boolean): Promise<void> {
     if (enabled === this.replayGainEnabled) return;
     this.replayGainEnabled = enabled;

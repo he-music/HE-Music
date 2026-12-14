@@ -1,4 +1,4 @@
-import type { AutoEqProfile } from "./autoEq";
+import type { AutoEqFilter } from "./autoEq";
 import { makeCalibrationFilter, type EqualizerCalibration } from "./equalizerCalibration";
 
 export const equalizerFrequencies = [
@@ -24,6 +24,21 @@ export function clampEqualizerPreamp(value: number): number {
     : 0;
 }
 
+export function graphicEqualizerFilters(gains: readonly number[]): AutoEqFilter[] {
+  const filters: AutoEqFilter[] = [];
+  for (const [index, frequency] of equalizerFrequencies.entries()) {
+    const gain = gains[index] ?? 0;
+    if (!Number.isFinite(gain) || gain === 0) continue;
+    filters.push({
+      type: "PK",
+      frequency,
+      gain: Math.max(-equalizerMaxBandGain, Math.min(equalizerMaxBandGain, gain)),
+      q: equalizerQ,
+    });
+  }
+  return filters;
+}
+
 function sampleFrequencies(nyquist: number, extra: readonly number[]) {
   const max = Math.min(equalizerMaxFrequency, nyquist);
   const samples = Array.from({ length: 512 }, (_, index) =>
@@ -35,20 +50,20 @@ function sampleFrequencies(nyquist: number, extra: readonly number[]) {
   return Float32Array.from(samples.sort((a, b) => a - b));
 }
 
-function createCalibrationNodes(context: BaseAudioContext, profile: AutoEqProfile) {
-  return profile.filters
+function createCalibrationNodes(context: BaseAudioContext, filters: readonly AutoEqFilter[]) {
+  return filters
     .filter(({ frequency, gain }) => frequency < context.sampleRate / 2 && gain !== 0)
     .map((filter) => makeCalibrationFilter(context, filter));
 }
 
 function createCalibrationResponse(
   context: BaseAudioContext,
-  profile: AutoEqProfile,
+  filters: readonly AutoEqFilter[],
   nodes: ReturnType<typeof createCalibrationNodes>,
 ): EqualizerResponse {
   const frequencies = sampleFrequencies(
     context.sampleRate / 2,
-    profile.filters.map(({ frequency }) => frequency),
+    filters.map(({ frequency }) => frequency),
   );
   const decibels = new Float32Array(frequencies.length);
   const magnitudes = new Float32Array(frequencies.length);
@@ -62,12 +77,12 @@ function createCalibrationResponse(
   return { frequencies, decibels };
 }
 
-/** 尚未建立播放图时，以 48 kHz 预览，不启动音频输出。 */
-export function previewCalibration(profile: AutoEqProfile): EqualizerResponse | undefined {
+/** 没有浏览器播放图时，以 48 kHz 预览，不启动音频输出。 */
+export function previewEqualizer(filters: readonly AutoEqFilter[]): EqualizerResponse | undefined {
   if (typeof OfflineAudioContext === "undefined") return;
   try {
     const context = new OfflineAudioContext(1, 1, 48000);
-    return createCalibrationResponse(context, profile, createCalibrationNodes(context, profile));
+    return createCalibrationResponse(context, filters, createCalibrationNodes(context, filters));
   } catch {
     return undefined;
   }
@@ -124,7 +139,8 @@ export function createEqualizer(
   function reset() {
     // 跳播后重新创建滤波器，不保留上一个播放位置的滤波历史。
     if (calibration) {
-      if (calibration.enabled) connectPath(createCalibrationNodes(context, calibration.profile));
+      if (calibration.enabled)
+        connectPath(createCalibrationNodes(context, calibration.profile.filters));
       return;
     }
     filters = centers.map((center, index) => {
@@ -173,10 +189,10 @@ export function createEqualizer(
             calibration?.profile === nextCalibration.profile ? calibration.response : undefined;
           const nodes =
             nextCalibration.enabled || !cached
-              ? createCalibrationNodes(context, nextCalibration.profile)
+              ? createCalibrationNodes(context, nextCalibration.profile.filters)
               : [];
           const curve =
-            cached ?? createCalibrationResponse(context, nextCalibration.profile, nodes);
+            cached ?? createCalibrationResponse(context, nextCalibration.profile.filters, nodes);
           connectPath(nextCalibration.enabled ? nodes : []);
           calibration = { ...nextCalibration, response: curve };
           filters = [];

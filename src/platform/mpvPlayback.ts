@@ -1,4 +1,10 @@
-import type { MpvEvent, MpvLoadRequest, MpvOutputDevice, MpvSnapshot } from "./mygo.bindings";
+import type {
+  MpvEqualizerBand,
+  MpvEvent,
+  MpvLoadRequest,
+  MpvOutputDevice,
+  MpvSnapshot,
+} from "./mygo.bindings";
 
 export type {
   MpvEvent,
@@ -19,6 +25,7 @@ export interface MpvPlaybackCommands {
   seek(lifecycle: number, session: number, seconds: number): Promise<void>;
   setVolume(lifecycle: number, session: number, volume: number): Promise<void>;
   setReplayGainDb(lifecycle: number, session: number, db: number): Promise<void>;
+  setEqualizer(lifecycle: number, bands: MpvEqualizerBand[], preampDb: number): Promise<void>;
   setRate(lifecycle: number, session: number, rate: number): Promise<void>;
   getOutputDevices(lifecycle: number): Promise<MpvOutputDevice[]>;
   setOutputDevice(lifecycle: number, device: string): Promise<void>;
@@ -30,7 +37,6 @@ export interface PlatformMpvPlayback extends MpvPlaybackCommands {
   readonly capabilities: {
     readonly supportsRate: true;
     readonly supportsSinkId: true;
-    readonly supportsEqualizer: false;
     readonly supportsSpectrum: false;
     readonly supportsFade: false;
   };
@@ -49,7 +55,6 @@ export function createMpvPlaybackProvider(
     capabilities: {
       supportsRate: true,
       supportsSinkId: true,
-      supportsEqualizer: false,
       supportsSpectrum: false,
       supportsFade: false,
     },

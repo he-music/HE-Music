@@ -33,17 +33,18 @@ type MpvLoadRequest struct {
 }
 
 type MpvSnapshot struct {
-	Lifecycle uint64      `json:"lifecycle"`
-	Session   uint64      `json:"session"`
-	Sequence  uint64      `json:"sequence"`
-	State     MpvState    `json:"state"`
-	Position  float64     `json:"position"`
-	Duration  float64     `json:"duration"`
-	Rate      float64     `json:"rate"`
-	Volume    float64     `json:"volume"`
-	Source    string      `json:"source"`
-	Device    string      `json:"device"`
-	Error     *MpvFailure `json:"error"`
+	Lifecycle         uint64      `json:"lifecycle"`
+	Session           uint64      `json:"session"`
+	Sequence          uint64      `json:"sequence"`
+	State             MpvState    `json:"state"`
+	Position          float64     `json:"position"`
+	Duration          float64     `json:"duration"`
+	Rate              float64     `json:"rate"`
+	Volume            float64     `json:"volume"`
+	Source            string      `json:"source"`
+	Device            string      `json:"device"`
+	Error             *MpvFailure `json:"error"`
+	SupportsEqualizer bool        `json:"supportsEqualizer"`
 }
 
 type MpvEvent struct {
@@ -219,7 +220,10 @@ func (s *mpvSession) initializeLocked(ctx context.Context, api *mpvAPI, testAO s
 		return err
 	}
 	s.api, s.handle, s.owner = api, handle, ctx
-	s.snapshot = MpvSnapshot{Lifecycle: s.snapshot.Lifecycle + 1, State: "idle", Rate: 1, Volume: 1, Device: "auto"}
+	s.snapshot = MpvSnapshot{
+		Lifecycle: s.snapshot.Lifecycle + 1, State: "idle", Rate: 1, Volume: 1, Device: "auto",
+		SupportsEqualizer: api.supportsEqualizer(handle),
+	}
 	s.entry = -1
 	runContext, cancel := context.WithCancel(ctx)
 	s.cancel = cancel

@@ -84,6 +84,29 @@ beforeEach(() => {
 });
 
 describe("AudioManager 引擎切换", () => {
+  it("mpv 仅支持均衡器时也可用，切换引擎时重新应用当前设置", async () => {
+    const browser = engine("web-audio").value;
+    const native = engine("mpv").value;
+    const setEqualizerGains = vi.fn();
+    doubles.engines.set("web-audio", browser);
+    doubles.engines.set("mpv", {
+      ...native,
+      capabilities: { ...native.capabilities, supportsEqualizer: true },
+      setEqualizerGains,
+    });
+    const {
+      default: manager,
+      audioProcessingAvailable,
+      playbackCapabilities,
+    } = await import("./audioManager");
+    const gains = Array<number>(10).fill(3);
+    manager.setEqualizerGains(gains, -4);
+    await manager.setEngine("mpv");
+    expect(audioProcessingAvailable.value).toBe(true);
+    expect(playbackCapabilities.value.supportsSpectrum).toBe(false);
+    expect(setEqualizerGains).toHaveBeenCalledWith(gains, -4);
+  });
+
   it.each([
     ["mygo", "darwin", true],
     ["mygo", "win32", false],
