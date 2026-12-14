@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unsafe"
 
 	"github.com/ebitengine/purego"
 )
@@ -59,6 +60,8 @@ func TestMpvInitializeWithNonCNumericLocale(t *testing.T) {
 		setOptionString:  func(uintptr, string, string) int32 { return 0 },
 		initialize:       func(uintptr) int32 { return 0 },
 		terminateDestroy: func(uintptr) {},
+		// 模拟库没有版本属性，因此不声明均衡器能力。
+		getProperty: func(uintptr, string, int32, unsafe.Pointer) int32 { return -8 },
 	}
 	libraryPath := os.Getenv("MPV_INTEGRATION_LIBRARY")
 	if libraryPath != "" {
