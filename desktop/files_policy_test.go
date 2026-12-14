@@ -36,7 +36,7 @@ func newFileTestActor(t *testing.T) (*fileTestActor, context.Context, uint64) {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	actor := &fileTestActor{owner: ctx, ready: true, parent: &mygo.Window{}}
-	state := &nativeFilesState{}
+	state := &nativeFilesState{locale: func() string { return "zh-CN" }}
 	state.main = func(caller context.Context, fn func(*mygo.Window) error) error {
 		actor.mu.Lock()
 		defer actor.mu.Unlock()
@@ -60,6 +60,34 @@ func newFileTestActor(t *testing.T) (*fileTestActor, context.Context, uint64) {
 	}
 	t.Cleanup(func() { state.dispatch(state.revoke); state.cleanup.Wait() })
 	return actor, ctx, session.Epoch
+}
+
+func TestNativeFilesDirectoryPickerFollowsLocale(t *testing.T) {
+	actor, ctx, epoch := newFileTestActor(t)
+	for _, tc := range []struct {
+		language, title, button string
+	}{
+		{"zh-CN", "选择文件夹", "选择"},
+		{"en", "Choose Folder", "Choose"},
+	} {
+		t.Run(tc.language, func(t *testing.T) {
+			actor.state.locale = func() string { return tc.language }
+			var got mygo.OpenDialogOptions
+			actor.state.picker = fakeFilePicker{open: func(opts mygo.OpenDialogOptions) ([]string, error) {
+				got = opts
+				return nil, nil
+			}}
+			if _, err := actor.state.chooseDirectory(ctx, epoch); err != nil {
+				t.Fatal(err)
+			}
+			if got.Title != tc.title || got.ButtonLabel != tc.button {
+				t.Errorf("picker labels = (%q, %q), want (%q, %q)", got.Title, got.ButtonLabel, tc.title, tc.button)
+			}
+			if got.Parent != actor.parent || !got.Directory || !got.CreateDirectories || got.Multiple {
+				t.Errorf("unexpected picker options: %+v", got)
+			}
+		})
+	}
 }
 
 func TestNativeFilesRejectUnreadyForeignAndStaleSessions(t *testing.T) {

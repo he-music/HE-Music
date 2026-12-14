@@ -27,6 +27,8 @@ export default defineConfig({
   macos: {
     entitlements: "desktop/macos.entitlements.plist",
     infoPlist: {
+      CFBundleDevelopmentRegion: "zh-Hans",
+      CFBundleLocalizations: ["zh-Hans", "en"],
       CFBundleIconFile: "HE-Music.icns",
       NSMicrophoneUsageDescription:
         "仅在你读取音频输出设备时访问麦克风，以获取可选输出设备列表，不保存或上传音频。",

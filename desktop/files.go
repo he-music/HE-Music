@@ -23,6 +23,7 @@ func init() {
 		},
 		dispatch: mygo.RunOnMain,
 		picker:   mygo.Dialog,
+		locale:   mygo.App.Locale,
 		defaultPath: func(kind DefaultDirectoryKind) (string, error) {
 			switch kind {
 			case DefaultDirectoryMusic:

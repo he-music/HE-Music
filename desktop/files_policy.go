@@ -82,6 +82,7 @@ type nativeFilesState struct {
 	main        func(context.Context, func(*mygo.Window) error) error
 	dispatch    func(func())
 	picker      filePicker
+	locale      func() string
 	defaultPath func(DefaultDirectoryKind) (string, error)
 	owner       context.Context
 	epoch       uint64
@@ -212,6 +213,17 @@ func (s *nativeFilesState) defaultDirectory(ctx context.Context, epoch uint64, k
 	return result, nil
 }
 
+func directoryPickerOptions(parent *mygo.Window, language string) mygo.OpenDialogOptions {
+	title, button := "选择文件夹", "选择"
+	if language == "en" {
+		title, button = "Choose Folder", "Choose"
+	}
+	return mygo.OpenDialogOptions{
+		Parent: parent, Title: title, ButtonLabel: button,
+		Directory: true, CreateDirectories: true,
+	}
+}
+
 func (s *nativeFilesState) chooseDirectory(ctx context.Context, epoch uint64) (DirectorySelection, error) {
 	var result DirectorySelection
 	op, err := s.begin(ctx, epoch)
@@ -219,7 +231,7 @@ func (s *nativeFilesState) chooseDirectory(ctx context.Context, epoch uint64) (D
 		return result, err
 	}
 	defer s.finish(op)
-	paths, pickErr := s.picker.Open(mygo.OpenDialogOptions{Parent: op.parent, Directory: true, CreateDirectories: true})
+	paths, pickErr := s.picker.Open(directoryPickerOptions(op.parent, s.locale()))
 	if err := s.check(op); err != nil {
 		return result, err
 	}
