@@ -13,6 +13,7 @@ const snapshot = (lifecycle = 1, session = 1, sequence = 1): MpvSnapshot => ({
   state: "paused",
   position: 0,
   duration: 10,
+  sampleRate: 0,
   rate: 1,
   volume: 1,
   source: "synthetic",

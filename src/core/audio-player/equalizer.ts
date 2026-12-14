@@ -24,11 +24,15 @@ export function clampEqualizerPreamp(value: number): number {
     : 0;
 }
 
-export function graphicEqualizerFilters(gains: readonly number[]): AutoEqFilter[] {
+export function graphicEqualizerFilters(
+  gains: readonly number[],
+  { keepZeroBands = false } = {},
+): AutoEqFilter[] {
+  if (!gains.length) return [];
   const filters: AutoEqFilter[] = [];
   for (const [index, frequency] of equalizerFrequencies.entries()) {
     const gain = gains[index] ?? 0;
-    if (!Number.isFinite(gain) || gain === 0) continue;
+    if (!Number.isFinite(gain) || (!keepZeroBands && gain === 0)) continue;
     filters.push({
       type: "PK",
       frequency,
@@ -77,13 +81,17 @@ function createCalibrationResponse(
   return { frequencies, decibels };
 }
 
-/** 没有浏览器播放图时，以 48 kHz 预览，不启动音频输出。 */
-export function previewEqualizer(filters: readonly AutoEqFilter[]): EqualizerResponse | undefined {
+/** 无实时播放图时按滤镜输入采样率预览，未载入音源或浏览器不支持时用 48 kHz。 */
+export function previewEqualizer(
+  filters: readonly AutoEqFilter[],
+  sampleRate = 48000,
+): EqualizerResponse | undefined {
   if (typeof OfflineAudioContext === "undefined") return;
   try {
-    const context = new OfflineAudioContext(1, 1, 48000);
+    const context = new OfflineAudioContext(1, 1, sampleRate);
     return createCalibrationResponse(context, filters, createCalibrationNodes(context, filters));
   } catch {
+    if (sampleRate !== 48000) return previewEqualizer(filters);
     return undefined;
   }
 }

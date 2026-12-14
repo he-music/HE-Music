@@ -39,6 +39,7 @@ type MpvSnapshot struct {
 	State             MpvState    `json:"state"`
 	Position          float64     `json:"position"`
 	Duration          float64     `json:"duration"`
+	SampleRate        int         `json:"sampleRate"`
 	Rate              float64     `json:"rate"`
 	Volume            float64     `json:"volume"`
 	Source            string      `json:"source"`
@@ -86,6 +87,7 @@ type mpvSession struct {
 	queue         *mpvEventQueue
 	runContext    context.Context
 	pendingCancel context.CancelFunc
+	equalizer     *mpvEqualizer
 }
 
 type MpvPlayback struct {
@@ -443,8 +445,9 @@ func (s *mpvSession) stopLocked() error {
 	}
 	s.entry, s.loaded, s.seeking = -1, false, false
 	s.snapshot.State, s.snapshot.Source, s.snapshot.Position, s.snapshot.Duration = "idle", "", 0, 0
+	s.snapshot.SampleRate = 0
 	s.snapshot.Error = nil
-	return nil
+	return s.persistEqualizerLocked()
 }
 
 func (p *MpvPlayback) Seek(ctx context.Context, lifecycle, session uint64, seconds float64) error {
@@ -456,6 +459,9 @@ func (p *MpvPlayback) Seek(ctx context.Context, lifecycle, session uint64, secon
 			s.start = seconds
 			return nil
 		}
+		if err := s.persistEqualizerLocked(); err != nil {
+			return err
+		}
 		s.seeking = true
 		return s.api.run(s.handle, "seek", strconv.FormatFloat(seconds, 'f', 6, 64), "absolute+exact")
 	})
@@ -466,7 +472,9 @@ func (p *MpvPlayback) SetVolume(ctx context.Context, lifecycle, session uint64, 
 		return mpvFail("engine", "invalid volume")
 	}
 	return p.withSession(ctx, lifecycle, session, func(s *mpvSession) error {
-		if err := mpvResult("volume", s.api.setPropertyString(s.handle, "volume", strconv.FormatFloat(value*100, 'f', 6, 64))); err != nil {
+		// mpv 的实际振幅为 (volume/100)³，快照和前端仍使用线性增益。
+		volume := strconv.FormatFloat(100*math.Cbrt(value), 'f', 6, 64)
+		if err := mpvResult("volume", s.api.setPropertyString(s.handle, "volume", volume)); err != nil {
 			return err
 		}
 		s.snapshot.Volume = value
@@ -519,6 +527,9 @@ func (p *MpvPlayback) SetOutputDevice(ctx context.Context, lifecycle uint64, dev
 		s.snapshot.Device = device // 失败也保留新设备选择。
 		s.intent = false
 		if err := s.pauseLocked(true); err != nil {
+			return err
+		}
+		if err := s.persistEqualizerLocked(); err != nil {
 			return err
 		}
 		if err := s.deviceValidLocked(); err != nil {
@@ -592,6 +603,7 @@ func (p *MpvPlayback) Destroy(ctx context.Context, lifecycle uint64) error {
 }
 
 func (s *mpvSession) destroyLocked() {
+	s.clearEqualizerLocked()
 	if s.pendingCancel != nil {
 		s.pendingCancel()
 		s.pendingCancel = nil
@@ -620,6 +632,7 @@ func (s *mpvSession) destroyLocked() {
 	s.owner, s.api, s.loaded, s.intent = nil, nil, false, false
 	s.snapshot.Session++
 	s.snapshot.State, s.snapshot.Source = "idle", ""
+	s.snapshot.SampleRate = 0
 }
 
 func (s *mpvSession) poll(ctx context.Context) {
@@ -714,11 +727,18 @@ func (s *mpvSession) drainLocked(deliver bool) bool {
 			if event.data != nil {
 				s.fileEndedLocked(*(*mpvNativeEnd)(event.data))
 			}
+		case 18: // MPV_EVENT_AUDIO_RECONFIG
+			if s.loaded {
+				s.syncSampleRateLocked()
+			}
 		case 20:
 			s.seeking = true
 			s.emitLocked("seeking")
 		case 21:
 			if s.loaded {
+				if s.snapshot.SampleRate == 0 {
+					s.syncSampleRateLocked()
+				}
 				if s.seeking {
 					s.seeking = false
 					s.emitLocked("seeked")
@@ -734,12 +754,23 @@ func (s *mpvSession) drainLocked(deliver bool) bool {
 	return false
 }
 
+// EQ 在输出重采样之前，不能使用设备的 audio-out-params/samplerate。
+func (s *mpvSession) syncSampleRateLocked() {
+	rate, err := s.api.number(s.handle, "audio-params/samplerate")
+	if err != nil || rate <= 0 {
+		s.snapshot.SampleRate = 0
+		return
+	}
+	s.snapshot.SampleRate = int(rate)
+}
+
 func (s *mpvSession) fileLoadedLocked() {
 	if s.resource == nil || s.entry < 0 {
 		return
 	}
 	s.loaded = true
 	s.snapshot.State = "paused"
+	s.syncSampleRateLocked()
 	if value, err := s.api.number(s.handle, "duration"); err == nil {
 		s.snapshot.Duration = value
 	}

@@ -10,6 +10,7 @@ function setup() {
     state: "idle",
     position: 0,
     duration: 90,
+    sampleRate: 0,
     rate: 1,
     volume: 1,
     source: "",
@@ -34,6 +35,7 @@ function setup() {
       next({
         session: snapshot.session + 1,
         source: request.url,
+        sampleRate: 0,
         position: request.start,
         state: "paused",
       }),
@@ -46,7 +48,13 @@ function setup() {
     }),
     stop: vi.fn(async () => next({ session: snapshot.session + 1, state: "idle" })),
     clearSource: vi.fn(async () =>
-      next({ session: snapshot.session + 1, state: "idle", source: "", position: 0 }),
+      next({
+        session: snapshot.session + 1,
+        state: "idle",
+        source: "",
+        position: 0,
+        sampleRate: 0,
+      }),
     ),
     seek: vi.fn(async (_lifecycle, _session, seconds) => {
       next({ position: seconds });
@@ -82,6 +90,26 @@ function deferred<T>() {
 }
 
 describe("MpvPlaybackEngine", () => {
+  it("仅在滤镜采样率变化时通知预览，切歌和清空音源时丢弃旧值", async () => {
+    const { engine, emit, send, next } = setup();
+    const rates: (number | undefined)[] = [];
+    engine.onEvent(({ type }) => {
+      if (type === "audioformatchange") rates.push(engine.equalizerSampleRate);
+    });
+    await engine.play("first");
+    emit("loadedmetadata", { sampleRate: 44100 });
+    const stale = next();
+    emit("timeupdate", { position: 1 });
+    emit("timeupdate", { position: 2 });
+    await engine.play("second");
+    emit("timeupdate", { sampleRate: 96000 });
+    send({ type: "loadeddata", snapshot: stale });
+    expect(engine.equalizerSampleRate).toBe(96000);
+    emit("statechange", { sampleRate: 48000 });
+    await engine.clearSource();
+    expect(rates).toEqual([44100, undefined, 96000, 48000, undefined]);
+  });
+
   it("在同一生命周期内保留均衡器，关闭时清空滤镜", async () => {
     const { engine, provider } = setup();
     expect(engine.capabilities.supportsEqualizer).toBe(false);
@@ -92,14 +120,23 @@ describe("MpvPlaybackEngine", () => {
     const gains = Array.from({ length: 10 }, (_, index) => (index === 5 ? 6 : 0));
     engine.setEqualizerGains(gains, -3);
     await engine.play("first", { autoPlay: false });
-    expect(provider.setEqualizer).toHaveBeenLastCalledWith(
-      1,
-      [{ type: "PK", frequency: 1000, gain: 6, q: Math.SQRT2 }],
-      -3,
-    );
+    const bands = gains.map((gain, i) => ({
+      type: "PK",
+      frequency: 31.25 * 2 ** i,
+      gain,
+      q: Math.SQRT2,
+    }));
+    expect(provider.setEqualizer).toHaveBeenLastCalledWith(1, bands, -3);
     engine.setEqualizerGains(gains, -3);
     await engine.play("second", { autoPlay: false });
     expect(provider.setEqualizer).toHaveBeenCalledTimes(1);
+    engine.setEqualizerGains(Array<number>(10).fill(0));
+    await engine.seek(4);
+    expect(provider.setEqualizer).toHaveBeenLastCalledWith(
+      1,
+      bands.map((band) => ({ ...band, gain: 0 })),
+      0,
+    );
     engine.setEqualizerGains([]);
     await vi.waitFor(() => expect(provider.setEqualizer).toHaveBeenLastCalledWith(1, [], 0));
   });

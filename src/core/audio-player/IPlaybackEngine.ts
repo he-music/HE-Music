@@ -59,7 +59,7 @@ export const audioEventTypes = [
 export type AudioEventType = (typeof audioEventTypes)[number];
 
 export type PlaybackEventType =
-  AudioEventType | "statechange" | "capabilitieschange" | "deviceschange";
+  AudioEventType | "statechange" | "capabilitieschange" | "deviceschange" | "audioformatchange";
 
 export interface PlaybackEvent {
   readonly type: PlaybackEventType;
@@ -110,6 +110,7 @@ export interface IPlaybackEngine {
   setFilterGain?(index: number, value: number): void;
   setEqualizerGains?(gains: readonly number[], preampDb?: number): void;
   setEqualizerCalibration?(calibration: EqualizerCalibration): void;
+  readonly equalizerSampleRate?: number;
   getEqualizerResponse?(): import("./equalizer").EqualizerResponse | undefined;
   getGainReduction?(): import("./peakLimiter").GainReductionStats | undefined;
   getFilterGains?(): readonly number[];

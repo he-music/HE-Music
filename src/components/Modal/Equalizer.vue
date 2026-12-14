@@ -152,11 +152,13 @@ const preampDb = computed(() => clampEqualizerPreamp(statusStore.eqPreamp));
 const viewMode = ref(statusStore.eqMode);
 const calibration = computed(() => statusStore.eqCalibration);
 const calibrationPreview = computed(() =>
-  calibration.value ? previewEqualizer(calibration.value.filters) : undefined,
+  calibration.value
+    ? previewEqualizer(calibration.value.filters, audioManager.equalizerSampleRate.value)
+    : undefined,
 );
 const graphicPreview = computed(() =>
   audioProcessingAvailable.value
-    ? previewEqualizer(graphicEqualizerFilters(bands.value))
+    ? previewEqualizer(graphicEqualizerFilters(bands.value), audioManager.equalizerSampleRate.value)
     : undefined,
 );
 const response = computed(() => {

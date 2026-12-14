@@ -17,13 +17,16 @@ const mocks = vi.hoisted(() => ({
   status: { playLoading: false, playStatus: false, playVolume: 1, playRate: 1 },
   setting: { playbackEngine: "web-audio", showSpectrums: true, smtcOpen: false },
   audio: {
+    engineId: "web-audio",
     on: vi.fn(),
     off: vi.fn(),
     setEqualizerGains: vi.fn(),
     play: vi.fn().mockResolvedValue(undefined),
     pause: vi.fn(),
     clearSource: vi.fn(),
-    setEngine: vi.fn(),
+    setEngine: vi.fn((id: string) => {
+      mocks.audio.engineId = id;
+    }),
     setVolume: vi.fn(),
     setRate: vi.fn(),
     seek: vi.fn(),
@@ -61,6 +64,8 @@ beforeEach(() => {
   mocks.song.id = "mygo-local:file";
   mocks.song.path = "song.mp3";
   mocks.setting.playbackEngine = "web-audio";
+  mocks.audio.engineId = "web-audio";
+  mocks.status.playVolume = 1;
   mocks.status.playLoading = false;
   mocks.status.playStatus = false;
   mocks.lookup.mockReturnValue({
@@ -79,6 +84,21 @@ afterEach(() => {
 });
 
 describe("Player local file audio", () => {
+  it.each([0, 0.5, 1])("同一首歌双向切换引擎时保留线性音量 %s", async (volume) => {
+    mocks.status.playVolume = volume;
+    const player = (await import("./player")).usePlayer();
+    for (const engine of ["web-audio", "mpv", "web-audio"]) {
+      mocks.setting.playbackEngine = engine;
+      mocks.audio.setVolume.mockClear();
+      mocks.audio.play.mockClear();
+      await player.initPlayer(false);
+      expect(mocks.audio.engineId).toBe(engine);
+      expect(mocks.audio.setVolume).toHaveBeenCalledExactlyOnceWith(volume);
+      expect(mocks.audio.setVolume).toHaveBeenCalledBefore(mocks.audio.play);
+      expect(mocks.status.playVolume).toBe(volume);
+    }
+  });
+
   it("从已登记的拖入文件恢复进度，不依赖曲库目录", async () => {
     mocks.song.id = "mygo-local:drop:" + "a".repeat(64);
     mocks.lookup.mockReturnValue(undefined);

@@ -8,6 +8,8 @@ import { useStatusStore } from "@/stores/status";
 import { emitHostEvent, flushSfcHost, mountProductionSfc } from "@/test/productionSfc";
 
 const processing = shallowRef(false);
+const equalizerSampleRate = shallowRef<number>();
+const previewEqualizer = vi.fn(equalizer.previewEqualizer);
 const state = useStatusStore(createPinia());
 const player = { syncEqualizer: vi.fn() };
 let close: (() => void) | undefined;
@@ -16,11 +18,11 @@ function mount() {
     new URL("./Equalizer.vue", import.meta.url),
     {
       "@/core/audio-player/autoEq": autoEq,
-      "@/core/audio-player/equalizer": equalizer,
+      "@/core/audio-player/equalizer": { ...equalizer, previewEqualizer },
       "@/core/audio-player/equalizerPresets": equalizerPresets,
       "@/platform": { platform: { openExternal: vi.fn() } },
       "@/utils/audioManager": {
-        default: { equalizerResponse: shallowRef() },
+        default: { equalizerResponse: shallowRef(), equalizerSampleRate },
         audioProcessingAvailable: processing,
       },
       "@/stores": { useStatusStore: () => state },
@@ -46,6 +48,7 @@ afterEach(() => {
   close?.();
   close = undefined;
   processing.value = false;
+  equalizerSampleRate.value = undefined;
   state.$reset();
   vi.clearAllMocks();
   vi.unstubAllGlobals();
@@ -150,6 +153,20 @@ async function importText(host: ReturnType<typeof mount>, content: string) {
   emitHostEvent(control, "onChange", { target: new FileInput() });
   await flushSfcHost();
 }
+
+it("打开面板时，十段 EQ 和 AutoEq 预览都跟随滤镜输入采样率", async () => {
+  processing.value = true;
+  state.setEqBands([2, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  const host = mount();
+  equalizerSampleRate.value = 44100;
+  await flushSfcHost();
+  expect(previewEqualizer).toHaveBeenLastCalledWith(equalizer.graphicEqualizerFilters([2]), 44100);
+  await chooseMode(host, "calibration");
+  await importText(host, "Preamp: -6.3 dB\nFilter 1: ON PK Fc 8445 Hz Gain 3.3 dB Q 1.61");
+  equalizerSampleRate.value = 96000;
+  await flushSfcHost();
+  expect(previewEqualizer).toHaveBeenLastCalledWith(state.eqCalibration?.filters, 96000);
+});
 
 it.each([true, false])("applies a valid import without changing the %s switch", async (enabled) => {
   processing.value = true;

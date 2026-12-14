@@ -47,6 +47,7 @@ function isAudioEvent(type: PlaybackEvent["type"]): type is AudioEventType {
 /** 兼容门面不持有 HTMLAudioElement、AudioContext 或输出路由。 */
 export class AudioManager {
   public readonly equalizerResponse = shallowRef<EqualizerResponse>();
+  public readonly equalizerSampleRate = shallowRef<number>();
   private readonly eventListeners = new Map<AudioEventType, Set<(event: Event) => void>>();
   private unsubscribe: () => void;
   private readonly engineListeners = new Set<(event: PlaybackEvent) => void>();
@@ -298,6 +299,9 @@ export class AudioManager {
   private forward(event: PlaybackEvent): void {
     if (this.pendingSwitches) return;
     if (event.sessionId !== this.engine.sessionId) return;
+    if (event.type === "audioformatchange") {
+      this.equalizerSampleRate.value = this.engine.equalizerSampleRate;
+    }
     for (const listener of this.engineListeners) listener(event);
     if (this.pendingSwitches || event.sessionId !== this.engine.sessionId) return;
     if (event.type === "capabilitieschange") {
@@ -327,6 +331,7 @@ export class AudioManager {
   }
 
   private syncCapabilities(): void {
+    this.equalizerSampleRate.value = this.engine.equalizerSampleRate;
     this.syncEqualizerResponse();
     activePlaybackEngine.value = this.engine.id;
     const next = this.engine.capabilities;

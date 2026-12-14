@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -196,6 +197,21 @@ func TestMpvLoadPauseSeekVolumeRateAndNaturalEOF(t *testing.T) {
 	}
 	if count != 1 {
 		t.Fatalf("stop/旧 EOF 被误报: %d", count)
+	}
+}
+
+func TestMpvVolumeUsesLinearAmplitude(t *testing.T) {
+	fixture := newMpvFixture(t)
+	p, ctx := fixture.player, t.Context()
+	s := &p.session
+	for _, gain := range []float64{0, 0.125, 0.5, 1} {
+		requireTestNoError(t, p.SetVolume(ctx, 1, s.snapshot.Session, gain))
+		volume, err := s.api.number(s.handle, "volume")
+		requireTestNoError(t, err)
+		ratio := volume / 100
+		if math.Abs(ratio*ratio*ratio-gain) > 1e-6 || s.snapshot.Volume != gain {
+			t.Errorf("线性增益 %v，mpv 音量 %v，快照 %v", gain, volume, s.snapshot.Volume)
+		}
 	}
 }
 

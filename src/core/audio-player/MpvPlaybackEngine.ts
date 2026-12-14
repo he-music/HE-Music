@@ -60,6 +60,9 @@ export class MpvPlaybackEngine implements IPlaybackEngine {
   get duration() {
     return this.snapshot?.duration ?? 0;
   }
+  get equalizerSampleRate() {
+    return this.snapshot?.sampleRate || undefined;
+  }
   get paused() {
     return !this.intent || !["playing", "buffering"].includes(this.state);
   }
@@ -196,16 +199,13 @@ export class MpvPlaybackEngine implements IPlaybackEngine {
   }
   setEqualizerGains(gains: readonly number[], preampDb = 0): void {
     this.setEqualizer(
-      graphicEqualizerFilters(gains),
+      graphicEqualizerFilters(gains, { keepZeroBands: true }),
       gains.length ? clampEqualizerPreamp(preampDb) : 0,
     );
   }
 
   setEqualizerCalibration({ profile, enabled }: EqualizerCalibration): void {
-    this.setEqualizer(
-      enabled ? profile.filters.filter(({ gain }) => gain !== 0) : [],
-      enabled ? profile.preampDb : 0,
-    );
+    this.setEqualizer(enabled ? [...profile.filters] : [], enabled ? profile.preampDb : 0);
   }
 
   private setEqualizer(bands: AutoEqFilter[], preampDb: number): void {
@@ -297,6 +297,7 @@ export class MpvPlaybackEngine implements IPlaybackEngine {
     this.snapshot = next;
     this.failure = this.playbackError(next);
     this.clock.update({ ...next, state: this.intent ? next.state : "paused" });
+    if (next.sampleRate !== (previous?.sampleRate ?? 0)) this.emitEvent("audioformatchange");
     return true;
   }
   private playbackError(snapshot: MpvSnapshot): PlaybackError | undefined {
@@ -343,7 +344,7 @@ export class MpvPlaybackEngine implements IPlaybackEngine {
       );
   }
   private emitEvent(type: PlaybackEvent["type"], error = this.failure): void {
-    if (!this.source && type !== "deviceschange") return;
+    if (!this.source && type !== "deviceschange" && type !== "audioformatchange") return;
     const revision = this.revision;
     const sessionId = this.sessionId;
     for (const listener of [...this.listeners]) {

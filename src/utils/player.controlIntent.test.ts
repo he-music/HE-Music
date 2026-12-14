@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { reactive } from "vue";
+import { computed, reactive } from "vue";
 import type { SongInfo } from "@/types/main.hemusic";
 import type { PlatformMpvPlayback, MpvSnapshot, MpvEvent } from "@/platform/mpvPlayback";
 import { AxiosError, AxiosHeaders } from "axios";
@@ -385,6 +385,7 @@ function mpvProvider() {
     source: "",
     device: "auto",
     error: null,
+    sampleRate: 0,
     supportsEqualizer: false,
   };
   let listener: ((event: MpvEvent) => void) | undefined;
@@ -404,6 +405,7 @@ function mpvProvider() {
       update({
         session: snapshot.session + 1,
         source: request.url,
+        sampleRate: 0,
         position: request.start,
         state: "paused",
         error: null,
@@ -420,6 +422,7 @@ function mpvProvider() {
       update({
         session: snapshot.session + 1,
         source: "",
+        sampleRate: 0,
         state: "idle",
         position: 0,
         error: null,
@@ -467,6 +470,41 @@ function mpvWarning() {
   if (!options) throw new Error("Missing mpv recovery dialog");
   return options;
 }
+
+it("EQ 预览随 mpv 输入采样率更新，播放进度不触发重算，切回 Web Audio 不沿用旧值", async () => {
+  const { previewEqualizer } = await import("@/core/audio-player/equalizer");
+  const rates: number[] = [];
+  vi.stubGlobal(
+    "OfflineAudioContext",
+    class {
+      constructor(
+        _channels: number,
+        _length: number,
+        readonly sampleRate: number,
+      ) {
+        if (sampleRate > 96000) throw new RangeError("unsupported sample rate");
+        rates.push(sampleRate);
+      }
+    },
+  );
+  const provider = mpvProvider();
+  mocks.mpv = provider;
+  await manager.setEngine("mpv");
+  await manager.play("first");
+  const curve = computed(() => previewEqualizer([], manager.equalizerSampleRate.value));
+  expect(curve.value).toBeDefined();
+  provider.emit("loadedmetadata", { sampleRate: 44100 });
+  const first = curve.value;
+  provider.emit("timeupdate", { position: 1 });
+  expect(curve.value).toBe(first);
+  provider.emit("statechange", { sampleRate: 32000 });
+  expect(curve.value?.frequencies.at(-1)).toBe(16000);
+  provider.emit("statechange", { sampleRate: 192000 });
+  expect(curve.value).toBeDefined();
+  expect(rates).toEqual([48000, 44100, 32000, 48000]);
+  await manager.setEngine("web-audio");
+  expect(manager.equalizerSampleRate.value).toBeUndefined();
+});
 
 describe("Web Audio 格式兼容引导", () => {
   beforeEach(() => {
@@ -644,6 +682,7 @@ describe("real Player + MpvPlaybackEngine errors", () => {
         source: "",
         device: "auto",
         error: null,
+        sampleRate: 0,
         supportsEqualizer: false,
       };
       const next = () => (snapshot = { ...snapshot, sequence: snapshot.sequence + 1 });

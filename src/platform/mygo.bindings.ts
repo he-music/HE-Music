@@ -477,6 +477,7 @@ export interface MpvSnapshot {
   state: MpvState;
   position: number;
   duration: number;
+  sampleRate: number;
   rate: number;
   volume: number;
   source: string;

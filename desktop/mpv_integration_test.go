@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/binary"
+	"fmt"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -338,64 +339,290 @@ func TestMpvBundledReloadAfterEOFAndHTTPFailure(t *testing.T) {
 	})
 }
 
-func TestMpvBundledEqualizerPCM(t *testing.T) {
-	api := mpvIntegrationLibrary(t)
-	dir := t.TempDir()
-	input := filepath.Join(dir, "tone.wav")
-	generate := exec.CommandContext(t.Context(), "ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=1000:sample_rate=48000:duration=1", input)
-	if output, err := generate.CombinedOutput(); err != nil {
-		t.Fatalf("生成测试音频: %v\n%s", err, output)
+func mpvTestTone(t *testing.T, frequency, amplitude float64, sampleRate, seconds int) string {
+	t.Helper()
+	input := filepath.Join(t.TempDir(), "tone.wav")
+	source := fmt.Sprintf("aevalsrc=%g*sin(2*PI*%g*t):s=%d:d=%d", amplitude, frequency, sampleRate, seconds)
+	generate := exec.CommandContext(t.Context(), "ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", source, "-c:a", "pcm_s16le", input)
+	if log, err := generate.CombinedOutput(); err != nil {
+		t.Fatalf("生成测试音频: %v\n%s", err, log)
 	}
-	measure := func(output string, bands []MpvEqualizerBand) float64 {
-		t.Helper()
-		handle := api.create()
-		if handle == 0 {
-			t.Fatal("真实 libmpv 创建失败")
+	return input
+}
+
+func newMpvPCMPlayback(t *testing.T, api *mpvAPI, output string) *MpvPlayback {
+	t.Helper()
+	handle := api.create()
+	if handle == 0 {
+		t.Fatal("真实 libmpv 创建失败")
+	}
+	p := &MpvPlayback{checkOwner: func(ctx context.Context) error { return ctx.Err() }}
+	s := &p.session
+	s.api, s.handle, s.owner, s.runContext = api, handle, t.Context(), t.Context()
+	t.Cleanup(func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.destroyLocked()
+	})
+	for key, value := range map[string]string{
+		"config": "no", "load-scripts": "no", "video": "no", "terminal": "no", "ao": "pcm",
+		"ao-pcm-file": output, "ao-pcm-waveheader": "no", "audio-format": "s16", "audio-samplerate": "48000",
+		"replaygain": "no", "volume-gain": "0", "cache": "no", "cache-pause": "no",
+		"stream-buffer-size": "4096", "demuxer-lavf-analyzeduration": "0.1", "demuxer-lavf-probesize": "2048",
+	} {
+		requireTestNoError(t, mpvResult(key, api.setOptionString(handle, key, value)))
+	}
+	requireTestNoError(t, mpvResult("initialize", api.initialize(handle)))
+	s.snapshot = MpvSnapshot{Lifecycle: 1, Session: 1, SupportsEqualizer: api.supportsEqualizer(handle)}
+	return p
+}
+
+func finishMpvPCM(t *testing.T, p *MpvPlayback, output string) []float64 {
+	t.Helper()
+	s := &p.session
+	deadline := time.Now().Add(8 * time.Second)
+	for {
+		if time.Now().After(deadline) {
+			t.Fatal("等待 PCM 输出超时")
 		}
-		defer api.terminateDestroy(handle)
-		for key, value := range map[string]string{
-			"config": "no", "load-scripts": "no", "video": "no", "terminal": "no", "ao": "pcm",
-			"ao-pcm-file": output, "ao-pcm-waveheader": "no", "audio-format": "s16", "audio-samplerate": "48000",
-		} {
-			requireTestNoError(t, mpvResult(key, api.setOptionString(handle, key, value)))
+		if event := s.api.waitEvent(s.handle, 0.05); event != nil && event.id == 7 { // MPV_EVENT_END_FILE
+			break
 		}
-		requireTestNoError(t, mpvResult("initialize", api.initialize(handle)))
-		if !api.supportsEqualizer(handle) {
+	}
+	s.mu.Lock()
+	s.destroyLocked()
+	s.mu.Unlock()
+	pcm, err := os.ReadFile(output)
+	requireTestNoError(t, err)
+	if len(pcm)%2 != 0 {
+		t.Fatalf("PCM 输出长度异常: %d", len(pcm))
+	}
+	samples := make([]float64, len(pcm)/2)
+	for i := range samples {
+		samples[i] = float64(int16(binary.NativeEndian.Uint16(pcm[2*i:]))) / 32768
+	}
+	return samples
+}
+
+// 通过生产接口设置音量和均衡器，再读取实际输出的单声道 S16 PCM。
+func mpvTonePCM(t *testing.T, api *mpvAPI, frequency, amplitude, volume float64, bands []MpvEqualizerBand) []float64 {
+	t.Helper()
+	input := mpvTestTone(t, frequency, amplitude, 48000, 1)
+	output := filepath.Join(t.TempDir(), "out.pcm")
+	p := newMpvPCMPlayback(t, api, output)
+	s, ctx := &p.session, t.Context()
+	requireTestNoError(t, p.SetVolume(ctx, 1, 1, volume))
+	if s.snapshot.Volume != volume {
+		t.Fatalf("用户音量 %v 被改写为 %v", volume, s.snapshot.Volume)
+	}
+	if bands != nil {
+		if !s.snapshot.SupportsEqualizer {
 			t.Skip("指定的 libmpv 不含随包均衡器")
 		}
-		graph, err := mpvEqualizerGraph(bands, 0)
-		requireTestNoError(t, err)
-		requireTestNoError(t, mpvResult("af", api.setPropertyString(handle, "af", graph)))
-		requireTestNoError(t, api.run(handle, "loadfile", input))
-		deadline := time.Now().Add(8 * time.Second)
-		for time.Now().Before(deadline) {
-			event := api.waitEvent(handle, 0.05)
-			if event != nil && event.id == 7 { // MPV_EVENT_END_FILE
-				pcm, err := os.ReadFile(output)
-				requireTestNoError(t, err)
-				if len(pcm) < 48000 || len(pcm)%2 != 0 {
-					t.Fatalf("PCM 输出长度异常: %d", len(pcm))
-				}
-				// 忽略开头和结尾，测量滤镜达到稳态后的增益。
-				start, end := len(pcm)/4&^1, len(pcm)*3/4&^1
-				var power float64
-				for index := start; index < end; index += 2 {
-					sample := float64(int16(binary.NativeEndian.Uint16(pcm[index:])))
-					power += sample * sample
-				}
-				return power / float64((end-start)/2)
-			}
-		}
-		t.Fatal("等待 PCM 输出超时")
-		return 0
+		requireTestNoError(t, p.SetEqualizer(ctx, 1, bands, 0))
 	}
-	flat := measure(filepath.Join(dir, "flat.pcm"), nil)
-	boost := measure(filepath.Join(dir, "boost.pcm"), []MpvEqualizerBand{{Type: "PK", Frequency: 1000, Gain: 6, Q: math.Sqrt2}})
-	db := 10 * math.Log10(boost/flat)
+	requireTestNoError(t, api.run(s.handle, "loadfile", input))
+	samples := finishMpvPCM(t, p, output)
+	// 截取稳态的 24576 个采样点，恰好包含 32 个 62.5 Hz 或 512 个 1 kHz 周期。
+	const start, count = 12288, 24576
+	if len(samples) < start+count {
+		t.Fatalf("PCM 输出长度异常: %d", len(samples))
+	}
+	return samples[start : start+count]
+}
+
+func mpvToneAmplitude(samples []float64) float64 {
+	var power float64
+	for _, sample := range samples {
+		power += sample * sample
+	}
+	return math.Sqrt(2 * power / float64(len(samples)))
+}
+
+func TestMpvBundledVolumePCM(t *testing.T) {
+	api := mpvIntegrationLibrary(t)
+	for _, volume := range []float64{0, 0.5, 1} {
+		samples := mpvTonePCM(t, api, 1000, 0.125, volume, nil)
+		gain := mpvToneAmplitude(samples) / 0.125
+		t.Logf("音量 %.0f%%，振幅比 %.5f", volume*100, gain)
+		if math.Abs(gain-volume) > 0.001 {
+			t.Errorf("预期线性增益 %.3f，实际 %.5f", volume, gain)
+		}
+	}
+}
+
+func TestMpvBundledEqualizerPCM(t *testing.T) {
+	api := mpvIntegrationLibrary(t)
+	bands := []MpvEqualizerBand{{Type: "PK", Frequency: 1000, Gain: 6, Q: math.Sqrt2}}
+	flat := mpvTonePCM(t, api, 1000, 0.125, 1, nil)
+	boost := mpvTonePCM(t, api, 1000, 0.125, 1, bands)
+	db := 20 * math.Log10(mpvToneAmplitude(boost)/mpvToneAmplitude(flat))
 	if !(math.Abs(db-6) < 0.05) {
 		t.Fatalf("1 kHz 设为 +6 dB，实际增益 %f dB", db)
 	}
 	t.Logf("1 kHz 实测增益 %.3f dB", db)
+}
+
+func TestMpvBundledEqualizerSampleRatePCM(t *testing.T) {
+	api := mpvIntegrationLibrary(t)
+	input := mpvTestTone(t, 18000, 0.125, 44100, 1)
+	measure := func(gain float64) float64 {
+		t.Helper()
+		output := filepath.Join(t.TempDir(), "out.pcm")
+		p := newMpvPCMPlayback(t, api, output)
+		s := &p.session
+		bands := []MpvEqualizerBand{{Type: "PK", Frequency: 16000, Gain: gain, Q: math.Sqrt2}}
+		requireTestNoError(t, p.SetEqualizer(t.Context(), 1, bands, 0))
+		// ao=pcm 可能在第一次轮询前就已播完，保留滤镜链直到读取完输入和输出格式。
+		requireTestNoError(t, mpvResult("keep-open", api.setPropertyString(s.handle, "keep-open", "yes")))
+		ctx, cancel := context.WithCancel(t.Context())
+		s.resource = &mpvResource{ctx: ctx, cancel: cancel}
+		requireTestNoError(t, api.run(s.handle, "loadfile", input))
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			s.drainLocked(true)
+			outRate, err := api.number(s.handle, "audio-out-params/samplerate")
+			if s.snapshot.SampleRate == 44100 && outRate == 48000 && err == nil {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("滤镜输入 %d Hz，输出 %.0f Hz (%v)", s.snapshot.SampleRate, outRate, err)
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		requireTestNoError(t, mpvResult("keep-open", api.setPropertyString(s.handle, "keep-open", "no")))
+		samples := finishMpvPCM(t, p, output)
+		if len(samples) < 36000 {
+			t.Fatalf("PCM 输出长度异常: %d", len(samples))
+		}
+		return mpvToneAmplitude(samples[12000:36000])
+	}
+	// 16 kHz 加 12 dB，18 kHz 的响应在 44.1 kHz 下为 +4.74 dB，48 kHz 下为 +6.23 dB。
+	db := 20 * math.Log10(measure(12)/measure(0))
+	t.Logf("滤镜输入 44100 Hz，输出 48000 Hz，18 kHz 实测增益 %.3f dB", db)
+	if !(math.Abs(db-4.740) < 0.05) {
+		t.Fatalf("输出频响与滤镜采样率不符: %.3f dB", db)
+	}
+}
+
+func TestMpvBundledEqualizerBassPCM(t *testing.T) {
+	api := mpvIntegrationLibrary(t)
+	// 与 equalizerPresets.ts 的 fullbass 一致，不能只测两个提升的频段。
+	var bands []MpvEqualizerBand
+	for i, gain := range []float64{-8, 9.6, 9.6, 5.6, 1.6, -4, -8, -10.4, -11.2, -11.2} {
+		bands = append(bands, MpvEqualizerBand{Type: "PK", Frequency: math.Ldexp(31.25, i), Gain: gain, Q: math.Sqrt2})
+	}
+	quiet := mpvTonePCM(t, api, 62.5, 0.04, 1, bands)
+	gain := 20 * math.Log10(mpvToneAmplitude(quiet)/0.04)
+	if !(math.Abs(gain-10.17) < 0.05) {
+		t.Errorf("未触发限幅时的低音增益异常: %.3f dB", gain)
+	}
+	samples := mpvTonePCM(t, api, 62.5, 0.4, 1, bands)
+	var peak, fundamental, harmonics float64
+	for _, sample := range samples {
+		peak = max(peak, math.Abs(sample))
+	}
+	// 整周期窗口内投影到基频及第 2–10 次谐波，分别累加功率。
+	for k := 1; k <= 10; k++ {
+		var re, im float64
+		for i, sample := range samples {
+			sin, cos := math.Sincos(2 * math.Pi * 62.5 * float64(k*i) / 48000)
+			re += sample * cos
+			im += sample * sin
+		}
+		power := re*re + im*im
+		if k == 1 {
+			fundamental = power
+		} else {
+			harmonics += power
+		}
+	}
+	thd := math.Sqrt(harmonics / fundamental)
+	t.Logf("62.5 Hz 小信号增益 %.3f dB，限幅后峰值 %.5f，THD %.3f%%", gain, peak, thd*100)
+	if !(peak > 0.97 && peak < 0.981 && thd < 0.01) {
+		t.Fatal("低音增强的限幅峰值或谐波失真异常")
+	}
+}
+
+// ao=pcm 不受声卡时钟约束。先送入两秒供探测，再按实时速率喂入，
+// 确保拖动发生在滤镜真正处理音频时，而不是渲染完成之后。
+func TestMpvBundledEqualizerDragPCM(t *testing.T) {
+	api := mpvIntegrationLibrary(t)
+	data, err := os.ReadFile(mpvTestTone(t, 1000, 0.125, 48000, 6))
+	requireTestNoError(t, err)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "audio/wav")
+		w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+		const bytesPerSecond = 48000 * 2
+		const chunk = bytesPerSecond / 100
+		start := time.Now()
+		for i := 0; i < len(data); i += chunk {
+			if i >= 2*bytesPerSecond && i < 5*bytesPerSecond {
+				offset := time.Duration(i-2*bytesPerSecond) * time.Second / bytesPerSecond
+				time.Sleep(time.Until(start.Add(offset)))
+			}
+			if _, err := w.Write(data[i:min(i+chunk, len(data))]); err != nil {
+				return
+			}
+		}
+	}))
+	defer server.Close()
+	output := filepath.Join(t.TempDir(), "drag.pcm")
+	p := newMpvPCMPlayback(t, api, output)
+	s := &p.session
+	if !s.snapshot.SupportsEqualizer {
+		t.Skip("指定的 libmpv 不含随包均衡器")
+	}
+	bands := make([]MpvEqualizerBand, 10)
+	for i := range bands {
+		bands[i] = MpvEqualizerBand{Type: "PK", Frequency: math.Ldexp(31.25, i), Q: math.Sqrt2}
+	}
+	requireTestNoError(t, p.SetEqualizer(t.Context(), 1, bands, 0))
+	requireTestNoError(t, api.run(s.handle, "loadfile", server.URL+"/tone.wav"))
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if time.Now().After(deadline) {
+			t.Fatal("等待 PCM 播放开始超时")
+		}
+		if event := api.waitEvent(s.handle, 0.05); event != nil && event.id == 21 {
+			break
+		}
+	}
+	s.loaded = true
+	setGain := func(gain float64) {
+		t.Helper()
+		bands[5].Gain = gain
+		requireTestNoError(t, p.SetEqualizer(t.Context(), 1, bands, 0))
+	}
+	// 快速反向拖动，前一次尚未到达的目标应被后一次打断。
+	setGain(-12)
+	time.Sleep(100 * time.Millisecond)
+	setGain(12)
+	time.Sleep(1200 * time.Millisecond)
+	setGain(0)
+	samples := finishMpvPCM(t, p, output)
+	if len(samples) != 6*48000 {
+		t.Fatalf("拖动造成丢样或重复: %d", len(samples))
+	}
+	// 1 kHz 正弦在 +12 dB 时，二阶差分峰值约为 0.0085；相位断裂会产生尖峰。
+	var curvature, peak float64
+	for i := 1; i < len(samples)-1; i++ {
+		curvature = max(curvature, math.Abs(samples[i-1]-2*samples[i]+samples[i+1]))
+		peak = max(peak, math.Abs(samples[i]))
+	}
+	boost := 20 * math.Log10(peak/0.125)
+	tail := 20 * math.Log10(mpvToneAmplitude(samples[len(samples)-24000:])/0.125)
+	// 仅检查连续性抓不到一次性跳到目标的情况，再比较相邻 1 ms 整周期的电平。
+	var delta, last float64
+	for i := 48000; i < len(samples)-48; i += 48 {
+		level := 20 * math.Log10(mpvToneAmplitude(samples[i:i+48])/0.125)
+		delta = max(delta, math.Abs(level-last))
+		last = level
+	}
+	t.Logf("拖动峰值 %.3f dB，回零 %.3f dB，二阶差分峰值 %.5f，最大电平变化 %.3f dB/ms", boost, tail, curvature, delta)
+	if !(math.Abs(boost-12) < 0.05 && math.Abs(tail) < 0.05 && curvature < 0.02 && delta < 3) {
+		t.Fatal("均衡器拖动增益或波形连续性异常")
+	}
 }
 
 func TestMpvBundledAC4Equalizer(t *testing.T) {
