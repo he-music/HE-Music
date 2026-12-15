@@ -1,4 +1,5 @@
 import { isAutoEqProfile } from "@/core/audio-player/autoEq";
+import { equalizerFrequencies } from "@/core/audio-player/equalizer";
 import {
   applicationStorage,
   registerApplicationWriteCheckpoint,
@@ -31,6 +32,7 @@ const persistedKeys = [
   "eqBands",
   "eqPreamp",
   "eqPreset",
+  "eqCustom",
   "eqMode",
   "eqCalibration",
   "themeBackgroundMode",
@@ -78,6 +80,19 @@ export function persistStatus({ store, pinia }: PiniaPluginContext) {
       }
       if (!isAutoEqProfile(snapshot.eqCalibration)) snapshot.eqCalibration = null;
       if (snapshot.eqMode !== "calibration" || !snapshot.eqCalibration) snapshot.eqMode = "graphic";
+      const custom: unknown = snapshot.eqCustom;
+      if (
+        !custom ||
+        typeof custom !== "object" ||
+        !("bands" in custom) ||
+        !Array.isArray(custom.bands) ||
+        custom.bands.length !== equalizerFrequencies.length ||
+        !custom.bands.every(Number.isFinite) ||
+        !("preamp" in custom) ||
+        !Number.isFinite(custom.preamp)
+      ) {
+        snapshot.eqCustom = null;
+      }
       store.$patch(
         Object.fromEntries(
           activeKeys.value

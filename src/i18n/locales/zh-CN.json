@@ -386,7 +386,9 @@
     "electronic": "电子",
     "flat": "平直",
     "fullbass": "低音增强",
+    "manual_adjustment": "手动调节",
     "pop": "流行",
+    "restore_flat": "恢复平直",
     "rock": "摇滚",
     "vocal": "人声增强"
   },

@@ -386,7 +386,9 @@
     "electronic": "Electronic",
     "flat": "Flat",
     "fullbass": "Bass Boost",
+    "manual_adjustment": "Manual adjustments",
     "pop": "Pop",
+    "restore_flat": "Reset to flat",
     "rock": "Rock",
     "vocal": "Vocal Boost"
   },

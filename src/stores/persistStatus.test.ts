@@ -71,6 +71,18 @@ it.each([
   expect(JSON.parse(values.get("status-store")!)).toMatchObject(saved);
 });
 
+it("使用内置预设时仍持久化并恢复自定义槽位", async () => {
+  const first = await fixture();
+  const eqCustom = { bands: [1, 2, 0, 0, 0, 0, 0, 0, 0, -1], preamp: -3.5 };
+  first.store.$patch({ eqPreset: "flat", eqCustom });
+  first.store.$persist();
+
+  const restarted = await fixture(first.values.get("status-store"));
+  expect(restarted.store.eqPreset).toBe("flat");
+  expect(restarted.store.eqBands).toEqual(Array(10).fill(0));
+  expect(restarted.store.eqCustom).toEqual(eqCustom);
+});
+
 it("保存并恢复耳机校准，同时保留十段 EQ 和总开关", async () => {
   const first = await fixture();
   const profile = {

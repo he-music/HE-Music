@@ -93,6 +93,26 @@
       </div>
     </figure>
 
+    <n-flex
+      v-if="viewMode === 'graphic' && currentPreset === 'custom'"
+      justify="space-between"
+      align="center"
+    >
+      <strong>{{ t("equalizer.manual_adjustment") }}</strong>
+      <n-button
+        quaternary
+        size="small"
+        :disabled="
+          !enabled ||
+          !audioProcessingAvailable ||
+          (preampDb === 0 && bands.every((gain) => gain === 0))
+        "
+        @click="resetCustom"
+      >
+        {{ t("equalizer.restore_flat") }}
+      </n-button>
+    </n-flex>
+
     <div v-if="viewMode === 'graphic'" class="eq-preamp">
       <span>{{ t("equalizer.preamp") }}</span>
       <n-slider
@@ -250,19 +270,40 @@ const applyPreset = (key: PresetKey) => {
   if (!enabled.value || !audioProcessingAvailable.value) return;
   const preset = equalizerPresets.find((preset) => preset.key === key);
   if (!preset) return;
-  statusStore.setEqPreset(key);
-  statusStore.setEqBands([...preset.bands]);
+  statusStore.$patch({
+    eqPreset: key,
+    eqBands: [...preset.bands],
+    ...(currentPreset.value === "custom"
+      ? { eqCustom: { bands: [...bands.value], preamp: preampDb.value } }
+      : {}),
+  });
   player.syncEqualizer();
 };
 
 const selectCustom = () => {
   if (!enabled.value || !audioProcessingAvailable.value || currentPreset.value === "custom") return;
-  statusStore.setEqPreset("custom");
+  const saved = statusStore.eqCustom;
+  if (!saved) {
+    statusStore.setEqPreset("custom");
+    return;
+  }
+  statusStore.$patch({
+    eqPreset: "custom",
+    eqBands: [...saved.bands],
+    eqPreamp: clampEqualizerPreamp(saved.preamp),
+    eqCustom: null,
+  });
+  player.syncEqualizer();
 };
 
 const onPreampChange = (value: number) => {
   statusStore.setEqPreamp(value);
   if (enabled.value) player.syncEqualizer();
+};
+
+const resetCustom = () => {
+  statusStore.$patch({ eqPreset: "custom", eqBands: [...flatBands], eqPreamp: 0, eqCustom: null });
+  player.syncEqualizer();
 };
 
 const setEnabled = (value: boolean) => {
@@ -279,8 +320,7 @@ const setEnabled = (value: boolean) => {
 const onBandChange = (index: number, value: number) => {
   const next = [...bands.value];
   next[index] = value;
-  statusStore.setEqBands(next);
-  statusStore.setEqPreset("custom");
+  statusStore.$patch({ eqBands: next, eqPreset: "custom", eqCustom: null });
   if (enabled.value) player.syncEqualizer();
 };
 

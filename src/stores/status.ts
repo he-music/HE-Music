@@ -61,6 +61,8 @@ export interface StatusState {
   eqPreamp: number;
   /** 均衡器当前预设 key */
   eqPreset: string;
+  /** 内置预设生效时保留的自定义曲线 */
+  eqCustom: { bands: number[]; preamp: number } | null;
   eqMode: EqualizerMode;
   eqCalibration: AutoEqProfile | null;
   /** 自动关闭 */
@@ -167,6 +169,7 @@ export const useStatusStore = defineStore("status", {
     eqBands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
     eqPreamp: 0,
     eqPreset: "flat",
+    eqCustom: null,
     eqMode: "graphic",
     eqCalibration: null,
     autoClose: {

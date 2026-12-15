@@ -163,8 +163,52 @@ it.each([
     expect(state.eqBands).toEqual([5.5, 4.25, 3.5, 2.5, 1.25, 0, 0, 0, 0, 0]);
     expect(state.eqPreamp).toBe(-3.5);
     expect(player.syncEqualizer).toHaveBeenCalledOnce();
+
+    state.eqPreamp = -1;
+    const rock = tags().find(({ children }) => children[0]?.text === "equalizer.rock");
+    if (!rock) throw new Error("Missing Rock preset");
+    emitHostEvent(rock, "onClick");
+    await flushSfcHost();
+
+    const restore = tags().find(({ children }) => children[0]?.text === "equalizer.custom");
+    if (!restore) throw new Error("Missing Custom option");
+    emitHostEvent(restore, "onClick");
+    await flushSfcHost();
+    expect(state.eqPreset).toBe("custom");
+    expect(state.eqBands).toEqual(gains);
+    expect(state.eqPreamp).toBe(-3.5);
+    expect(player.syncEqualizer).toHaveBeenCalledTimes(3);
   },
 );
+
+it("resets and stores a flat custom curve, including its preamp", async () => {
+  state.eqEnabled = processing.value = true;
+  const host = mount();
+  const findControl = (text: string) =>
+    host.all().find(({ children }) => children[0]?.text === text);
+  const reset = () => findControl("equalizer.restore_flat");
+  expect(reset()).toBeUndefined();
+
+  state.$patch({ eqPreset: "custom", eqBands: [2, 0, 0, 0, 0, 0, 0, 0, 0, 0], eqPreamp: -3 });
+  await flushSfcHost();
+  const button = reset();
+  if (!button) throw new Error("Missing Reset to flat button");
+  expect(button.props.disabled).toBe(false);
+  emitHostEvent(button, "onClick");
+  await flushSfcHost();
+  expect(state.eqPreset).toBe("custom");
+  expect(state.eqBands).toEqual(Array(10).fill(0));
+  expect(state.eqPreamp).toBe(0);
+  expect(reset()?.props.disabled).toBe(true);
+  expect(player.syncEqualizer).toHaveBeenCalledOnce();
+
+  const bass = findControl("equalizer.fullbass");
+  if (!bass) throw new Error("Missing Bass Boost preset");
+  emitHostEvent(bass, "onClick");
+  await flushSfcHost();
+  expect(state.eqCustom).toEqual({ bands: Array(10).fill(0), preamp: 0 });
+  expect(reset()).toBeUndefined();
+});
 
 it("applies and saves a manual preamp without changing the preset", async () => {
   state.eqEnabled = processing.value = true;
