@@ -367,6 +367,21 @@ describe("production AudioManager Web Audio consumption", () => {
     expect(lastContext().normalization.gain.value).toBe(1);
   });
 
+  it("reuses only a matching frequency buffer without changing other callers' snapshots", async () => {
+    await manager.play("https://audio.invalid/cors.mp3");
+    const small = new Uint8Array(1);
+    const spectrum = manager.getFrequencyData(small);
+
+    expect(spectrum).not.toBe(small);
+    expect(spectrum).toEqual(new Uint8Array([12, 34]));
+    spectrum.fill(0);
+    expect(manager.getFrequencyData(spectrum)).toBe(spectrum);
+    expect(spectrum).toEqual(new Uint8Array([12, 34]));
+    const snapshot = manager.getFrequencyData();
+    expect(snapshot).not.toBe(spectrum);
+    expect(manager.getFrequencyData()).not.toBe(snapshot);
+  });
+
   it("uses the source graph for EQ and spectrum, applies volume once, and restores saved gains on the next source", async () => {
     manager.setVolume(0.4);
     manager.setRate(1.25);

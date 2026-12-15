@@ -30,6 +30,7 @@ export function mountProductionSfc(
   components: string[],
   scriptImports = "",
   rootProps: Record<string, unknown> | (() => Record<string, unknown>) = {},
+  createElement: (tag: string) => SfcHostNode = createSfcHostNode,
 ) {
   const source = readFileSync(file, "utf8").replace(
     '<script setup lang="ts">',
@@ -52,7 +53,7 @@ export function mountProductionSfc(
   }, exports);
   if (!exports.default) throw new Error("Missing compiled production component");
   const renderer = Vue.createRenderer<SfcHostNode, SfcHostNode>({
-    createElement: (tag) => createSfcHostNode(tag),
+    createElement: (tag) => createElement(tag),
     createText: (text) => createSfcHostNode("text", text),
     createComment: (text) => createSfcHostNode("comment", text),
     insert(child, parent, anchor) {

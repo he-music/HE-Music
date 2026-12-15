@@ -603,8 +603,8 @@ class Player {
   /**
    * 获取频谱数据
    */
-  getSpectrumData(): Uint8Array | null {
-    return audioManager.getFrequencyData();
+  getSpectrumData(buffer?: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
+    return audioManager.getFrequencyData(buffer);
   }
   /**
    * 重置状态

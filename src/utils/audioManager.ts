@@ -221,8 +221,8 @@ export class AudioManager {
     return this.engine.getGainReduction?.();
   }
 
-  public getFrequencyData(): Uint8Array {
-    return this.engine.getFrequencyData?.() ?? new Uint8Array(0);
+  public getFrequencyData(buffer?: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
+    return this.engine.getFrequencyData?.(buffer) ?? new Uint8Array(0);
   }
 
   public on(event: AudioEventType, callback: (event: Event) => void): void {

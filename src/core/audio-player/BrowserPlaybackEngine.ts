@@ -369,10 +369,13 @@ export class BrowserPlaybackEngine implements IPlaybackEngine {
     return [...this.desiredGains];
   }
 
-  getFrequencyData(): Uint8Array {
+  getFrequencyData(buffer?: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
     const analyser = this.driver.analyser;
     if (!analyser) return new Uint8Array(0);
-    const data = new Uint8Array(analyser.frequencyBinCount);
+    const data =
+      buffer?.length === analyser.frequencyBinCount
+        ? buffer
+        : new Uint8Array(analyser.frequencyBinCount);
     analyser.getByteFrequencyData(data);
     return data;
   }

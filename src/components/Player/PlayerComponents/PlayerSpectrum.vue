@@ -1,121 +1,88 @@
 <template>
-  <div :style="{ opacity: show ? '0.6' : '0.1' }" class="player-spectrum">
-    <canvas ref="canvasRef" :style="{ height: height + 'px' }" class="spectrum-line" />
+  <div ref="container" :style="{ opacity: show ? '0.6' : '0.1' }" class="player-spectrum">
+    <canvas ref="canvas" :width="canvasWidth" :height="height" class="spectrum-line" />
   </div>
 </template>
 
 <script setup lang="ts">
+import { useStatusStore } from "@/stores/status";
 import { usePlayer } from "@/utils/player";
+import { useDocumentVisibility, useElementSize, useRafFn } from "@vueuse/core";
+import { computed, useTemplateRef, watch } from "vue";
 
-const props = defineProps<{
-  show: boolean;
-  height?: number;
-  radius?: number;
-  color?: string;
-}>();
+const props = withDefaults(
+  defineProps<{
+    show: boolean;
+    height?: number;
+    radius?: number;
+    color?: string;
+  }>(),
+  { height: 80, radius: 2.5, color: "#efefef" },
+);
 
 const player = usePlayer();
+const statusStore = useStatusStore();
+const visibility = useDocumentVisibility();
+const container = useTemplateRef<HTMLDivElement>("container");
+const canvas = useTemplateRef<HTMLCanvasElement>("canvas");
+const { width } = useElementSize(container);
+const canvasWidth = computed(() => Math.min(1600, Math.floor(width.value)));
+const context = computed(() => canvas.value?.getContext("2d"));
+const canDraw = computed(
+  () =>
+    statusStore.showFullPlayer &&
+    statusStore.playStatus &&
+    visibility.value === "visible" &&
+    canvasWidth.value > 0 &&
+    props.height > 0 &&
+    !!context.value,
+);
 
-// canvas
-const canvasRef = ref<HTMLCanvasElement | null>(null);
-const isKeepDrawing = ref<boolean>(true);
+const firstBin = 10;
+let spectrumBuffer: Uint8Array<ArrayBuffer> | undefined;
 
-/**
- * 绘制音乐频谱图
- * @param {Array} data - 包含音频频谱数据的数组
- */
 const drawSpectrum = () => {
-  const spectrumData = player.getSpectrumData();
-
-  if (!spectrumData) return;
-  // 转换为普通数组并处理
-  const data = Array.from(spectrumData).slice(10);
-  if (!isKeepDrawing.value || !canvasRef.value) return;
-  // 设置画布宽度，最大为 1600
-  canvasRef.value.width = document.body.clientWidth >= 1600 ? 1600 : document.body.clientWidth;
-  // 设置画布高度
-  canvasRef.value.height = props.height || 80;
-  // 获取2D上下文
-  const ctx: CanvasRenderingContext2D | null = canvasRef.value.getContext("2d");
-  // 画布宽高
-  const canvasWidth = canvasRef.value.width;
-  const canvasHeight = canvasRef.value.height;
-  // 频谱数量
-  const numBars = data.length / 2.5;
-  // 圆角半径
-  const cornerRadius = props.radius || 2.5;
-  // 柱形宽度
-  const barWidth = canvasWidth / numBars / 2;
+  const ctx = context.value;
   if (!ctx) return;
-  // 清除画布
-  ctx.clearRect(0, 0, canvasWidth, canvasHeight);
-  // 遍历音频频谱数据
-  for (let i = 0; i < numBars; i++) {
-    // 计算柱形高度
-    const barHeight = (data[i] / 255) * canvasHeight;
-    // 计算柱形的 x 和 y 坐标
-    const x1 = i * barWidth + canvasWidth / 2;
-    const x2 = canvasWidth / 2 - (i + 1) * barWidth;
-    const y = canvasHeight - barHeight;
-    // 设置柱形颜色，如果未设置则使用默认颜色
-    ctx.fillStyle = props.color || "#efefef";
-    // 检查柱形高度是否大于0，避免绘制高度为0的柱形
-    if (barHeight > 0) {
-      // 调用绘制圆角矩形的函数
-      roundRect(ctx, x1, y, barWidth - 3, barHeight, cornerRadius);
-      roundRect(ctx, x2, y, barWidth - 3, barHeight, cornerRadius);
-    }
-  }
-};
 
-/**
- * 绘制圆角矩形
- * @param {CanvasRenderingContext2D} ctx - 2D上下文
- * @param {number} x - 矩形左上角 x 坐标
- * @param {number} y - 矩形左上角 y 坐标
- * @param {number} width - 矩形宽度
- * @param {number} height - 矩形高度
- * @param {number} radius - 圆角半径
- */
-const roundRect = (
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  radius: number,
-) => {
+  const width = ctx.canvas.width;
+  const height = ctx.canvas.height;
+  const data = player.getSpectrumData(spectrumBuffer);
+  if (data.length) spectrumBuffer = data;
+  ctx.clearRect(0, 0, width, height);
+  const barCount = Math.ceil((data.length - firstBin) / 2.5);
+  if (barCount <= 0) return;
+
+  const step = width / barCount / 2;
+  const barWidth = step - Math.min(3, step / 2);
+  const center = width / 2;
+  const radius = Math.max(0, props.radius);
+  ctx.fillStyle = props.color;
   ctx.beginPath();
-  ctx.moveTo(x + radius, y);
-  ctx.lineTo(x + width - radius, y);
-  ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
-  ctx.lineTo(x + width, y + height - radius);
-  ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
-  ctx.lineTo(x + radius, y + height);
-  ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
-  ctx.lineTo(x, y + radius);
-  ctx.quadraticCurveTo(x, y, x + radius, y);
-  ctx.closePath();
+  for (let i = 0; i < barCount; i++) {
+    const barHeight = (data[firstBin + i] / 255) * height;
+    if (barHeight === 0) continue;
+    const y = height - barHeight;
+    ctx.roundRect(center + i * step, y, barWidth, barHeight, radius);
+    ctx.roundRect(center - i * step - barWidth, y, barWidth, barHeight, radius);
+  }
   ctx.fill();
 };
 
-// 开始绘制频谱
-const { pause: pauseDraw, resume: resumeDraw } = useRafFn(
-  () => {
-    drawSpectrum();
+const { pause, resume } = useRafFn(drawSpectrum, { immediate: false, fpsLimit: 30 });
+watch(
+  canDraw,
+  (enabled, wasDrawing) => {
+    if (enabled) {
+      resume();
+    } else {
+      pause();
+      const ctx = context.value;
+      if (wasDrawing && ctx) ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    }
   },
-  { immediate: false },
+  { immediate: true, flush: "post" },
 );
-
-onMounted(() => {
-  isKeepDrawing.value = true;
-  resumeDraw();
-});
-
-onBeforeUnmount(() => {
-  isKeepDrawing.value = false;
-  pauseDraw();
-});
 </script>
 
 <style lang="scss" scoped>
