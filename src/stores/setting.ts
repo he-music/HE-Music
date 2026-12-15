@@ -15,6 +15,7 @@ import type { KineticJumpGranularity } from "@/utils/lyric/kinetic";
 import { deserializeLyricSettings, type LyricRenderer } from "@/utils/lyric/renderer";
 import {
   createDefaultDesktopLyricStyle,
+  type DesktopLyricColorMode,
   type DesktopLyricStyle,
 } from "@/platform/desktopLyricStyle";
 import {
@@ -23,6 +24,7 @@ import {
 } from "@/platform/desktopLyricOptions";
 
 export interface SettingState {
+  desktopLyricColorMode: DesktopLyricColorMode;
   desktopLyricStyle: DesktopLyricStyle;
   desktopLyricOptions: DesktopLyricOptions;
   /** 明暗模式 */
@@ -148,6 +150,7 @@ export interface SettingState {
 }
 
 export const createSettingState = (): SettingState => ({
+  desktopLyricColorMode: "custom",
   desktopLyricStyle: createDefaultDesktopLyricStyle(),
   desktopLyricOptions: createDefaultDesktopLyricOptions(),
   // 个性化

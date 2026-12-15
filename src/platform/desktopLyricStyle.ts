@@ -1,3 +1,6 @@
+export const desktopLyricColorModes = ["custom", "cover", "theme"] as const;
+export type DesktopLyricColorMode = (typeof desktopLyricColorModes)[number];
+
 export interface DesktopLyricStyle {
   playedColor: string;
   unplayedColor: string;

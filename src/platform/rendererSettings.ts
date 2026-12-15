@@ -5,7 +5,7 @@ import { migratePlaybackSettings } from "@/utils/playbackSettings";
 import { createShortcutState, type ShortcutStore, type ShortcutType } from "@/stores/shortcut";
 import type { FontStyleSelection } from "@/types/global";
 import type { RendererSettings } from "./mygo.bindings";
-import { parseDesktopLyricStyle } from "./desktopLyricStyle";
+import { desktopLyricColorModes, parseDesktopLyricStyle } from "./desktopLyricStyle";
 import { parseDesktopLyricOptions } from "./desktopLyricOptions";
 
 type Reader<T> = (value: unknown) => T;
@@ -62,6 +62,7 @@ const lyricFont: Reader<SettingState["lyricFont"]> = (value) =>
 
 // A mapped schema keeps every current leaf explicit and checks its declared union type.
 const settingSchema: Schema<SettingState> = {
+  desktopLyricColorMode: enumeration(...desktopLyricColorModes),
   desktopLyricStyle: (value) => parseDesktopLyricStyle(value) ?? invalid(),
   desktopLyricOptions: (value) => parseDesktopLyricOptions(value) ?? invalid(),
   themeMode: enumeration("light", "dark", "auto"),

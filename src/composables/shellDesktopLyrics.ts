@@ -1,10 +1,12 @@
 import { useMusicStore, useSettingStore, useStatusStore } from "@/stores";
+import { computed } from "vue";
 import { platform } from "@/platform";
 import { usePlayer } from "@/utils/player";
 import { openSetting } from "@/utils/modal";
 import { DesktopLyricsSession } from "@/platform/desktopLyricsSession";
 import {
   createDefaultDesktopLyricStyle,
+  isDesktopLyricColor,
   parseDesktopLyricStyle,
 } from "@/platform/desktopLyricStyle";
 import type { LyricLine } from "@applemusic-like-lyrics/lyric";
@@ -25,13 +27,34 @@ const serializeLyricLines = (lines: LyricLine[]): LyricsLine[] =>
     })),
   }));
 
-export function createShellDesktopLyricsSession(): DesktopLyricsSession | undefined {
+export function createShellDesktopLyricsSession(
+  getThemeColor?: () => string | undefined,
+): DesktopLyricsSession | undefined {
   const provider = platform.kind === "mygo" ? platform.desktopLyrics : undefined;
   if (!provider) return;
   const music = useMusicStore();
   const status = useStatusStore();
   const setting = useSettingStore();
   const player = usePlayer();
+  const defaultStyle = createDefaultDesktopLyricStyle();
+  const followedColor = computed(() => {
+    if (setting.desktopLyricColorMode === "cover") {
+      const cover = music.songCover;
+      const color = cover && cover === status.songCoverThemeUrl && status.songCoverTheme.main;
+      if (color) return `rgb(${color.r}, ${color.g}, ${color.b})`;
+    } else if (setting.desktopLyricColorMode === "theme") {
+      const color = getThemeColor?.();
+      if (isDesktopLyricColor(color)) return color;
+    } else {
+      return undefined;
+    }
+    return defaultStyle.playedColor;
+  });
+  const snapshotStyle = () => {
+    const style = parseDesktopLyricStyle(setting.desktopLyricStyle) ?? defaultStyle;
+    const color = followedColor.value;
+    return color === undefined ? style : { ...style, playedColor: color };
+  };
   const trackKey = () => {
     const song = music.playSong;
     return song.id && song.platform ? JSON.stringify([song.platform, song.id]) : "";
@@ -60,7 +83,7 @@ export function createShellDesktopLyricsSession(): DesktopLyricsSession | undefi
       music.songLyric.lrcData,
       music.songLyric.yrcData,
       status.lyricLoading,
-      setting.desktopLyricStyle?.playedColor,
+      followedColor.value ?? setting.desktopLyricStyle?.playedColor,
       setting.desktopLyricStyle?.unplayedColor,
       setting.desktopLyricStyle?.shadowColor,
       setting.desktopLyricStyle?.textBackgroundMask,
@@ -87,7 +110,7 @@ export function createShellDesktopLyricsSession(): DesktopLyricsSession | undefi
       playName: music.playSong.name,
       artistName: artistName(),
       loading: status.lyricLoading,
-      style: parseDesktopLyricStyle(setting.desktopLyricStyle) ?? createDefaultDesktopLyricStyle(),
+      style: snapshotStyle(),
       options:
         parseDesktopLyricOptions(setting.desktopLyricOptions) ?? createDefaultDesktopLyricOptions(),
       lrcData: serializeLyricLines(music.songLyric.lrcData),

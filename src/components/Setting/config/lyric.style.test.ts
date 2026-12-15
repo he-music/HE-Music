@@ -78,7 +78,7 @@ function item(config: SettingConfig, key: string) {
   return item;
 }
 
-it("commits colors on completion and only resets the four native style fields", () => {
+it("commits custom colors, toggles their controls and resets the native style", () => {
   const store = useSettingStore();
   const { value } = config();
   const played = item(value, "desktopLyricPlayedColor");
@@ -97,9 +97,18 @@ it("commits colors on completion and only resets the four native style fields", 
   if (!mask.value) throw new Error("Missing mask value");
   mask.value.value = true;
   expect(store.desktopLyricStyle.textBackgroundMask).toBe(true);
+  const mode = item(value, "desktopLyricColorMode");
+  if (!mode.value) throw new Error("Missing color mode");
+  mode.value.value = "cover";
+  expect(store.desktopLyricColorMode).toBe("cover");
+  expect(toValue(played.show)).toBe(false);
+  expect(toValue(shadow.show)).toBe(true);
+  expect(store.desktopLyricStyle.playedColor).toBe("#123456");
   item(value, "desktopLyricRestore").action?.();
   if (!confirm) throw new Error("Missing style confirmation");
   confirm();
+  expect(store.desktopLyricColorMode).toBe("custom");
+  expect(toValue(played.show)).toBe(true);
   expect(store.desktopLyricStyle).toEqual(createDefaultDesktopLyricStyle());
   expect(mocks.session.window.value.locked).toBe(true);
   expect(mocks.player.toggleDesktopLyric).not.toHaveBeenCalled();

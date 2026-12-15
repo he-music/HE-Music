@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createDefaultDesktopLyricStyle } from "@/platform/desktopLyricStyle";
+import {
+  createDefaultDesktopLyricStyle,
+  type DesktopLyricColorMode,
+} from "@/platform/desktopLyricStyle";
 import { createDefaultDesktopLyricOptions } from "@/platform/desktopLyricOptions";
-import { createRenderer, h, nextTick, reactive } from "vue";
+import { createRenderer, h, nextTick, reactive, ref } from "vue";
 import type {
   LyricsCommand,
   LyricsSnapshot,
@@ -48,7 +51,10 @@ describe("shellDesktopLyrics", () => {
 
   it("真实曲目信息/歌词与毫秒单位；高频进度不触发主组件更新，切歌仍更新", async () => {
     mocks.platform.kind = "mygo";
+    const colorMode = ref<DesktopLyricColorMode>("custom");
+    const themeColor = ref("#789abc");
     const settings = reactive({
+      desktopLyricColorMode: colorMode,
       desktopLyricStyle: createDefaultDesktopLyricStyle(),
       desktopLyricOptions: createDefaultDesktopLyricOptions(),
       unrelated: false,
@@ -90,6 +96,7 @@ describe("shellDesktopLyrics", () => {
     };
     mocks.music = reactive({
       playSong: { id: "one", platform: "test", name: "One", artists: [{ name: "Singer" }] },
+      songCover: "one.jpg",
       songLyric: {
         lrcData: [
           {
@@ -107,6 +114,8 @@ describe("shellDesktopLyrics", () => {
     });
     mocks.status = reactive({
       playStatus: true,
+      songCoverThemeUrl: "one.jpg",
+      songCoverTheme: { main: { r: 12, g: 34, b: 56 } },
       playRate: 1.5,
       lyricLoading: false,
       currentTime: 0,
@@ -125,7 +134,7 @@ describe("shellDesktopLyrics", () => {
       parentNode: () => null,
       nextSibling: () => null,
     });
-    const session = createShellDesktopLyricsSession()!;
+    const session = createShellDesktopLyricsSession(() => themeColor.value)!;
     const app = renderer.createApp({
       setup: () => () => {
         renders++;
@@ -195,12 +204,46 @@ describe("shellDesktopLyrics", () => {
       }),
     );
     expect(renders).toBe(1);
+    colorMode.value = "cover";
+    await flush();
+    const expectPlayedColor = (playedColor: string) =>
+      expect(publishSnapshot).toHaveBeenLastCalledWith(
+        expect.objectContaining({ style: { ...createDefaultDesktopLyricStyle(), playedColor } }),
+      );
+    expectPlayedColor("rgb(12, 34, 56)");
+    const beforeThemeChange = publishSnapshot.mock.calls.length;
+    themeColor.value = "#839abc";
+    await flush();
+    expect(publishSnapshot).toHaveBeenCalledTimes(beforeThemeChange);
+
     mocks.music.playSong = { id: "two", platform: "test", name: "Two", artists: "Other" };
+    mocks.music.songCover = "two.jpg";
     await flush();
     expect(renders).toBe(2);
+    expectPlayedColor(createDefaultDesktopLyricStyle().playedColor);
     expect(publishSnapshot).toHaveBeenLastCalledWith(
       expect.objectContaining({ trackKey: '["test","two"]', playName: "Two", artistName: "Other" }),
     );
+    Object.assign(mocks.status, {
+      songCoverThemeUrl: "two.jpg",
+      songCoverTheme: { main: { r: 90, g: 120, b: 150 } },
+    });
+    await flush();
+    expectPlayedColor("rgb(90, 120, 150)");
+
+    colorMode.value = "theme";
+    await flush();
+    expectPlayedColor("#839abc");
+    themeColor.value = "rgb(30, 100, 200)";
+    await flush();
+    expectPlayedColor("rgb(30, 100, 200)");
+    themeColor.value = "";
+    await flush();
+    expectPlayedColor(createDefaultDesktopLyricStyle().playedColor);
+    colorMode.value = "custom";
+    await flush();
+    expectPlayedColor("#123456");
+    expect(renders).toBe(2);
     commands.forEach((listener) =>
       listener({ epoch: 4, trackKey: '["test","one"]', action: "toggle" }),
     );

@@ -38,6 +38,7 @@ export function useDesktopLifecycle(ui: {
   rememberNotAsk: Ref<boolean>;
 }) {
   const lifecycle = platform.lifecycle;
+  const appearanceThemeColor = inject(appearanceThemeColorKey, undefined);
   const shortcuts = createShellShortcutSession();
   const media = platform.lifecycle ? createShellSystemMediaSession() : undefined;
   const files = lifecycle
@@ -46,7 +47,9 @@ export function useDesktopLifecycle(ui: {
         resolveURL: createMygoDownloadResolver(),
       })
     : undefined;
-  const lyrics = lifecycle ? createShellDesktopLyricsSession() : undefined;
+  const lyrics = lifecycle
+    ? createShellDesktopLyricsSession(() => appearanceThemeColor?.value)
+    : undefined;
   const artwork = lifecycle ? createShellLocalArtworkSession() : undefined;
   const protocols = lifecycle ? createShellProtocolSession(platform.protocols) : undefined;
   const taskbar = lifecycle ? createShellTaskbarSession(platform.taskbar) : undefined;
@@ -110,7 +113,6 @@ export function useDesktopLifecycle(ui: {
   const subscriptions: Array<() => void> = [];
   const reportFailure = (error: unknown) => console.error("桌面生命周期操作失败", error);
   const appearanceThemeSource = inject(appearanceThemeSourceKey, undefined);
-  const appearanceThemeColor = inject(appearanceThemeColorKey, undefined);
   const miniPlayer = shallowRef<typeof miniPlayerSession.value>();
   let trayEpoch = 0;
   const stopMiniPlayer = () => {

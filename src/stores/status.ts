@@ -22,6 +22,7 @@ export interface StatusState {
   playVolume: number;
   playVolumeMute: number;
   playSongMode: PlayModeType;
+  songCoverThemeUrl: string;
   songCoverTheme: {
     main?: RGB;
     light?: ColorScheme;
@@ -130,6 +131,7 @@ export const useStatusStore = defineStore("status", {
     // 进度偏移
     currentTimeOffset: 0,
     // 封面主题
+    songCoverThemeUrl: "",
     songCoverTheme: {},
     // 纯净歌词模式
     pureLyricMode: false,

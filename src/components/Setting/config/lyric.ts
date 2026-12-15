@@ -13,6 +13,7 @@ import { desktopLyricsSession } from "@/platform/desktopLyricsSession";
 import { defineAsyncComponent, watch } from "vue";
 import {
   createDefaultDesktopLyricStyle,
+  desktopLyricColorModes,
   parseDesktopLyricStyle,
 } from "@/platform/desktopLyricStyle";
 import {
@@ -148,6 +149,7 @@ export const useLyricSettings = (): SettingConfig => {
         onPositiveClick: () => {
           if (platform.kind === "mygo") {
             settingStore.desktopLyricStyle = createDefaultDesktopLyricStyle();
+            settingStore.desktopLyricColorMode = "custom";
             return;
           }
         },
@@ -759,7 +761,6 @@ export const useLyricSettings = (): SettingConfig => {
             show: styleAvailable,
             label: t("setting.lyrics.desktop_lyrics_align"),
             type: "select",
-            description: t("setting.lyrics.desktop_lyrics_align_tip"),
             options: [
               { label: t("setting.lyrics.desktop_lyrics_align_value_left"), value: "left" },
               { label: t("setting.lyrics.desktop_lyrics_align_value_center"), value: "center" },
@@ -784,45 +785,11 @@ export const useLyricSettings = (): SettingConfig => {
             action: openFontManager,
           },
           {
-            key: "desktopLyricFontWeight",
-            show: () => platform.kind === "mygo" && styleAvailable.value,
-            label: t("setting.lyrics.desktop_lyrics_font_weight"),
-            type: "select",
-            options: Array.from({ length: 9 }, (_, index) => ({
-              label: String((index + 1) * 100),
-              value: (index + 1) * 100,
-            })),
-            value: computed({
-              get: () => desktopLyricConfig.font.weight,
-              set: (value: number) => {
-                desktopLyricConfig.font.weight = value;
-                saveDesktopLyricOptions();
-              },
-            }),
-          },
-          {
-            key: "desktopLyricFontStyle",
-            show: () => platform.kind === "mygo" && styleAvailable.value,
-            label: t("setting.lyrics.desktop_lyrics_font_style"),
-            type: "select",
-            options: ["normal", "italic", "oblique"].map((value) => ({
-              label: t(`setting.lyrics.desktop_lyrics_font_style_${value}`),
-              value,
-            })),
-            value: computed({
-              get: () => desktopLyricConfig.font.style,
-              set: (value: string) => {
-                desktopLyricConfig.font.style = value;
-                saveDesktopLyricOptions();
-              },
-            }),
-          },
-          {
             key: "desktopLyricShowYrc",
             show: styleAvailable,
             label: t("setting.lyrics.show_desktop_font_lyrics"),
             type: "switch",
-            description: t("setting.lyrics.show_desktop_font_lyrics"),
+            description: t("setting.lyrics.show_desktop_font_lyrics_tip"),
             value: computed({
               get: () => desktopLyricConfig.showYrc,
               set: (v) => {
@@ -836,7 +803,6 @@ export const useLyricSettings = (): SettingConfig => {
             show: styleAvailable,
             label: t("setting.lyrics.show_desktop_lyrics_trans"),
             type: "switch",
-            description: t("setting.lyrics.show_desktop_lyrics_trans_tip"),
             value: computed({
               get: () => desktopLyricConfig.showTran,
               set: (v) => {
@@ -850,7 +816,6 @@ export const useLyricSettings = (): SettingConfig => {
             show: styleAvailable,
             label: t("setting.lyrics.show_desktop_animation"),
             type: "switch",
-            description: t("setting.lyrics.show_desktop_animation_tip"),
             value: computed({
               get: () => desktopLyricConfig.animation,
               set: (v) => {
@@ -880,11 +845,25 @@ export const useLyricSettings = (): SettingConfig => {
             }),
           },
           {
-            key: "desktopLyricPlayedColor",
+            key: "desktopLyricColorMode",
             show: styleAvailable,
+            label: t("setting.lyrics.desktop_lyrics_color_mode"),
+            type: "select",
+            description: t("setting.lyrics.desktop_lyrics_color_mode_tip"),
+            options: desktopLyricColorModes.map((value) => ({
+              label: t(`setting.lyrics.desktop_lyrics_color_mode_${value}`),
+              value,
+            })),
+            value: computed({
+              get: () => settingStore.desktopLyricColorMode,
+              set: (value) => (settingStore.desktopLyricColorMode = value),
+            }),
+          },
+          {
+            key: "desktopLyricPlayedColor",
+            show: () => styleAvailable.value && settingStore.desktopLyricColorMode === "custom",
             label: t("setting.lyrics.desktop_lyrics_font_color_played"),
             type: "color-picker",
-            description: t("setting.lyrics.desktop_lyrics_font_color_played_tip"),
             componentProps: { showAlpha: false, modes: ["hex"] },
             value: computed({
               get: () => desktopLyricConfig.playedColor,
@@ -897,7 +876,6 @@ export const useLyricSettings = (): SettingConfig => {
             show: styleAvailable,
             label: t("setting.lyrics.desktop_lyrics_font_color_unplayed"),
             type: "color-picker",
-            description: t("setting.lyrics.desktop_lyrics_font_color_unplayed_tip"),
             componentProps: { showAlpha: false, modes: ["hex"] },
             value: computed({
               get: () => desktopLyricConfig.unplayedColor,
@@ -910,7 +888,6 @@ export const useLyricSettings = (): SettingConfig => {
             show: styleAvailable,
             label: t("setting.lyrics.desktop_lyrics_shadow_color"),
             type: "color-picker",
-            description: t("setting.lyrics.desktop_lyrics_shadow_color_tip"),
             componentProps: { showAlpha: true, modes: ["rgb"] },
             value: computed({
               get: () => desktopLyricConfig.shadowColor,
@@ -936,7 +913,6 @@ export const useLyricSettings = (): SettingConfig => {
             show: styleAvailable,
             label: t("setting.lyrics.desktop_lyrics_always_show_play_info"),
             type: "switch",
-            description: t("setting.lyrics.desktop_lyrics_always_show_play_info_tip"),
             value: computed({
               get: () => desktopLyricConfig.alwaysShowPlayInfo,
               set: (v) => {
@@ -956,7 +932,7 @@ export const useLyricSettings = (): SettingConfig => {
             label: t("setting.lyrics.desktop_lyrics_reset_position"),
             type: "button",
             description: t("setting.lyrics.desktop_lyrics_reset_position_tip"),
-            buttonLabel: t("common.reset_position"),
+            buttonLabel: t("common.reset"),
             action: resetDesktopLyricWindow,
           },
           {
@@ -984,10 +960,6 @@ export const useLyricSettings = (): SettingConfig => {
                 ? t("setting.lyrics.desktop_lyrics_style_reset_default")
                 : t("setting.lyrics.desktop_lyrics_reset_default"),
             type: "button",
-            description:
-              platform.kind === "mygo"
-                ? t("message.desktop_lyrics_style_reset_confirm")
-                : t("setting.lyrics.desktop_lyrics_reset_default_tip"),
             buttonLabel: t("common.reset_default"),
             action: restoreDesktopLyricConfig,
           },

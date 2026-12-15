@@ -101,6 +101,7 @@ class SongManager {
     const cached = this.coverThemeCache.get(coverUrl);
     // 每次换封面立即清除旧歌配色；仅缓存成功结果，失败允许重试。
     statusStore.songCoverTheme = structuredClone(cached ?? MONOTONOUS_THEME);
+    statusStore.songCoverThemeUrl = cached ? coverUrl : "";
     if (!coverUrl || cached) return;
     const theme = await new Promise<CoverColors | null>((resolve) => {
       const image = new Image();
@@ -129,7 +130,10 @@ class SongManager {
         if (oldest) this.coverThemeCache.delete(oldest);
       }
       this.coverThemeCache.set(coverUrl, theme);
-      if (request === this.coverRequest) statusStore.songCoverTheme = structuredClone(theme);
+      if (request === this.coverRequest) {
+        statusStore.songCoverTheme = structuredClone(theme);
+        statusStore.songCoverThemeUrl = coverUrl;
+      }
     }
   };
 }
