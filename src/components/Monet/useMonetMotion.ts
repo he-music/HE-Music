@@ -2,11 +2,14 @@ import { nextTick, onBeforeUnmount, onMounted, watch, type Ref } from "vue";
 import { clamp, resolveTone, SCALE_SPRING, stepSpring, type SpringValue } from "./motion";
 import type { LineStatus, MonetLine } from "./model";
 import { toMonetSource, monetDisplayWords } from "./upstream";
-import { stageTheme } from "@/components/LyricDom/model";
 import {
-  resolveMonetFillWidth,
-  resolveMonetGlow,
-} from "@/components/LyricDom/vendor/components/visualizer/monet/monetLyricMotion";
+  groupMonetSweeps,
+  monetSweepMask,
+  resolveMonetSweepCenter,
+  type SweepWord,
+} from "./wordSweep";
+import { stageTheme } from "@/components/LyricDom/model";
+import { resolveMonetGlow } from "@/components/LyricDom/vendor/components/visualizer/monet/monetLyricMotion";
 import {
   buildPositionedEntries,
   type MonetLayoutCache,
@@ -17,9 +20,7 @@ import {
   measureMonetGraphemeOffsets,
   measureMonetLineLayout,
   resolveMonetSweepEdgeSoftness,
-  resolveMonetSweepEnd,
 } from "@/components/LyricDom/vendor/components/visualizer/monet/monetLyricsModel";
-import type { GraphemeTiming } from "@/components/LyricPV/vendor/utils/lyrics/graphemeTiming";
 import { rememberBounded } from "@/components/LyricPV/vendor/utils/textMeasureCache";
 
 // 莫奈沿用原版排版、弹簧与扫字包络；测量与字体失效只发生在结构变化时。
@@ -36,19 +37,12 @@ interface Track {
   targetY: number;
   targetScale: number;
 }
-interface WordNode {
-  node: HTMLElement;
+interface WordNode extends SweepWord {
   body: HTMLElement;
   fill: HTMLElement;
   glow: HTMLElement;
-  start: number;
-  end: number;
   lineEnd: number;
   status: LineStatus;
-  offsets: number[];
-  timings: GraphemeTiming[];
-  softness: number;
-  rtl: boolean;
 }
 interface MotionOptions {
   rail: Ref<HTMLElement | null>;
@@ -66,7 +60,7 @@ export function useMonetMotion(options: MotionOptions) {
   const nodes = new Map<string, HTMLElement>();
   const tracks = new Map<string, Track>();
   const layoutCache: MonetLayoutCache = new Map();
-  let words: WordNode[] = [];
+  let sweeps: WordNode[][] = [];
   let frame = 0,
     lastFrame = 0,
     measureFrame = 0;
@@ -99,31 +93,32 @@ export function useMonetMotion(options: MotionOptions) {
   function paint(timeMs: number) {
     if (!options.visible.value) return;
     const time = timeMs / 1000;
-    for (const word of words) {
-      if (word.status === "waiting") continue;
-      const animate = options.wordAnimation() && !options.reducedMotion.value;
-      const active = word.status === "active";
-      const finished = word.status === "passed" || time >= word.end;
-      word.body.style.color = finished
-        ? "rgb(var(--monet-color))"
-        : "rgba(var(--monet-color), 0.34)";
-      if (active) {
-        const filled = animate
-          ? resolveMonetFillWidth(time, word.start, word.end, word.offsets, word.timings)
-          : time >= word.start
-            ? (word.offsets.at(-1) ?? 0)
-            : 0;
-        const end = resolveMonetSweepEnd(filled, word.offsets.at(-1) ?? 0, word.softness);
-        const solid = Math.max(0, end - word.softness);
-        const feather = Math.max(0, end - word.softness * 0.55);
-        word.fill.style.maskImage = `linear-gradient(${word.rtl ? 270 : 90}deg, #000 0px, #000 ${solid}px, rgba(0,0,0,0.92) ${feather}px, transparent ${end}px, transparent 100%)`;
+    const animate = options.wordAnimation() && !options.reducedMotion.value;
+    const longWordEffect = options.longWordEffect();
+    for (const group of sweeps) {
+      const first = group[0];
+      const sweeping = animate && first.status === "active";
+      let center = sweeping ? resolveMonetSweepCenter(time, group) : 0;
+      for (const word of group) {
+        const lit = word.status === "passed" || time >= word.start;
+        // The mask provides both tones. Drawing the base too would snap at the word end.
+        word.body.style.color = sweeping
+          ? "transparent"
+          : lit
+            ? "rgb(var(--monet-color))"
+            : "rgba(var(--monet-color), 0.34)";
+        word.fill.style.display = sweeping ? "block" : "none";
+        if (sweeping) {
+          word.fill.style.maskImage = monetSweepMask(center, word.width, first.softness, word.rtl);
+          center -= word.width;
+        }
+        const emphasis = longWordEffect || word.end - word.start < 1 ? 1 : 0.55;
+        const glow = animate
+          ? resolveMonetGlow(time, word.start, word.end, word.lineEnd) * emphasis
+          : 0;
+        word.glow.style.opacity = String(glow);
+        word.glow.style.willChange = glow > 0 ? "opacity" : "auto";
       }
-      const emphasis = options.longWordEffect() || word.end - word.start < 1 ? 1 : 0.55;
-      const glow = animate
-        ? resolveMonetGlow(time, word.start, word.end, word.lineEnd) * emphasis
-        : 0;
-      word.glow.style.opacity = String(glow);
-      word.glow.style.willChange = glow > 0 ? "opacity" : "auto";
     }
   }
   function measure() {
@@ -194,7 +189,7 @@ export function useMonetMotion(options: MotionOptions) {
     const shift = focused ? desiredY - focused.y : 0;
     const retained = new Set(positioned.map((row) => row.key));
     for (const key of tracks.keys()) if (!retained.has(key)) tracks.delete(key);
-    words = [];
+    sweeps = [];
     for (const row of positioned) {
       const node = nodes.get(row.key)!;
       const existing = tracks.get(row.key);
@@ -209,6 +204,7 @@ export function useMonetMotion(options: MotionOptions) {
         targetScale,
       });
       const display = monetDisplayWords(original.line);
+      const lineWords: WordNode[] = [];
       node.querySelectorAll<HTMLElement>("[data-word-index]").forEach((wordNode) => {
         const word = display[Number(wordNode.dataset.wordIndex)];
         const body = wordNode.querySelector<HTMLElement>(".monet-word-body");
@@ -220,9 +216,14 @@ export function useMonetMotion(options: MotionOptions) {
         glow.style.textShadow = `0 0 ${Math.round(size * 0.28)}px rgba(var(--monet-color), 0.88), 0 0 ${Math.round(size * 0.65)}px rgba(var(--monet-color), 0.88)`;
         const passed = row.status === "passed";
         body.style.color = passed ? "rgb(var(--monet-color))" : "rgba(var(--monet-color), 0.34)";
-        fill.style.display = row.status === "active" ? "block" : "none";
-        words.push({
-          node: wordNode,
+        if (row.status === "waiting") {
+          fill.style.display = "none";
+          glow.style.opacity = "0";
+          glow.style.willChange = "auto";
+          return;
+        }
+        const active = row.status === "active";
+        lineWords.push({
           body,
           fill,
           glow,
@@ -230,6 +231,9 @@ export function useMonetMotion(options: MotionOptions) {
           end: (word.glyphs.at(-1)?.end ?? original.line.end) / 1000,
           lineEnd: original.line.end / 1000,
           status: row.status,
+          left: active ? wordNode.offsetLeft : 0,
+          top: active ? wordNode.offsetTop : 0,
+          width: active ? wordNode.offsetWidth : 0,
           offsets: measureMonetGraphemeOffsets(
             word.text,
             size,
@@ -244,6 +248,10 @@ export function useMonetMotion(options: MotionOptions) {
           rtl: style.direction === "rtl",
         });
       });
+      if (lineWords.length) {
+        if (row.status === "active") sweeps.push(...groupMonetSweeps(lineWords));
+        else sweeps.push(lineWords);
+      }
     }
     paint(options.clock.time.value);
     if (!frame) frame = requestAnimationFrame(drawTracks);
@@ -295,7 +303,7 @@ export function useMonetMotion(options: MotionOptions) {
     nodes.clear();
     tracks.clear();
     layoutCache.clear();
-    words = [];
+    sweeps = [];
   });
   return { setLineNode, scheduleMeasure };
 }
