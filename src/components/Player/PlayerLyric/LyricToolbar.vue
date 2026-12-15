@@ -399,6 +399,7 @@ const openLyricSetting = () => {
 }
 .offset-menu {
   width: 180px;
+  color: rgb(var(--main-cover-color));
   .title {
     font-size: 14px;
     line-height: normal;
@@ -410,7 +411,8 @@ const openLyricSetting = () => {
   :deep(.n-input) {
     --n-caret-color: rgb(var(--main-cover-color));
     --n-color: rgba(var(--main-cover-color), 0.1);
-    --n-color-focus: rgba(var(--main-cover-color), 0.1);
+    --n-color-hover: var(--n-color);
+    --n-color-focus: var(--n-color);
     --n-text-color: rgb(var(--main-cover-color));
     --n-border-hover: 1px solid rgba(var(--main-cover-color), 0.28);
     --n-border-focus: 1px solid rgba(var(--main-cover-color), 0.28);
