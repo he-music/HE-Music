@@ -41,7 +41,7 @@
         </div>
       </div>
     </Transition>
-    <div class="set-right">
+    <div ref="contentRoot" class="set-right">
       <n-flex class="mobile-title" size="small" align="end">
         <n-button quaternary circle @click="showLeftMenu = !showLeftMenu">
           <template #icon>
@@ -55,53 +55,20 @@
         class="set-content"
         :content-style="{ overflow: 'hidden', padding: '40px 0' }"
       >
-        <Transition name="fade" mode="out-in" @after-leave="setScrollbar?.scrollTo({ top: 0 })">
-          <!-- 常规 -->
+        <Transition
+          name="fade"
+          mode="out-in"
+          @after-leave="setScrollbar?.scrollTo({ top: 0 })"
+          @after-enter="locateSearchResult"
+        >
           <UniversalSetting
-            v-if="activeKey === 'general'"
-            :groups="generalConfig.groups"
+            v-if="activeConfig"
+            :key="activeKey"
+            :data-setting-category="activeKey"
+            :groups="activeConfig.groups"
             :highlight-key="highlightKey"
           />
-          <!-- 外观 -->
-          <UniversalSetting
-            v-else-if="activeKey === 'appearance'"
-            :groups="appearanceConfig.groups"
-            :highlight-key="highlightKey"
-          />
-          <!-- 播放 -->
-          <UniversalSetting
-            v-else-if="activeKey === 'play'"
-            :groups="playConfig.groups"
-            :highlight-key="highlightKey"
-          />
-          <!-- 歌词 -->
-          <UniversalSetting
-            v-else-if="activeKey === 'lyrics'"
-            :groups="lyricConfig.groups"
-            :highlight-key="highlightKey"
-          />
-          <!-- 快捷键 -->
-          <UniversalSetting
-            v-else-if="activeKey === 'keyboard'"
-            :groups="keyboardConfig.groups"
-            :highlight-key="highlightKey"
-          />
-          <!-- 本地 -->
-          <UniversalSetting
-            v-else-if="activeKey === 'local'"
-            :groups="localConfig.groups"
-            :highlight-key="highlightKey"
-          />
-          <!-- 网络 -->
-          <UniversalSetting
-            v-else-if="activeKey === 'network'"
-            :groups="networkConfig.groups"
-            :highlight-key="highlightKey"
-          />
-          <!-- 关于 -->
-          <AboutSetting v-else-if="activeKey === 'about'" />
-          <!-- 空白 -->
-          <n-text v-else class="error">暂无该设置项</n-text>
+          <AboutSetting v-else />
         </Transition>
       </n-scrollbar>
     </div>
@@ -109,10 +76,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, nextTick, onScopeDispose } from "vue";
 import { useScopedSettingConfig, useSettingActivation } from "@/composables/useSettingLifecycle";
 import type { MenuOption, NScrollbar, SelectOption } from "naive-ui";
-import { SettingItem, SettingGroup } from "@/types/settings";
+import type { SettingConfig } from "@/types/settings";
 import type { SettingType } from "@/types/main";
 import { useMobile } from "@/composables/useMobile";
 import { renderIcon } from "@/utils/helper";
@@ -126,6 +93,7 @@ import { useLyricSettings } from "./config/lyric";
 import { useKeyboardSettings } from "./config/keyboard";
 import { useLocalSettings } from "./config/local";
 import { useNetworkSettings } from "./config/network";
+import { getSettingCategories, settingCategories } from "./config/categories";
 import { useI18n } from "vue-i18n";
 
 const { t } = useI18n();
@@ -141,7 +109,7 @@ const localConfig = useScopedSettingConfig(useLocalSettings);
 const networkConfig = useScopedSettingConfig(useNetworkSettings);
 
 // 配置映射表
-const configs: Record<string, ComputedRef> = {
+const configs: Record<Exclude<SettingType, "about">, ComputedRef<SettingConfig>> = {
   play: playConfig,
   general: generalConfig,
   appearance: appearanceConfig,
@@ -152,22 +120,13 @@ const configs: Record<string, ComputedRef> = {
 };
 
 // 聚合所有设置
-const allSettingGroups = computed(() => {
-  return [
-    { key: "general", groups: generalConfig.value.groups },
-    { key: "appearance", groups: appearanceConfig.value.groups },
-    { key: "play", groups: playConfig.value.groups },
-    { key: "lyrics", groups: lyricConfig.value.groups },
-    { key: "keyboard", groups: keyboardConfig.value.groups },
-    { key: "local", groups: localConfig.value.groups },
-    { key: "network", groups: networkConfig.value.groups },
-  ];
-});
+const categories = getSettingCategories("modal", isMygo);
 
 const { isSmallScreen } = useMobile();
 
 // 设置内容
 const setScrollbar = ref<InstanceType<typeof NScrollbar> | null>(null);
+const contentRoot = ref<HTMLElement | null>(null);
 
 // 移动端菜单显示状态
 const showLeftMenu = ref(true);
@@ -180,16 +139,20 @@ watch(isSmallScreen, (small) => {
 });
 
 // 菜单数据
-const activeKey = ref<SettingType>(props.type);
+const activeKey = ref<SettingType>(categories.includes(props.type) ? props.type : "general");
 
 // 菜单选择处理
 const onMenuSelect = () => {
+  clearSearchTarget();
   if (isSmallScreen.value) {
     showLeftMenu.value = false;
   }
 };
 
-useSettingActivation(computed(() => configs[activeKey.value]?.value));
+const activeConfig = computed(() =>
+  activeKey.value === "about" ? undefined : configs[activeKey.value].value,
+);
+useSettingActivation(activeConfig);
 
 const highlightKey = ref<string>();
 const isSearchActive = ref(false);
@@ -197,12 +160,10 @@ const isSearchActive = ref(false);
 // 搜索选项
 const searchOptions = computed<SelectOption[]>(() => {
   const options: SelectOption[] = [];
-  allSettingGroups.value.forEach(({ key, groups }) => {
-    // 分类是否显示
-    const menuOption = menuOptions.value.find((m) => m.key === key);
-    if (menuOption?.show === false) return;
+  categories.forEach((key) => {
+    if (key === "about") return;
     // 检查分组可见性
-    groups.forEach((group: SettingGroup) => {
+    configs[key].value.groups.forEach((group) => {
       const groupShow =
         group.show === undefined
           ? true
@@ -211,7 +172,7 @@ const searchOptions = computed<SelectOption[]>(() => {
             : toValue(group.show);
       if (!groupShow) return;
       // 检查设置项可见性
-      group.items.forEach((item: SettingItem) => {
+      group.items.forEach((item) => {
         const itemShow =
           item.show === undefined
             ? true
@@ -234,82 +195,50 @@ const searchOptions = computed<SelectOption[]>(() => {
   return options;
 });
 
-// 处理搜索选择
-const handleSearch = (value: string | number) => {
-  if (!value) return;
-  const keyStr = String(value);
-  const [targetTab, targetKey] = keyStr.split("::");
-  // 标记正在跳转
-  highlightKey.value = targetKey;
-  // 切换到对应标签页
-  if (activeKey.value !== targetTab) {
-    activeKey.value = targetTab as SettingType;
-  }
-  // 移动端收起菜单
-  if (isSmallScreen.value) {
-    showLeftMenu.value = false;
-  }
-  nextTick(() => {
-    setTimeout(() => {
-      const element = document.getElementById(`setting-${targetKey}`);
-      if (!element) {
-        highlightKey.value = undefined;
-        return;
-      }
-      // 滚动到元素位置
-      element.scrollIntoView({ block: "center" });
-      // 清理跳转标记
-      setTimeout(() => {
-        highlightKey.value = undefined;
-      }, 2500);
-    }, 300);
-  });
+let pendingSearch: { category: SettingType; key: string } | undefined;
+let highlightTimer: ReturnType<typeof setTimeout> | undefined;
+
+const clearSearchTarget = () => {
+  pendingSearch = undefined;
+  highlightKey.value = undefined;
+  clearTimeout(highlightTimer);
+};
+onScopeDispose(clearSearchTarget);
+
+const locateSearchResult = () => {
+  if (!pendingSearch || activeKey.value !== pendingSearch.category) return;
+  const { category, key } = pendingSearch;
+  const element = contentRoot.value?.querySelector(
+    `[data-setting-category="${category}"] [data-setting-key="${CSS.escape(key)}"]`,
+  );
+  if (!element) return;
+  pendingSearch = undefined;
+  element.scrollIntoView({ block: "center" });
+  highlightTimer = setTimeout(clearSearchTarget, 2500);
 };
 
-// 菜单内容
-const menuOptions = computed<MenuOption[]>(() => [
-  {
-    key: "general",
-    label: t("setting.general.general_setting"),
-    icon: renderIcon("SettingsLine"),
-  },
-  {
-    key: "appearance",
-    label: t("setting.appearance.appearance_setting"),
-    icon: renderIcon("Palette"),
-  },
-  {
-    key: "play",
-    label: t("setting.play.play_setting"),
-    icon: renderIcon("Music"),
-  },
-  {
-    key: "lyrics",
-    label: t("setting.lyrics.lyrics_setting"),
-    icon: renderIcon("Lyrics"),
-  },
-  {
-    key: "local",
-    label: t("setting.local.local_setting"),
-    show: isMygo,
-    icon: renderIcon("Storage"),
-  },
-  {
-    key: "keyboard",
-    label: t("setting.shortcut.shortcut_setting"),
-    icon: renderIcon("Keyboard"),
-  },
-  {
-    key: "network",
-    label: t("setting.network.network_and_connect"),
-    icon: renderIcon("Link"),
-  },
-  {
-    key: "about",
-    label: t("common.about"),
-    icon: renderIcon("Info"),
-  },
-]);
+const handleSearch = (value: string | number) => {
+  const [targetTab, key] = String(value).split("::");
+  const category = categories.find((entry) => entry === targetTab);
+  if (!category || !key) return;
+  clearSearchTarget();
+  pendingSearch = { category, key };
+  highlightKey.value = key;
+  if (activeKey.value === category) {
+    void nextTick(locateSearchResult);
+  } else {
+    activeKey.value = category;
+  }
+  if (isSmallScreen.value) showLeftMenu.value = false;
+};
+
+const menuOptions = computed<MenuOption[]>(() =>
+  categories.map((key) => ({
+    key,
+    label: t(settingCategories[key].label),
+    icon: renderIcon(settingCategories[key].icon),
+  })),
+);
 
 // 跳转
 const toGithub = () => {

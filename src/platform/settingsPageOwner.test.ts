@@ -9,6 +9,7 @@ import type { PlatformFiles } from "./files";
 import type { SettingGroup, SettingConfig } from "@/types/settings";
 import type { SettingsImportResult } from "./mygo.bindings";
 import * as settingLifecycle from "@/composables/useSettingLifecycle";
+import * as settingCategories from "@/components/Setting/config/categories";
 
 vi.mock("@/utils/env", () => ({ isMygo: true }));
 vi.mock("@/utils/modal", () => ({
@@ -171,6 +172,7 @@ function mountPage(type: "general" | "lyrics" = "lyrics") {
     "@/utils/env": { isMygo: true },
     "@/../package.json": { default: { author: "Synthetic", version: "0" } },
     "./config/generalActions": generalActionsModule,
+    "./config/categories": settingCategories,
     "./config/general": generalModule,
     "./config/play": playModule,
     "./config/appearance": appearanceModule,
@@ -302,7 +304,7 @@ describe("MainSetting production lazy search/config ownership", () => {
     expect(current.value).toBe("#abcdef");
     expect(first.value).toBe("#123456");
   });
-  it("cancels successful import reload when a lyrics-entry page closes", async () => {
+  it("reloads after a successful import even when the settings page closes", async () => {
     const native = provider();
     platform.files = native;
     await new FilesSession(native).start();
@@ -314,7 +316,7 @@ describe("MainSetting production lazy search/config ownership", () => {
     expect(localStorage.setItem).toHaveBeenCalledTimes(2);
     page.close();
     await vi.advanceTimersByTimeAsync(1000);
-    expect(reload).not.toHaveBeenCalled();
+    expect(reload).toHaveBeenCalledOnce();
     expect(native.teardown).not.toHaveBeenCalled();
   });
   it("ignores old confirmation after unmount", async () => {
@@ -430,7 +432,7 @@ describe("MainSetting production lazy search/config ownership", () => {
     expect(page.disabled()).toBe(true);
     page.close();
     await vi.advanceTimersByTimeAsync(1000);
-    expect(reload).not.toHaveBeenCalled();
+    expect(reload).toHaveBeenCalledOnce();
     expect(native.teardown).not.toHaveBeenCalled();
   });
 });

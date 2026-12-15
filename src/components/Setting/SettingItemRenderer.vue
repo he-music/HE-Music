@@ -1,6 +1,6 @@
 <template>
   <div
-    :id="'setting-' + item.key"
+    :data-setting-key="item.key"
     :class="{ highlighted: highlighted }"
     class="setting-item-wrapper"
   >

@@ -2,61 +2,14 @@
   <div class="setting">
     <n-tabs v-model:value="activeKey" class="tabs" type="card" animated default-value="general">
       <n-tab-pane
-        name="general"
-        :tab="t('setting.general.general_setting')"
+        v-for="key in categories"
+        :key="key"
+        :name="key"
+        :tab="t(settingCategories[key].label)"
         display-directive="show:lazy"
       >
-        <!-- 常规 -->
-        <UniversalSetting :groups="generalConfig.groups" />
-      </n-tab-pane>
-      <!-- 外观 -->
-      <n-tab-pane
-        name="appearance"
-        :tab="t('setting.appearance.appearance_setting')"
-        display-directive="show:lazy"
-      >
-        <UniversalSetting :groups="appearanceConfig.groups" />
-      </n-tab-pane>
-      <!-- 播放 -->
-      <n-tab-pane name="play" :tab="t('setting.play.play_setting')" display-directive="show:lazy">
-        <UniversalSetting :groups="playConfig.groups" />
-      </n-tab-pane>
-      <!-- 歌词 -->
-      <n-tab-pane
-        name="lyrics"
-        :tab="t('setting.lyrics.lyrics_setting')"
-        display-directive="show:lazy"
-      >
-        <UniversalSetting :groups="lyricConfig.groups" />
-      </n-tab-pane>
-      <!-- 快捷键 -->
-      <n-tab-pane
-        v-if="isMygo"
-        name="keyboard"
-        :tab="t('setting.shortcut.shortcut_setting')"
-        display-directive="show:lazy"
-      >
-        <UniversalSetting :groups="keyboardConfig.groups" />
-      </n-tab-pane>
-      <!-- 本地 -->
-      <n-tab-pane
-        v-if="isMygo"
-        name="local"
-        :tab="t('setting.local.local_setting')"
-        display-directive="show:lazy"
-      >
-        <UniversalSetting :groups="localConfig.groups" />
-      </n-tab-pane>
-      <n-tab-pane
-        name="network"
-        :tab="t('setting.network.network_and_connect')"
-        display-directive="show:lazy"
-      >
-        <UniversalSetting :groups="networkConfig.groups" />
-      </n-tab-pane>
-      <n-tab-pane name="about" :tab="t('common.about')" display-directive="show:lazy">
-        <!-- 关于 -->
-        <AboutSetting />
+        <AboutSetting v-if="key === 'about'" />
+        <UniversalSetting v-else :groups="configs[key].value.groups" />
       </n-tab-pane>
     </n-tabs>
   </div>
@@ -69,6 +22,7 @@ import { useI18n } from "vue-i18n";
 import { computed, type ComputedRef } from "vue";
 import { useScopedSettingConfig, useSettingActivation } from "@/composables/useSettingLifecycle";
 import { isMygo } from "@/utils/env";
+import { getSettingCategories, settingCategories } from "@/components/Setting/config/categories";
 import { usePlaySettings } from "@/components/Setting/config/play";
 import { useGeneralSettings } from "@/components/Setting/config/general";
 import { useGeneralSettingsActions } from "@/components/Setting/config/generalActions";
@@ -82,21 +36,12 @@ const { t } = useI18n();
 const router = useRouter();
 
 // 菜单数据
-const settingTypes: readonly SettingType[] = [
-  "general",
-  "appearance",
-  "play",
-  "lyrics",
-  "keyboard",
-  "local",
-  "network",
-  "about",
-];
+const categories = getSettingCategories("page", isMygo);
 const activeKey = computed<SettingType>({
   get: () => {
-    const value = router.currentRoute.value.query.type;
-    if (value === "shortcut") return "keyboard";
-    return settingTypes.find((type) => type === value) ?? "general";
+    const type = router.currentRoute.value.query.type;
+    const category = type === "shortcut" ? "keyboard" : type;
+    return categories.find((key) => key === category) ?? "general";
   },
   set: (value) => tabChange(value),
 });
@@ -109,7 +54,7 @@ const lyricConfig = useScopedSettingConfig(() => useLyricSettings());
 const keyboardConfig = useScopedSettingConfig(() => useKeyboardSettings());
 const localConfig = useScopedSettingConfig(() => useLocalSettings());
 const networkConfig = useScopedSettingConfig(() => useNetworkSettings());
-const configs: Readonly<Record<string, ComputedRef<SettingConfig> | undefined>> = {
+const configs: Readonly<Record<Exclude<SettingType, "about">, ComputedRef<SettingConfig>>> = {
   general: generalConfig,
   appearance: appearanceConfig,
   play: playConfig,
@@ -118,7 +63,9 @@ const configs: Readonly<Record<string, ComputedRef<SettingConfig> | undefined>> 
   local: localConfig,
   network: networkConfig,
 };
-useSettingActivation(computed(() => configs[activeKey.value]?.value));
+useSettingActivation(
+  computed(() => (activeKey.value === "about" ? undefined : configs[activeKey.value].value)),
+);
 
 const tabChange = (key: SettingType) => {
   router.push({

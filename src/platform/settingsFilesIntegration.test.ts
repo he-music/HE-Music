@@ -349,7 +349,7 @@ describe("actual General settings file actions", () => {
     await vi.advanceTimersByTimeAsync(2000);
     expect(reload).not.toHaveBeenCalled();
   });
-  it("imports once, locks the reload interval and cancels reload on scope disposal", async () => {
+  it("imports once, locks the reload interval and reloads after scope disposal", async () => {
     const native = provider();
     host.platform.files = native;
     await new FilesSession(native).start();
@@ -369,7 +369,7 @@ describe("actual General settings file actions", () => {
     expect(native.exportSettings).not.toHaveBeenCalled();
     page.scope.stop();
     await vi.advanceTimersByTimeAsync(1000);
-    expect(reload).not.toHaveBeenCalled();
+    expect(reload).toHaveBeenCalledOnce();
     expect(native.teardown).not.toHaveBeenCalled();
   });
   it("reloads a successful active page once", async () => {

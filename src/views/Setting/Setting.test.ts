@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { onScopeDispose, ref, shallowRef } from "vue";
 import * as lifecycle from "@/composables/useSettingLifecycle";
+import * as categories from "@/components/Setting/config/categories";
 import { mountProductionSfc, flushSfcHost, emitHostEvent } from "@/test/productionSfc";
 import type { SettingConfig } from "@/types/settings";
 
@@ -38,6 +39,7 @@ function mount(kind: "mygo" | "web", initial = "network") {
       "vue-i18n": { useI18n: () => ({ t: (key: string) => key }) },
       "@/utils/env": { isMygo: kind === "mygo" },
       "@/composables/useSettingLifecycle": lifecycle,
+      "@/components/Setting/config/categories": categories,
       "@/components/Setting/config/play": { usePlaySettings: () => config("play") },
       "@/components/Setting/config/general": { useGeneralSettings: () => config("general") },
       "@/components/Setting/config/generalActions": { useGeneralSettingsActions: () => ({}) },
@@ -98,6 +100,17 @@ it("activates only the selected config, replaces locale effects, and deactivates
   expect(current.leave).toHaveBeenCalledOnce();
   expect(current.dispose).toHaveBeenCalledOnce();
 });
+
+it.each(["local", "keyboard", "shortcut"])(
+  "falls back to general for a web %s link",
+  async (type) => {
+    const page = mount("web", type);
+    await flushSfcHost();
+    const tabs = page.all().find((node) => node.tag === "NTabs");
+    expect(tabs?.props.value).toBe("general");
+    expect(page.latest("general").enter).toHaveBeenCalledOnce();
+  },
+);
 
 it("accepts the old shortcut link and changes tabs through the router once", async () => {
   const page = mount("mygo", "shortcut");

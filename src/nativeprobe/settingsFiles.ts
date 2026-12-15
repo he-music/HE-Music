@@ -24,7 +24,9 @@ export async function prepareSettingsFileProbe() {
     await nextTick();
   };
   const button = (key: string) => {
-    const result = document.querySelector<HTMLButtonElement>(`#setting-${key} button`);
+    const result = document.querySelector<HTMLButtonElement>(
+      `.set-right [data-setting-key="${CSS.escape(key)}"] button`,
+    );
     if (!result) throw new Error(`settings-file-probe-button-${key}`);
     return result;
   };
@@ -63,7 +65,9 @@ export async function prepareSettingsFileProbe() {
     ].find((node) => node.textContent?.trim() === t("setting.general.general_setting"));
     if (!target) throw new Error("settings-file-probe-general-menu");
     target.click();
-    await wait(() => Boolean(document.querySelector("#setting-exportSettings button")));
+    await wait(() =>
+      Boolean(document.querySelector('.set-right [data-setting-key="exportSettings"] button')),
+    );
     await wait(() => !button("exportSettings").disabled);
     return true;
   };

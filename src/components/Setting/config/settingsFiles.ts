@@ -5,14 +5,15 @@ import { t } from "@/i18n";
 import { filesSession } from "@/platform/filesSession";
 import { serializeRendererSettings, writeRendererSettings } from "@/platform/rendererSettings";
 
+// 导入提交后，即使设置界面已经关闭也需要重载。
+const reloading = ref(false);
+
 /** Settings-page ownership is separate from the shared shell file session. */
 export function useSettingsFiles() {
   const setting = useSettingStore();
   const shortcut = useShortcutStore();
   const pending = ref(false);
-  const reloading = ref(false);
   let disposed = false;
-  let reloadTimer: ReturnType<typeof setTimeout> | undefined;
   const disabled = computed(
     () =>
       pending.value ||
@@ -22,7 +23,6 @@ export function useSettingsFiles() {
   );
   onScopeDispose(() => {
     disposed = true;
-    if (reloadTimer !== undefined) clearTimeout(reloadTimer);
   });
   const current = (session: typeof filesSession.value) =>
     !disposed && session !== undefined && filesSession.value === session && session.ready.value;
@@ -79,7 +79,7 @@ export function useSettingsFiles() {
         try {
           if (!current(session)) return;
           const result = await session.importSettings();
-          if (!current(session)) return;
+          if (!current(session) || reloading.value) return;
           if (result.status === "completed") {
             if (result.value.status === "cancelled") return;
             const document = result.value.document;
@@ -100,13 +100,19 @@ export function useSettingsFiles() {
               failure();
               return;
             }
-            await flushApplicationWrites();
             reloading.value = true;
-            window.$message.success(t("message.import_settings_success"));
-            reloadTimer = setTimeout(() => {
-              reloadTimer = undefined;
-              if (current(session)) window.location.reload();
+            try {
+              await flushApplicationWrites();
+            } catch {
+              reloading.value = false;
+              failure();
+              return;
+            }
+            setTimeout(() => {
+              window.location.reload();
+              reloading.value = false;
             }, 1000);
+            window.$message.success(t("message.import_settings_success"));
           } else if (result.status === "busy") {
             window.$message.warning(t("message.settings_file_busy"));
           } else if (result.status !== "stale") failure();
