@@ -56,6 +56,21 @@ it.each(["default", "title", "duration"])(
   },
 );
 
+it.each([
+  ["flat", [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]],
+  ["club", [0, 0, 8, 5.6, 5.6, 5.6, 3.2, 0, 0, 0]],
+  ["softrock", [4, 4, 2.4, 0, -4, -5.6, -3.2, 0, 2.4, 8.8]],
+  ["fullbass", [-8, 9.6, 9.6, 5.6, 1.6, -4, -8, -10.4, -11.2, -11.2]],
+])("不迁移已保存的 %s 图形预设键、频段增益或前级", async (eqPreset, eqBands) => {
+  const saved = { eqPreset, eqBands, eqPreamp: -3.5 };
+  const { store, storage, values } = await fixture(JSON.stringify(saved));
+  await nextTick();
+  expect(store.$state).toMatchObject(saved);
+  expect(storage.setItem).not.toHaveBeenCalled();
+  store.$persist();
+  expect(JSON.parse(values.get("status-store")!)).toMatchObject(saved);
+});
+
 it("保存并恢复耳机校准，同时保留十段 EQ 和总开关", async () => {
   const first = await fixture();
   const profile = {

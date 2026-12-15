@@ -1,16 +1,33 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Copyright (C) 2004 VLC authors and VideoLAN
 // Authors: Laurent Aimar <fenrir@via.ecp.fr>
-// VLC 3.0.22: https://github.com/videolan/vlc/blob/3.0.22/modules/audio_filter/equalizer_presets.h
+// 历史预设来源（保留署名）：https://github.com/videolan/vlc/blob/3.0.22/modules/audio_filter/equalizer_presets.h
 
-// 对应 VLC 的 ISO 频段顺序。只取频段增益，不使用 VLC 的固定前级增益。
+type EqualizerPreset = {
+  readonly key: string;
+  readonly bands: readonly [
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+  ];
+};
+
+// 按 HE-Music 的 ISO 十段频率排列，以 macOS Music 1.7.2 为起点并调校。
 export const equalizerPresets = [
   { key: "flat", bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
-  { key: "pop", bands: [-1.6, 4.8, 7.2, 8, 5.6, 0, -2.4, -2.4, -1.6, -1.6] },
-  { key: "dance", bands: [9.6, 7.2, 2.4, 0, 0, -5.6, -7.2, -7.2, 0, 0] },
-  { key: "rock", bands: [8, 4.8, -5.6, -8, -3.2, 4, 8.8, 11.2, 11.2, 11.2] },
-  { key: "classical", bands: [0, 0, 0, 0, 0, 0, -7.2, -7.2, -7.2, -9.6] },
-  { key: "club", bands: [0, 0, 8, 5.6, 5.6, 5.6, 3.2, 0, 0, 0] },
-  { key: "softrock", bands: [4, 4, 2.4, 0, -4, -5.6, -3.2, 0, 2.4, 8.8] },
-  { key: "fullbass", bands: [-8, 9.6, 9.6, 5.6, 1.6, -4, -8, -10.4, -11.2, -11.2] },
-] as const;
+  { key: "fullbass", bands: [5.5, 4.25, 3.5, 2.5, 1.25, 0, 0, 0, 0, 0] },
+  { key: "deepBass", bands: [5.5, 7, 7.5, 4, 0.75, 0, 0, 0, 0, 0] },
+  { key: "vocal", bands: [-1.5, -3, -3, 1.5, 3.75, 3.75, 3, 1.5, 0, -1.5] },
+  { key: "pop", bands: [-1.5, 0, 0, 2, 4, 4, 2, 0, -1, -1.5] },
+  { key: "rock", bands: [4, 4.5, 3, 1.5, -0.5, -1, 0.5, 2.5, 3.5, 4.5] },
+  { key: "electronic", bands: [4.25, 3.75, 1.25, 0, -2.25, 2.25, 0.75, 1.25, 4, 4.75] },
+  { key: "dance", bands: [3.5, 6.5, 5, 0, 2, 3.75, 5.25, 4.5, 3.5, 1.5] },
+  { key: "classical", bands: [3.75, 4.25, 3, 2.5, -1.5, -1.5, 0, 2.25, 3.25, 3.75] },
+] as const satisfies readonly EqualizerPreset[];

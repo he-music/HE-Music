@@ -19,7 +19,7 @@
 
     <n-flex v-if="viewMode === 'graphic'" wrap :size="8" class="eq-presets">
       <n-tag
-        v-for="key in presetKeys"
+        v-for="{ key } in equalizerPresets"
         :key="key"
         :type="currentPreset === key ? 'primary' : 'default'"
         :bordered="currentPreset === key"
@@ -28,6 +28,15 @@
         @click="applyPreset(key)"
       >
         {{ t(`equalizer.${key}`) }}
+      </n-tag>
+      <n-tag
+        :type="currentPreset === 'custom' ? 'primary' : 'default'"
+        :bordered="currentPreset === 'custom'"
+        :disabled="!enabled || !audioProcessingAvailable"
+        round
+        @click="selectCustom"
+      >
+        {{ t("equalizer.custom") }}
       </n-tag>
     </n-flex>
     <template v-else>
@@ -141,8 +150,7 @@ const { t } = useI18n();
 const player = usePlayer();
 const statusStore = useStatusStore();
 
-type PresetKey = (typeof equalizerPresets)[number]["key"] | "custom";
-const presetKeys: readonly PresetKey[] = [...equalizerPresets.map(({ key }) => key), "custom"];
+type PresetKey = (typeof equalizerPresets)[number]["key"];
 
 // 频率文本
 const freqLabels = equalizerFrequencies.map((f) => (f >= 1000 ? `${f / 1000}kHz` : `${f}Hz`));
@@ -222,7 +230,7 @@ const bands = computed(() =>
 );
 
 // 保留用户已保存的频段；旧预设与新版不符时，作为自定义曲线显示。
-const currentPreset = computed<PresetKey>(() => {
+const currentPreset = computed<PresetKey | "custom">(() => {
   const savedPresetKey = statusStore.eqPreset === "acoustic" ? "flat" : statusStore.eqPreset;
   return (
     equalizerPresets.find(
@@ -240,11 +248,16 @@ const formatDb = (v: number) => `${v >= 0 ? "+" : ""}${v}dB`;
  */
 const applyPreset = (key: PresetKey) => {
   if (!enabled.value || !audioProcessingAvailable.value) return;
-  statusStore.setEqPreset(key);
   const preset = equalizerPresets.find((preset) => preset.key === key);
   if (!preset) return;
+  statusStore.setEqPreset(key);
   statusStore.setEqBands([...preset.bands]);
   player.syncEqualizer();
+};
+
+const selectCustom = () => {
+  if (!enabled.value || !audioProcessingAvailable.value || currentPreset.value === "custom") return;
+  statusStore.setEqPreset("custom");
 };
 
 const onPreampChange = (value: number) => {

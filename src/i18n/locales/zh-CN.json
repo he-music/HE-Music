@@ -380,14 +380,15 @@
     "frequency_response": "均衡器频响曲线",
     "preamp": "前级增益",
     "classical": "古典",
-    "club": "俱乐部",
     "custom": "自定义",
     "dance": "舞曲",
+    "deepBass": "重低音",
+    "electronic": "电子",
     "flat": "平直",
     "fullbass": "低音增强",
     "pop": "流行",
     "rock": "摇滚",
-    "softrock": "柔和摇滚"
+    "vocal": "人声增强"
   },
   "history": {
     "no_record": "暂无记录，快去播放一些歌曲吧"

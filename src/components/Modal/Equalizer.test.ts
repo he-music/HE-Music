@@ -86,31 +86,85 @@ it("the real EQ template explains a source restriction and enables controls when
   expect(player.syncEqualizer).toHaveBeenCalledOnce();
 });
 
-it("preserves saved legacy gains as custom until a VLC preset is selected", async () => {
-  processing.value = true;
-  state.eqEnabled = true;
-  state.eqPreset = "dance";
-  const savedGains = [1.5, 2.5, 1, -1, -1, -0.5, 0.5, 1, 1.5, 0.5];
-  state.eqBands = savedGains;
+it("offers nine graphic presets in order and applies their exact gains", async () => {
+  const expectedPresets = [
+    ["flat", [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]],
+    ["fullbass", [5.5, 4.25, 3.5, 2.5, 1.25, 0, 0, 0, 0, 0]],
+    ["deepBass", [5.5, 7, 7.5, 4, 0.75, 0, 0, 0, 0, 0]],
+    ["vocal", [-1.5, -3, -3, 1.5, 3.75, 3.75, 3, 1.5, 0, -1.5]],
+    ["pop", [-1.5, 0, 0, 2, 4, 4, 2, 0, -1, -1.5]],
+    ["rock", [4, 4.5, 3, 1.5, -0.5, -1, 0.5, 2.5, 3.5, 4.5]],
+    ["electronic", [4.25, 3.75, 1.25, 0, -2.25, 2.25, 0.75, 1.25, 4, 4.75]],
+    ["dance", [3.5, 6.5, 5, 0, 2, 3.75, 5.25, 4.5, 3.5, 1.5]],
+    ["classical", [3.75, 4.25, 3, 2.5, -1.5, -1.5, 0, 2.25, 3.25, 3.75]],
+  ] as const;
+  state.eqEnabled = processing.value = true;
+  state.eqPreamp = -2.5;
   const host = mount();
-  const selectedPreset = () =>
-    host.all().find((target) => target.tag === "NTag" && target.props.type === "primary")
-      ?.children[0]?.text;
-  expect(selectedPreset()).toBe("equalizer.custom");
-  expect(state.eqBands).toEqual(savedGains);
-  expect(player.syncEqualizer).not.toHaveBeenCalled();
+  const tags = () => host.all().filter(({ tag }) => tag === "NTag");
+  expect(tags().map(({ children }) => children[0]?.text)).toEqual([
+    ...expectedPresets.map(([key]) => `equalizer.${key}`),
+    "equalizer.custom",
+  ]);
 
-  const dance = host
-    .all()
-    .find((target) => target.tag === "NTag" && target.children[0]?.text === "equalizer.dance");
-  if (!dance) throw new Error("Missing VLC Dance preset");
-  emitHostEvent(dance, "onClick");
+  for (const [key, gains] of expectedPresets) {
+    const text = `equalizer.${key}`;
+    const preset = tags().find(({ children }) => children[0]?.text === text);
+    if (!preset) throw new Error(`Missing graphic preset: ${key}`);
+    emitHostEvent(preset, "onClick");
+    await flushSfcHost();
+    expect(tags().find(({ props }) => props.type === "primary")?.children[0]?.text).toBe(text);
+    expect(state.eqPreset).toBe(key);
+    expect(state.eqBands).toEqual(gains);
+    expect(state.eqPreamp).toBe(-2.5);
+  }
+  expect(player.syncEqualizer).toHaveBeenCalledTimes(expectedPresets.length);
+
+  const gains = state.eqBands;
+  const custom = tags().find(({ children }) => children[0]?.text === "equalizer.custom");
+  if (!custom) throw new Error("Missing Custom option");
+  emitHostEvent(custom, "onClick");
   await flushSfcHost();
-  const gains = [9.6, 7.2, 2.4, 0, 0, -5.6, -7.2, -7.2, 0, 0];
-  expect(selectedPreset()).toBe("equalizer.dance");
-  expect(state.eqBands).toEqual(gains);
-  expect(player.syncEqualizer).toHaveBeenCalledOnce();
+  expect(state.eqPreset).toBe("custom");
+  expect(state.eqBands).toBe(gains);
+  expect(state.eqPreamp).toBe(-2.5);
+  expect(tags().find(({ props }) => props.type === "primary")?.children[0]?.text).toBe(
+    "equalizer.custom",
+  );
+  expect(player.syncEqualizer).toHaveBeenCalledTimes(expectedPresets.length);
 });
+
+it.each([
+  ["club", [0, 0, 8, 5.6, 5.6, 5.6, 3.2, 0, 0, 0]],
+  ["fullbass", [-8, 9.6, 9.6, 5.6, 1.6, -4, -8, -10.4, -11.2, -11.2]],
+])(
+  "shows the saved legacy %s curve as custom until a new preset is selected",
+  async (key, gains) => {
+    state.eqEnabled = processing.value = true;
+    state.eqPreset = key;
+    state.eqBands = [...gains];
+    state.eqPreamp = -3.5;
+    const host = mount();
+    const tags = () => host.all().filter(({ tag }) => tag === "NTag");
+    const custom = tags().find(({ props }) => props.type === "primary");
+    expect(custom?.children[0]?.text).toBe("equalizer.custom");
+    expect(tags().filter(({ props }) => typeof props.onClick === "function")).toHaveLength(10);
+    expect(state.eqPreset).toBe(key);
+    expect(state.eqBands).toEqual(gains);
+    expect(state.eqPreamp).toBe(-3.5);
+    expect(player.syncEqualizer).not.toHaveBeenCalled();
+
+    const bass = tags().find(({ children }) => children[0]?.text === "equalizer.fullbass");
+    if (!bass) throw new Error("Missing Bass Boost preset");
+    emitHostEvent(bass, "onClick");
+    await flushSfcHost();
+    expect(tags()).toHaveLength(10);
+    expect(state.eqPreset).toBe("fullbass");
+    expect(state.eqBands).toEqual([5.5, 4.25, 3.5, 2.5, 1.25, 0, 0, 0, 0, 0]);
+    expect(state.eqPreamp).toBe(-3.5);
+    expect(player.syncEqualizer).toHaveBeenCalledOnce();
+  },
+);
 
 it("applies and saves a manual preamp without changing the preset", async () => {
   state.eqEnabled = processing.value = true;
