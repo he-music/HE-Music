@@ -46,6 +46,7 @@ components.d.ts
 !/docs/plans/mygo-windows-checklist.md
 !/docs/plans/mygo-mpv-engine.md
 !/docs/plans/mygo-mpv-runtime-checkpoint.md
+!/docs/plans/mygo-mpv-spectrum-spike.md
 !/docs/plans/mygo-mpv-ui-checkpoint.md
 /.agents/
 /.claude/
