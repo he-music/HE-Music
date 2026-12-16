@@ -57,6 +57,7 @@ const props = defineProps<{
 const { t } = useI18n();
 const sections = ref<NormalizedPageSection[]>([]);
 const pageIndex = ref(0);
+const lastId = ref("");
 const hasMore = ref(true);
 const initialLoading = ref(true);
 const loadingMore = ref(false);
@@ -77,10 +78,12 @@ const loadPage = async (targetPage: number) => {
   else loadingMore.value = true;
 
   try {
-    const response = await recommendPage(props.platform, targetPage);
+    const cursor = isInitial ? "" : lastId.value;
+    const response = await recommendPage(props.platform, targetPage, cursor || undefined);
     const incoming = normalizePageSections(response.sections || []);
 
     pageIndex.value = targetPage;
+    lastId.value = response.last_id ?? "";
     if (!incoming.length) {
       hasMore.value = false;
       if (import.meta.env.DEV && response.has_more) {

@@ -9,7 +9,7 @@ vi.mock("@/utils/request", () => ({
   requestHemusic: requestHemusicMock,
 }));
 
-import { getRecommendSongList } from "@/api/page";
+import { getRecommendSongList, recommendPage } from "@/api/page";
 
 describe("getRecommendSongList", () => {
   beforeEach(() => {
@@ -30,6 +30,34 @@ describe("getRecommendSongList", () => {
     expect(requestHemusicMock).toHaveBeenCalledWith({
       url: "/v1/page/recommend/song-list",
       params: { platform: "qq", id: "daily" },
+    });
+  });
+});
+
+describe("recommendPage", () => {
+  beforeEach(() => {
+    requestHemusicMock.mockReset();
+  });
+
+  it("首页请求不带 last_id", async () => {
+    requestHemusicMock.mockResolvedValue({ sections: [], has_more: true, last_id: "cursor-1" });
+
+    await recommendPage("qq", 1);
+
+    expect(requestHemusicMock).toHaveBeenCalledWith({
+      url: "/v1/page/recommend",
+      params: { platform: "qq", page_index: 1 },
+    });
+  });
+
+  it("加载下一页时把上次响应的 last_id 原样带回", async () => {
+    requestHemusicMock.mockResolvedValue({ sections: [], has_more: false, last_id: "cursor-2" });
+
+    await recommendPage("qq", 2, "cursor-1");
+
+    expect(requestHemusicMock).toHaveBeenCalledWith({
+      url: "/v1/page/recommend",
+      params: { platform: "qq", page_index: 2, last_id: "cursor-1" },
     });
   });
 });

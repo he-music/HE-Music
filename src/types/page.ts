@@ -90,4 +90,5 @@ export interface DiscoverPageResponse {
 export interface RecommendPageResponse {
   sections?: PageSection[];
   has_more: boolean;
+  last_id: string;
 }

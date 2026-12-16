@@ -5,13 +5,14 @@ import type {
   RecommendSongListInfo,
 } from "@/types/page";
 
-// 获取推荐页面
-export const recommendPage = (platform: string, pageIndex: number) => {
+// 获取推荐页面，last_id 为不透明翻页游标，首页不传。
+export const recommendPage = (platform: string, pageIndex: number, lastId?: string) => {
   return requestHemusic<RecommendPageResponse>({
     url: "/v1/page/recommend",
     params: {
       platform,
       page_index: pageIndex,
+      ...(lastId ? { last_id: lastId } : {}),
     },
   });
 };
