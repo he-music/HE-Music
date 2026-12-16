@@ -9,7 +9,7 @@ export const songUrl = async (
   platform: string,
   quality: number = 320,
   format: string = "mp3",
-  options: Pick<HemusicRequestConfig, "skipErrorMessage"> = {},
+  options: Pick<HemusicRequestConfig, "skipErrorMessage" | "signal"> = {},
 ): Promise<SongAudioSource> => {
   const response = await requestHemusic<SongAudioSource>({
     ...options,

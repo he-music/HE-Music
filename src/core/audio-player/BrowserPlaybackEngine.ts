@@ -2,7 +2,9 @@ import {
   AudioProcessingDriver,
   type AudioDriverEvent,
   type AudioProcessingDriverOptions,
+  type AudioSourceInfo,
 } from "@/utils/audioCapability";
+import type { AutoMixEdge, AutoMixTransition } from "./autoMix";
 import { AudioOutputRouter } from "@/utils/audioOutput";
 import {
   PLAYBACK_ENGINE_ID,
@@ -222,7 +224,32 @@ export class BrowserPlaybackEngine implements IPlaybackEngine {
     }
   }
 
+  prepareAutoMix(url: string, head: AutoMixEdge, source?: AudioSourceInfo): boolean {
+    return !this.deviceError && this.driver.prepareAutoMix(url, head, source);
+  }
+
+  tryAutoMix(
+    plan: AutoMixTransition,
+    canCommit: () => boolean,
+    commit: () => void,
+  ): Promise<boolean> {
+    const revision = this.revision;
+    return this.driver.tryAutoMix(
+      plan,
+      () => revision === this.revision && !this.deviceError && !this.fade && canCommit(),
+      () => {
+        this.output.setSource(this.driver.element, this.driver.context, this.driver.output);
+        commit();
+      },
+    );
+  }
+
+  cancelAutoMix(): void {
+    this.driver.cancelAutoMix();
+  }
+
   async pause(options: PauseOptions = {}): Promise<void> {
+    this.driver.cancelAutoMix();
     this.ensureUsable();
     this.cancelFade();
     const revision = ++this.revision;

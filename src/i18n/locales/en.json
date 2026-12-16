@@ -1160,6 +1160,7 @@
       "online_song_quality": "Online Song Quality",
       "output_device": "Audio Output Device",
       "replay_gain": "Loudness Normalization",
+      "auto_mix": "AutoMix",
       "output_device_audio_channel_occupancy": "Audio Channel Occupancy",
       "output_device_tip": "Reopen settings after adding or removing audio devices",
       "play_setting": "Playback Settings",

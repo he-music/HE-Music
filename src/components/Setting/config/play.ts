@@ -369,6 +369,16 @@ export const usePlaySettings = (): SettingConfig => {
             }),
           },
           {
+            key: "autoMixEnabled",
+            label: t("setting.play.auto_mix"),
+            type: "switch",
+            show: () => !isDesktop || selectedEngine.value === PLAYBACK_ENGINE_ID.WEB_AUDIO,
+            value: computed({
+              get: () => settingStore.autoMixEnabled,
+              set: (value) => (settingStore.autoMixEnabled = value),
+            }),
+          },
+          {
             key: "playbackEngine",
             label: t("mygo.audio.playback_engine"),
             type: "select",

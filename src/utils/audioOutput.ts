@@ -11,7 +11,7 @@ interface StreamOutput {
 }
 
 interface OutputSource {
-  readonly element: HTMLAudioElement;
+  element: HTMLAudioElement;
   readonly context?: AudioContext | null;
   readonly node?: AudioNode | null;
   sinkId: string;
@@ -42,6 +42,13 @@ export class AudioOutputRouter {
     const previous = this.source;
     if (previous?.element === element && previous?.context === context && previous?.node === node)
       return;
+    // AutoMix switches the media clock without moving the shared output or sink bridge.
+    if (previous && element && context && previous.context === context && previous.node === node) {
+      previous.cleanup();
+      previous.element = element;
+      previous.cleanup = this.watchClock(element);
+      return;
+    }
     this.source = undefined;
     this.wantsPlay = false;
     if (previous) {
@@ -51,19 +58,23 @@ export class AudioOutputRouter {
       this.releaseBridge(previous, previous.bridge);
     }
     if (!element) return;
-    const pause = () => this.pause();
-    element.addEventListener("pause", pause);
-    element.addEventListener("ended", pause);
     this.source = {
       element,
       context,
       node,
       sinkId: this.appliedSinks.get(context ?? element) ?? "",
       queue: Promise.resolve(),
-      cleanup: () => {
-        element.removeEventListener("pause", pause);
-        element.removeEventListener("ended", pause);
-      },
+      cleanup: this.watchClock(element),
+    };
+  }
+
+  private watchClock(element: HTMLAudioElement): () => void {
+    const pause = () => this.pause();
+    element.addEventListener("pause", pause);
+    element.addEventListener("ended", pause);
+    return () => {
+      element.removeEventListener("pause", pause);
+      element.removeEventListener("ended", pause);
     };
   }
 

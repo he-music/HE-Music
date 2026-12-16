@@ -32,6 +32,13 @@ const init = async () => {
     { immediate: true },
   );
 
+  watch(
+    () => settingStore.autoMixEnabled,
+    (enabled) => {
+      if (!enabled) player.cancelAutoMix();
+    },
+  );
+
   printVersion();
 
   const closePlayer = async () => {

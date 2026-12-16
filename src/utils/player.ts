@@ -23,6 +23,17 @@ import type { ScanEntry } from "@/platform/mygo.bindings";
 import lyricManager from "./lyricManager";
 import audioManager, { AudioEventType } from "./audioManager";
 import { equalizerFrequencies } from "@/core/audio-player/equalizer";
+import {
+  analyzeAutoMixEdge,
+  AUTO_MIX_LOOKAHEAD,
+  AUTO_MIX_MAX_DURATION,
+  getAutoMixStart,
+  isPlannedAutoMixStart,
+  planAutoMixTransition,
+  type AutoMixEdge,
+  type AutoMixTransition,
+} from "@/core/audio-player/autoMix";
+import { audioProcessingAvailable } from "@/core/audio-player/playbackCapabilities";
 import type { AudioSourceInfo } from "./audioCapability";
 import {
   PLAYBACK_ENGINE_ID,
@@ -53,11 +64,67 @@ interface CuePlayback {
   seekTarget?: number;
   stoppedAtEnd: boolean;
 }
+
+interface AutoMixTarget {
+  song: SongInfo;
+  index: number;
+  link?: Link;
+  downloadOwner?: typeof filesSession.value;
+  quality?: string;
+}
+
+interface AutoMixAttempt {
+  request: number;
+  session: number;
+  target: AutoMixTarget;
+  controller: AbortController;
+  prepared?: {
+    url: string;
+    source?: AudioSourceInfo;
+    downloaded?: DownloadedPlayback;
+    head: AutoMixEdge;
+    plan: AutoMixTransition;
+  };
+  starting?: boolean;
+  startTimer?: ReturnType<typeof setTimeout>;
+}
+
+function sameAutoMixAlbum(current: SongInfo, next: SongInfo): boolean {
+  if (current.platform !== next.platform) return false;
+  const a = current.album;
+  const b = next.album;
+  if (a && b && typeof a !== "string" && typeof b !== "string" && a.id && b.id)
+    return a.id === b.id;
+  const name = (album: SongInfo["album"]) =>
+    (typeof album === "string" ? album : album?.name)?.trim().toLowerCase();
+  return !!name(a) && name(a) === name(b);
+}
+
+function localSourceInfo(
+  song: SongInfo,
+  path: string,
+  dropped: string | undefined,
+  entry?: ScanEntry,
+) {
+  const replayGain = dropped ? song.localReplayGain : entry?.metadata?.replayGain;
+  const audioInfo = dropped
+    ? parseLocalPlaybackAudioInfo(song.localAudioInfo)
+    : entry?.metadata && localPlaybackAudioInfo(entry.metadata);
+  const format = (entry?.path ?? path).split(".").pop()?.toLowerCase() ?? "";
+  return {
+    platform: "local",
+    format,
+    ...(replayGain ? { replayGain } : {}),
+    ...(audioInfo ? { audioInfo } : {}),
+  };
+}
 /**
  * 播放器核心
  * 基于 AudioManager 实现
  */
 class Player {
+  private autoMixAttempt?: AutoMixAttempt;
+  private autoMixTail?: { request: number; edge: AutoMixEdge };
   private readonly mediaSession = new BrowserMediaSession();
   private downloadedPlayback?: DownloadedPlayback;
   private cuePlayback?: CuePlayback;
@@ -160,6 +227,8 @@ class Player {
 
   constructor() {
     registerLocalAudioStopper((target?: LocalAudioBlockTarget) => {
+      // 已下载文件可能在预读或淡出的音轨上，释放这些音轨后再检查当前曲目。
+      this.cancelAutoMix();
       const song = useMusicStore().playSong;
       if (!song.path && !this.downloadedPlayback) return;
       const entry =
@@ -276,6 +345,7 @@ class Player {
     }
     // 暂停
     const pauseCallback = () => {
+      this.cancelAutoMix();
       this.cancelCueTimer();
       const statusStore = useStatusStore();
       statusStore.playStatus = false;
@@ -287,6 +357,7 @@ class Player {
     this.eventCallbacks.set("pause", pauseCallback);
     // 结束
     const endedCallback = () => {
+      this.cancelAutoMix();
       if (
         !this.autoPlayIntent ||
         this.radioOperation ||
@@ -352,6 +423,7 @@ class Player {
       this.confirmCueSeek();
       this.publishPosition();
       this.scheduleCueBoundary();
+      this.updateAutoMix();
     };
     audioManager.on("timeupdate", timeupdateCallback);
     this.eventCallbacks.set("timeupdate", timeupdateCallback);
@@ -388,6 +460,240 @@ class Player {
     const lyricIndex = lyricManager.calculateLyricIndex(currentTime);
     status.$patch({ currentTime, duration, progress, lyricIndex });
     this.mediaSession.updatePosition(duration, currentTime);
+  }
+
+  public cancelAutoMix(): void {
+    if (this.autoMixAttempt) {
+      clearTimeout(this.autoMixAttempt.startTimer);
+      this.autoMixAttempt.controller.abort();
+    }
+    this.autoMixAttempt = undefined;
+    audioManager.cancelAutoMix?.();
+  }
+
+  private getAutoMixTarget(): AutoMixTarget | undefined {
+    const settings = useSettingStore();
+    if (!settings.autoMixEnabled) return;
+    const status = useStatusStore();
+    if (
+      audioManager.engineId !== PLAYBACK_ENGINE_ID.WEB_AUDIO ||
+      !audioProcessingAvailable.value ||
+      !this.autoPlayIntent ||
+      this.autoPlayOwner?.() === false ||
+      this.radioOperation ||
+      this.sourceRequestId !== this.playRequestId ||
+      this.playingRequestId !== this.playRequestId ||
+      this.failedRequestId === this.playRequestId ||
+      this.initializingRequestId !== undefined ||
+      audioManager.paused ||
+      status.playLoading ||
+      status.playRate !== 1 ||
+      status.radioMode ||
+      this.cuePlayback ||
+      (status.playSongMode !== "repeat" && status.playSongMode !== "shuffle")
+    )
+      return;
+    const { autoClose } = status;
+    // 倒计时按整秒刷新。若当前曲结束前可能到点，保留自然结束事件来执行定时停止。
+    if (
+      autoClose.enable &&
+      autoClose.waitSongEnd &&
+      autoClose.remainTime <= audioManager.duration - audioManager.currentTime + 1
+    )
+      return;
+    const { playList } = useDataStore();
+    if (playList.length < 2) return;
+    const current = useMusicStore().playSong;
+    const anchor = playList[status.playIndex];
+    if (anchor?.id !== current.id || anchor.platform !== current.platform) return;
+    const index = (status.playIndex + 1) % playList.length;
+    const song = playList[index];
+    if (
+      !song ||
+      (song.id === current.id && song.platform === current.platform) ||
+      sameAutoMixAlbum(current, song) ||
+      ((current.path || song.path || this.downloadedPlayback) && localAudioBlocked())
+    )
+      return;
+    if (song.path) return { song, index };
+    const link = this.selectPlayQuality(song, "") ?? undefined;
+    const downloadOwner =
+      isMygo && settings.preferDownloaded && !localAudioBlocked() ? filesSession.value : undefined;
+    if (!link && !downloadOwner) return;
+    return { song, index, link, downloadOwner, quality: link?.name || status.selectedQuality };
+  }
+
+  private ownsAutoMix(attempt: AutoMixAttempt, target = this.getAutoMixTarget()): boolean {
+    return (
+      this.autoMixAttempt === attempt &&
+      !attempt.controller.signal.aborted &&
+      attempt.request === this.playRequestId &&
+      attempt.session === audioManager.sessionId &&
+      target?.index === attempt.target.index &&
+      target.song === attempt.target.song &&
+      target.downloadOwner === attempt.target.downloadOwner &&
+      target.quality === attempt.target.quality &&
+      target.link?.quality === attempt.target.link?.quality &&
+      target.link?.format === attempt.target.link?.format
+    );
+  }
+
+  private updateAutoMix(): void {
+    if (!useSettingStore().autoMixEnabled && !this.autoMixAttempt) return;
+    const target = this.getAutoMixTarget();
+    let attempt = this.autoMixAttempt;
+    if (attempt && (!target || !this.ownsAutoMix(attempt, target))) {
+      this.cancelAutoMix();
+      attempt = undefined;
+    }
+    if (!target) return;
+    const duration = audioManager.duration;
+    const remaining = duration - audioManager.currentTime;
+    if (!Number.isFinite(duration) || duration > AUTO_MIX_MAX_DURATION) return;
+    if (!attempt) {
+      if (remaining > AUTO_MIX_LOOKAHEAD || remaining < 10) return;
+      attempt = {
+        request: this.playRequestId,
+        session: audioManager.sessionId,
+        target,
+        controller: new AbortController(),
+      };
+      this.autoMixAttempt = attempt;
+      void this.prepareAutoMix(attempt);
+      return;
+    }
+    if (!attempt.prepared || attempt.starting) return;
+    const owner = attempt;
+    const prepared = attempt.prepared;
+    const mixRemaining = remaining - prepared.plan.tail;
+    const untilStart = mixRemaining - getAutoMixStart(prepared.plan);
+    if (prepared.plan.sync && untilStart > 0.015 && untilStart < 0.55) {
+      if (!owner.startTimer) {
+        owner.startTimer = setTimeout(() => {
+          owner.startTimer = undefined;
+          if (this.autoMixAttempt === owner) this.updateAutoMix();
+        }, untilStart * 1000);
+      }
+      return;
+    }
+    if (!isPlannedAutoMixStart(mixRemaining, prepared.plan)) return;
+    clearTimeout(owner.startTimer);
+    owner.startTimer = undefined;
+    attempt.starting = true;
+    void audioManager
+      .tryAutoMix(
+        prepared.plan,
+        prepared.source,
+        () => this.ownsAutoMix(owner),
+        () => this.commitAutoMix(owner, prepared),
+      )
+      .catch((error: unknown) => this.logPlaybackError("自动混音交接失败", error))
+      .finally(() => {
+        owner.starting = false;
+      });
+  }
+
+  private async prepareAutoMix(attempt: AutoMixAttempt): Promise<void> {
+    const { song, link, downloadOwner, quality } = attempt.target;
+    const signal = AbortSignal.any([attempt.controller.signal, AbortSignal.timeout(14_000)]);
+    const outgoing = audioManager.src;
+    const duration = audioManager.duration;
+    try {
+      let url: string | undefined;
+      let source: AudioSourceInfo | undefined;
+      let downloaded: DownloadedPlayback | undefined;
+      if (song.path) {
+        const nativeEntry = nativeLocalEntry(song.id);
+        if (nativeEntry && cueRangeFor(nativeEntry, song.id)) return;
+        const dropped = droppedAudioURL("audio", song.id);
+        url = dropped ?? localResourceURL("audio", nativeEntry);
+        source = localSourceInfo(song, song.path, dropped, nativeEntry);
+      } else {
+        if (downloadOwner && quality) {
+          downloaded = await resolveDownloadedPlayback(
+            song,
+            quality,
+            PLAYBACK_ENGINE_ID.WEB_AUDIO,
+            downloadOwner,
+            () => !signal.aborted && this.ownsAutoMix(attempt),
+            this.failedDownloads,
+          );
+          if (signal.aborted || !this.ownsAutoMix(attempt)) return;
+        }
+        if (downloaded) {
+          ({ url, source } = downloaded);
+        } else if (link) {
+          const resolved = await songManager.getOnlineSource(
+            song.id,
+            song.platform,
+            link,
+            true,
+            signal,
+          );
+          if (!resolved?.url) return;
+          url = gatewayProxyUrl(resolved.url);
+          source = {
+            platform: song.platform,
+            format: resolved.format || link.format || "",
+            replayGain: resolved.replay_gain,
+          };
+        }
+      }
+      if (!url || url === outgoing || !this.ownsAutoMix(attempt)) return;
+      const cached = this.autoMixTail;
+      const [from, to] = await Promise.all([
+        cached?.request === attempt.request
+          ? cached.edge
+          : analyzeAutoMixEdge(outgoing, "tail", signal).catch(() => undefined),
+        analyzeAutoMixEdge(url, "head", signal),
+      ]);
+      if (!to || signal.aborted || !this.ownsAutoMix(attempt) || to.duration - to.trim <= 8) return;
+      const tail = from && Math.abs(from.duration - duration) <= 0.5 ? from : undefined;
+      if (tail) this.autoMixTail = { request: attempt.request, edge: tail };
+      if (audioManager.prepareAutoMix(url, to, source))
+        attempt.prepared = {
+          url,
+          source,
+          downloaded,
+          head: to,
+          plan: planAutoMixTransition(tail, to),
+        };
+    } catch {
+      // 预读不走当前曲目的报错或重试流程，失败时照常自然切歌。
+    }
+  }
+
+  private commitAutoMix(
+    attempt: AutoMixAttempt,
+    prepared: NonNullable<AutoMixAttempt["prepared"]>,
+  ) {
+    clearTimeout(attempt.startTimer);
+    this.autoMixAttempt = undefined;
+    const requestId = ++this.playRequestId;
+    const status = useStatusStore();
+    const { song, index, quality } = attempt.target;
+    this.sourceRequestId = requestId;
+    this.playbackReason = "continuation";
+    this.downloadedPlayback = prepared.downloaded;
+    this.authBlockedPlayback = undefined;
+    this.pendingAutoPlay = undefined;
+    this.autoMixTail = undefined;
+    this.recovery.resetBudget();
+    this.recovery.recordAttempt({
+      src: prepared.url,
+      autoPlay: true,
+      seek: prepared.head.trim * 1000,
+      requestId,
+      canAutoPlay: this.autoPlayOwner,
+      source: prepared.source,
+    });
+    const music = useMusicStore();
+    music.playSong = song;
+    music.setSongLyric({}, true);
+    status.$patch({ playIndex: index, ...(quality ? { playQuality: quality } : {}) });
+    this.publishPosition();
+    this.onTrackSelected();
+    this.mediaSession.updateMetadata();
   }
 
   private cancelCueTimer() {
@@ -684,6 +990,7 @@ class Player {
     if (!preserveIntent) this.autoPlayIntent = autoPlay;
     this.autoPlayOwner = canAutoPlay;
     const currentRequestId = ++this.playRequestId;
+    this.cancelAutoMix();
     this.playbackReason = reason;
     if (reason !== "continuation" && !preserveIntent) this.recovery.resetBudget();
     this.authBlockedPlayback = undefined;
@@ -771,20 +1078,11 @@ class Player {
             this.cuePlayback = { entry: nativeEntry, range, stoppedAtEnd: false };
             seek = this.clampCueSeek(seek);
           }
-          const replayGain = droppedURL
-            ? playSongData.localReplayGain
-            : nativeEntry?.metadata?.replayGain;
-          const audioInfo = droppedURL
-            ? parseLocalPlaybackAudioInfo(playSongData.localAudioInfo)
-            : nativeEntry?.metadata && localPlaybackAudioInfo(nativeEntry.metadata);
-          const format = (nativeEntry?.path ?? path).split(".").pop()?.toLowerCase() ?? "";
+          const info = localSourceInfo(playSongData, path, droppedURL, nativeEntry);
           const source: AudioSourceInfo | undefined =
             engine === PLAYBACK_ENGINE_ID.MPV
               ? {
-                  platform: "local",
-                  format,
-                  ...(replayGain ? { replayGain } : {}),
-                  ...(audioInfo ? { audioInfo } : {}),
+                  ...info,
                   ...(nativeEntry
                     ? {
                         localRef: nativeEntry.ref,
@@ -795,13 +1093,8 @@ class Player {
                     : {}),
                   identity: nativeEntry && range ? localSongID(nativeEntry) : id,
                 }
-              : format === "flac" || replayGain || audioInfo
-                ? {
-                    platform: "local",
-                    format,
-                    ...(replayGain ? { replayGain } : {}),
-                    ...(audioInfo ? { audioInfo } : {}),
-                  }
+              : info.format === "flac" || info.replayGain || info.audioInfo
+                ? info
                 : undefined;
           await this.createPlayer(url, autoPlay, seek, this.autoPlayOwner, source);
         } catch (error) {
@@ -1109,6 +1402,7 @@ class Player {
    * @param changeStatus 是否更改播放状态
    */
   public async pause(changeStatus: boolean = true) {
+    this.cancelAutoMix();
     this.cancelCueTimer();
     const statusStore = useStatusStore();
     const settingStore = useSettingStore();
@@ -1362,6 +1656,7 @@ class Player {
    * @param time 播放进度（单位：毫秒）
    */
   public setSeek(time: number) {
+    this.cancelAutoMix();
     const statusStore = useStatusStore();
     const cue = this.cuePlayback;
     if (cue) {

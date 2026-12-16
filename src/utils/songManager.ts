@@ -77,8 +77,12 @@ class SongManager {
     platform: string,
     link?: Link,
     skipErrorMessage = false,
+    signal?: AbortSignal,
   ): Promise<SongAudioSource | null> => {
-    const res = await songUrl(id, platform, link?.quality, link?.format, { skipErrorMessage });
+    const res = await songUrl(id, platform, link?.quality, link?.format, {
+      skipErrorMessage,
+      ...(signal ? { signal } : {}),
+    });
     if (!res?.url) {
       console.warn(
         `未获取到歌曲地址: platform=${platform}, id=${id}, quality=${link?.quality ?? "auto"}`,

@@ -37,6 +37,7 @@ class FakeAudioParam {
     return this;
   });
   setTargetAtTime = vi.fn();
+  linearRampToValueAtTime = vi.fn<(value: number, time: number) => this>(() => this);
 }
 
 class FakeAudioContext {
@@ -55,12 +56,14 @@ class FakeAudioContext {
   });
   createLimiter = () => this.limiter as unknown as AudioWorkletNode;
   private gainCount = 0;
+  readonly mixGains: Array<FakeNode & { gain: FakeAudioParam }> = [];
+  private sourceCount = 0;
   readonly filters: Array<
     FakeNode & {
       type: string;
       frequency: { value: number };
       Q: { value: number };
-      gain: { value: number };
+      gain: FakeAudioParam;
     }
   > = [];
   readonly shelves: FakeNode[] = [];
@@ -83,7 +86,7 @@ class FakeAudioContext {
     if (FakeAudioContext.captured.has(element)) throw new Error("already captured");
     FakeAudioContext.captured.add(element);
     if (this.failAt === "source") throw new Error("source failed");
-    return this.source;
+    return this.sourceCount++ === 0 ? this.source : new FakeNode();
   }
 
   createAnalyser(): FakeNode {
@@ -94,7 +97,11 @@ class FakeAudioContext {
 
   createGain(): FakeNode {
     if (this.failAt === "gain") throw new Error("gain failed");
-    return [this.preamp, this.normalization, this.gain, this.output][this.gainCount++];
+    const gain = [this.preamp, this.normalization, this.gain, this.output][this.gainCount++];
+    if (gain) return gain;
+    const node = Object.assign(new FakeNode(), { gain: new FakeAudioParam() });
+    this.mixGains.push(node);
+    return node;
   }
 
   createBiquadFilter(): FakeNode {
@@ -104,11 +111,11 @@ class FakeAudioContext {
       type: string;
       frequency: { value: number };
       Q: { value: number };
-      gain: { value: number };
+      gain: FakeAudioParam;
     };
     filter.frequency = { value: 0 };
     filter.Q = { value: 0 };
-    filter.gain = { value: 0 };
+    filter.gain = new FakeAudioParam();
     this.filters.push(filter);
     return filter;
   }
@@ -131,8 +138,10 @@ class FakeAudio extends EventTarget {
   volume = 1;
   defaultPlaybackRate = 1;
   playbackRate = 1;
+  preservesPitch = true;
   currentTime = 0;
   paused = true;
+  buffered = { length: 1, start: () => 0, end: () => this.duration };
   load = vi.fn();
   pause = vi.fn(() => {
     this.paused = true;
@@ -204,6 +213,143 @@ function playbackFixture(
   });
   return { driver, elements, context };
 }
+
+async function autoMixFixture() {
+  const elements: FakeAudio[] = [];
+  const context = new FakeAudioContext();
+  const driver = new AudioProcessingDriver({
+    createElement: () => {
+      const element = new FakeAudio();
+      element.readyState = 4;
+      elements.push(element);
+      return asElement(element);
+    },
+    frequencies: [],
+    probe: async () => true,
+    createGraph: (element, options) =>
+      createAudioGraph(element, {
+        ...options,
+        contextFactory: () => asContext(context),
+        createLimiter: context.createLimiter,
+      }),
+  });
+  driver.setVolume(0.5);
+  driver.setReplayGainEnabled(true);
+  await driver.load("https://audio.test/a", {
+    platform: "test",
+    format: "mp3",
+    replayGain: { track_gain_db: -6 },
+  });
+  await driver.play();
+  const outgoing = elements[1];
+  outgoing.currentTime = 114;
+  expect(driver.prepareAutoMix("https://audio.test/b", { trim: 1, duration: 120, power: [] })).toBe(
+    true,
+  );
+  const incoming = elements[2];
+  incoming.dispatchEvent(new Event("loadedmetadata"));
+  return { driver, outgoing, incoming, context };
+}
+
+describe("AutoMix 双路交接", () => {
+  it("共用输出和音量，提交后旧曲目的结束事件不再推动队列", async () => {
+    const { driver, outgoing, incoming, context } = await autoMixFixture();
+    const output = driver.output;
+    const ended = vi.fn();
+    driver.on("ended", ended);
+    const session = driver.loadGeneration;
+    const commit = vi.fn(() => {
+      expect(driver.element).toBe(incoming);
+      expect(driver.loadGeneration).not.toBe(session);
+      expect(driver.source).toBe("https://audio.test/b");
+    });
+    expect(await driver.tryAutoMix({ tail: 2, seconds: 4 }, () => true, commit)).toBe(true);
+    expect(commit).toHaveBeenCalledOnce();
+    expect(incoming.currentTime).toBe(1);
+    expect(driver.output).toBe(output);
+    expect(context.gain.gain.value).toBe(0.5);
+    expect(context.normalization.gain.value).toBeCloseTo(0.501);
+    const [nextLevel, , previousFade, nextFade] = context.mixGains;
+    expect(previousFade.gain.linearRampToValueAtTime).toHaveBeenCalledWith(0, 11);
+    expect(nextFade.gain.linearRampToValueAtTime).toHaveBeenCalledWith(1, 11);
+    expect(nextLevel.gain.value).toBe(1);
+    outgoing.dispatchEvent(new Event("ended"));
+    expect(outgoing.src).toBe("");
+    expect(ended).not.toHaveBeenCalled();
+    incoming.dispatchEvent(new Event("ended"));
+    expect(ended).toHaveBeenCalledOnce();
+    driver.clearSource();
+  });
+
+  it("用短淡化时长判断起点、预缓冲和增益曲线", async () => {
+    const { driver, outgoing, incoming, context } = await autoMixFixture();
+    const plan = { tail: 2, seconds: 1.5 } as const;
+    const commit = vi.fn();
+    incoming.buffered.end = () => 2.6;
+    expect(await driver.tryAutoMix(plan, () => true, commit)).toBe(false);
+    outgoing.currentTime = 116.5;
+    expect(await driver.tryAutoMix(plan, () => true, commit)).toBe(true);
+    expect(commit).toHaveBeenCalledOnce();
+    const [, , previousFade, nextFade] = context.mixGains;
+    expect(previousFade.gain.linearRampToValueAtTime).toHaveBeenCalledWith(0, 8.5);
+    expect(nextFade.gain.linearRampToValueAtTime).toHaveBeenCalledWith(1, 8.5);
+    driver.clearSource();
+  });
+
+  it("短淡化起播偏晚时在旧曲目结束前完成", async () => {
+    const { driver, outgoing, context } = await autoMixFixture();
+    outgoing.currentTime = 118.75;
+    expect(await driver.tryAutoMix({ tail: 0, seconds: 1.5 }, () => true, vi.fn())).toBe(true);
+    const [, , previousFade, nextFade] = context.mixGains;
+    expect(previousFade.gain.linearRampToValueAtTime).toHaveBeenCalledWith(0, 8.25);
+    expect(nextFade.gain.linearRampToValueAtTime).toHaveBeenCalledWith(1, 8.25);
+    driver.clearSource();
+  });
+
+  it("按拍交接时切换两路低频，取消过渡后恢复增益和速度", async () => {
+    const { driver, outgoing, incoming, context } = await autoMixFixture();
+    outgoing.currentTime = 116;
+    const rate = 0.96;
+    const plan = {
+      tail: 0,
+      seconds: 4,
+      style: "bassSwap",
+      start: 4,
+      sync: { rate, outgoing: { phase: 0, period: 0.5 }, incoming: { phase: 0, period: 0.48 } },
+    } as const;
+    expect(await driver.tryAutoMix(plan, () => true, vi.fn())).toBe(true);
+    expect(incoming.playbackRate).toBe(rate);
+    const [previousBass, nextBass] = context.filters.slice(-2);
+    expect(previousBass.gain.linearRampToValueAtTime).toHaveBeenCalledWith(-24, 9);
+    expect(nextBass.gain.setValueAtTime).toHaveBeenCalledWith(-24, 9);
+    expect(nextBass.gain.linearRampToValueAtTime).toHaveBeenCalledWith(0, 9.48);
+    driver.pause();
+    expect(incoming.playbackRate).toBe(1);
+    expect(nextBass.gain.cancelScheduledValues).toHaveBeenCalledWith(7);
+    expect(nextBass.gain.setValueAtTime).toHaveBeenLastCalledWith(0, 7);
+    driver.clearSource();
+  });
+
+  it("下一首尚未缓冲时不开始；等待起播期间暂停时不提交交接", async () => {
+    const { driver, outgoing, incoming } = await autoMixFixture();
+    const commit = vi.fn();
+    const plan = { tail: 2, seconds: 4 } as const;
+    incoming.buffered.end = () => 3;
+    expect(await driver.tryAutoMix(plan, () => true, commit)).toBe(false);
+    expect(incoming.play).not.toHaveBeenCalled();
+    incoming.buffered.end = () => 120;
+    const pending = deferred();
+    incoming.play.mockImplementationOnce(() => pending.promise);
+    const transition = driver.tryAutoMix(plan, () => true, commit);
+    driver.pause();
+    pending.resolve();
+    expect(await transition).toBe(false);
+    expect(incoming.src).toBe("");
+    expect(driver.element).toBe(outgoing);
+    expect(commit).not.toHaveBeenCalled();
+    driver.clearSource();
+  });
+});
 
 describe("audio capability", () => {
   it("admits the injected gateway media without a redundant network probe", async () => {

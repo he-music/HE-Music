@@ -1,4 +1,10 @@
 import { createEqualizer, type EqualizerResponse } from "@/core/audio-player/equalizer";
+import {
+  autoMixPhaseError,
+  isPlannedAutoMixStart,
+  type AutoMixEdge,
+  type AutoMixTransition,
+} from "@/core/audio-player/autoMix";
 import type { EqualizerCalibration } from "@/core/audio-player/equalizerCalibration";
 import type { PlaybackAudioInfo } from "@/core/audio-player/playbackAudioInfo";
 import { peakLimiterName, type GainReductionStats } from "@/core/audio-player/peakLimiter";
@@ -88,12 +94,21 @@ export interface AudioGraphLease {
   readonly filters: readonly BiquadFilterNode[];
   readonly equalizerAvailable: boolean;
   readonly gainReduction: GainReductionStats | undefined;
+  createMixDeck?(element: HTMLAudioElement): AudioMixDeck | undefined;
   applyEqualizer(
     gains: readonly number[],
     preampDb?: number,
     calibration?: EqualizerCalibration,
   ): EqualizerResponse | undefined;
   setSeeking(seeking: boolean): void;
+  dispose(): void;
+}
+
+interface AudioMixDeck {
+  readonly normalization: GainNode;
+  readonly fade: GainNode;
+  readonly bass: BiquadFilterNode;
+  promote(): AudioMixDeck;
   dispose(): void;
 }
 
@@ -172,6 +187,41 @@ export async function createAudioGraph(
 
   let disposed = false;
   let seeking = false;
+  let mixBus: GainNode | undefined;
+  let primary: (AudioMixDeck & { source: MediaElementAudioSourceNode }) | undefined;
+  const decks = new Set<AudioMixDeck>();
+  const createDeck = (
+    bus: GainNode,
+    media: MediaElementAudioSourceNode,
+    level: GainNode,
+    volume: number,
+  ) => {
+    const fade = context.createGain();
+    const bass = context.createBiquadFilter();
+    bass.type = "lowshelf";
+    bass.frequency.value = 180;
+    fade.gain.value = volume;
+    media.connect(level);
+    level.connect(bass);
+    bass.connect(fade);
+    fade.connect(bus);
+    const deck = {
+      source: media,
+      normalization: level,
+      fade,
+      bass,
+      promote() {
+        const previous = primary ?? deck;
+        primary = deck;
+        return previous;
+      },
+      dispose() {
+        if (decks.delete(deck)) disposeNodes([media, level, bass, fade]);
+      },
+    };
+    decks.add(deck);
+    return deck;
+  };
   if (limiter && equalizer) {
     const node = limiter;
     const eq = equalizer;
@@ -184,12 +234,13 @@ export async function createAudioGraph(
     };
     node.onprocessorerror = () => {
       if (disposed) return;
-      media.disconnect();
+      const input = mixBus ?? media;
+      input.disconnect();
       eq.disconnect();
       volume.disconnect();
       node.disconnect();
       node.port.close();
-      media.connect(spectrum);
+      input.connect(spectrum);
       volume.connect(sink);
       equalizer = undefined;
       limiter = undefined;
@@ -199,11 +250,30 @@ export async function createAudioGraph(
   }
   return {
     context,
-    source,
+    get source() {
+      return primary?.source ?? source;
+    },
     analyser,
-    normalization,
+    get normalization() {
+      return primary?.normalization ?? normalization;
+    },
     gain,
     output,
+    createMixDeck(element) {
+      if (disposed || !limiter || !equalizer) return;
+      const level = context.createGain();
+      const media = context.createMediaElementSource(element);
+      if (!mixBus) {
+        mixBus = context.createGain();
+        source.disconnect();
+        analyser.disconnect();
+        normalization.disconnect();
+        analyser.connect(gain);
+        mixBus.connect(equalizer.input);
+        primary = createDeck(mixBus, source, normalization, 1);
+      }
+      return createDeck(mixBus, media, level, 0);
+    },
     get filters() {
       return equalizer?.filters ?? [];
     },
@@ -228,7 +298,9 @@ export async function createAudioGraph(
       disposed = true;
       equalizer?.disconnect();
       limiter?.port.close();
-      disposeNodes([source, analyser, normalization, gain, limiter, output]);
+      for (const deck of decks) deck.dispose();
+      if (!mixBus) disposeNodes([source, normalization]);
+      disposeNodes([mixBus, analyser, gain, limiter, output]);
       void closeContext(context);
     },
   };
@@ -354,6 +426,15 @@ interface AudioPlayOperation {
 
 /** A graph-bound element is discarded permanently; the plain element is never captured. */
 export class AudioProcessingDriver {
+  private mixCandidate?: {
+    element: HTMLAudioElement;
+    url: string;
+    source?: AudioSourceInfo;
+    head: AutoMixEdge;
+    initialize: () => void;
+    deck?: AudioMixDeck;
+  };
+  private mixTail?: { cancel(): void };
   private plainElement: HTMLAudioElement;
   private graph: AudioGraphLease | undefined;
   private activeElement: HTMLAudioElement;
@@ -440,6 +521,176 @@ export class AudioProcessingDriver {
 
   isCurrent(generation: number): boolean {
     return !this.disposed && this.generation.isCurrent(generation);
+  }
+
+  prepareAutoMix(url: string, head: AutoMixEdge, source?: AudioSourceInfo): boolean {
+    if (!this.graph?.equalizerAvailable || !this.graph.createMixDeck || this.rate !== 1)
+      return false;
+    this.clearMixCandidate();
+    const element = this.options.createElement();
+    element.crossOrigin = "anonymous";
+    element.preload = "auto";
+    const initialize = () => {
+      if (head.trim > 0 && Math.abs(element.duration - head.duration) <= 0.5)
+        element.currentTime = head.trim;
+    };
+    this.mixCandidate = { element, url, source, head, initialize };
+    element.addEventListener("loadedmetadata", initialize, { once: true });
+    element.src = url;
+    element.load();
+    return true;
+  }
+
+  async tryAutoMix(
+    plan: AutoMixTransition,
+    canCommit: () => boolean,
+    commit: () => void,
+  ): Promise<boolean> {
+    const { tail, seconds, sync, style } = plan;
+    const candidate = this.mixCandidate;
+    const graph = this.graph;
+    const outgoing = this.activeElement;
+    const generation = this.loadGeneration;
+    const remaining = () => outgoing.duration - outgoing.currentTime - tail;
+    if (
+      !candidate ||
+      !graph?.createMixDeck ||
+      !graph.equalizerAvailable ||
+      this.mixTail ||
+      graph.context.state !== "running" ||
+      this.rate !== 1 ||
+      outgoing.paused ||
+      outgoing.seeking ||
+      outgoing.readyState < 3 ||
+      candidate.deck ||
+      !isPlannedAutoMixStart(remaining(), plan) ||
+      !canCommit()
+    )
+      return false;
+    const { element, head } = candidate;
+    const rate = style === "bassSwap" && sync && element.preservesPitch ? sync.rate : 1;
+    if (
+      element.error ||
+      element.seeking ||
+      element.readyState < 3 ||
+      !Number.isFinite(element.duration) ||
+      Math.abs(element.duration - head.duration) > 0.5 ||
+      Math.abs(element.currentTime - head.trim) > 0.15 ||
+      !Array.from({ length: element.buffered.length }, (_, i) => i).some(
+        (i) =>
+          element.buffered.start(i) <= element.currentTime &&
+          element.buffered.end(i) >= element.currentTime + Math.max(seconds * rate, 0.25),
+      )
+    )
+      return false;
+    try {
+      candidate.deck = graph.createMixDeck(element);
+      if (!candidate.deck) return false;
+      element.playbackRate = rate;
+      await element.play();
+    } catch {
+      if (this.mixCandidate === candidate) this.clearMixCandidate();
+      return false;
+    }
+    if (
+      this.mixCandidate !== candidate ||
+      !this.matches(generation, outgoing) ||
+      this.graph !== graph ||
+      !graph.equalizerAvailable ||
+      outgoing.paused ||
+      outgoing.seeking ||
+      element.paused ||
+      !isPlannedAutoMixStart(remaining(), plan) ||
+      !canCommit()
+    ) {
+      if (this.mixCandidate === candidate) this.clearMixCandidate();
+      return false;
+    }
+    const aligned =
+      sync &&
+      Math.abs(autoMixPhaseError(remaining(), element.currentTime - head.trim, sync)) <= 0.09;
+    if (style === "beatCut" && !aligned) {
+      this.clearMixCandidate();
+      return false;
+    }
+    if (!aligned) element.playbackRate = 1;
+    const next = candidate.deck;
+    next.normalization.gain.value = this.scaleFor(candidate.source);
+    const previous = next.promote();
+    const now = graph.context.currentTime;
+    // 起播偏晚时让增益曲线先走完，避免旧曲目在仍有增益时自然结束。
+    const fadeSeconds = Math.min(seconds, outgoing.duration - outgoing.currentTime);
+    const end = now + fadeSeconds;
+    previous.fade.gain.setValueAtTime(1, now);
+    next.fade.gain.setValueAtTime(0, now);
+    if (style === "bassSwap") {
+      const middle = now + fadeSeconds / 2;
+      const bridge = fadeSeconds * 0.12;
+      previous.bass.gain.setValueAtTime(0, now);
+      previous.bass.gain.setValueAtTime(0, middle - bridge);
+      previous.bass.gain.linearRampToValueAtTime(-24, middle);
+      next.bass.gain.setValueAtTime(-24, now);
+      next.bass.gain.setValueAtTime(-24, middle);
+      next.bass.gain.linearRampToValueAtTime(0, middle + bridge);
+    } else if (style === "tailRide") {
+      previous.fade.gain.linearRampToValueAtTime(0.86, now + fadeSeconds / 2);
+      next.fade.gain.linearRampToValueAtTime(0.32, now + fadeSeconds / 2);
+    }
+    previous.fade.gain.linearRampToValueAtTime(0, end);
+    next.fade.gain.linearRampToValueAtTime(1, end);
+    this.mixCandidate = undefined;
+    element.removeEventListener("loadedmetadata", candidate.initialize);
+    const session = this.generation.next();
+    this.currentUrl = candidate.url;
+    this.sourceInfo = candidate.source;
+    this.sourceError = false;
+    this.seekCleanup?.();
+    this.seekCleanup = undefined;
+    this.pendingSeek = undefined;
+    this.seekReloadDuration = undefined;
+    this.activate(element, session, element.playbackRate);
+    let timer: ReturnType<typeof setTimeout>;
+    const finish = () => {
+      clearTimeout(timer);
+      this.mixTail = undefined;
+      outgoing.removeEventListener("ended", finish);
+      const clock = graph.context.currentTime;
+      next.fade.gain.cancelScheduledValues(clock);
+      next.fade.gain.setValueAtTime(1, clock);
+      next.bass.gain.cancelScheduledValues(clock);
+      next.bass.gain.setValueAtTime(0, clock);
+      element.playbackRate = this.rate;
+      previous.dispose();
+      this.releaseElement(outgoing, session);
+    };
+    const retire = () => {
+      const ms = (end - graph.context.currentTime) * 1000;
+      if (ms > 0 && graph.context.state === "running") timer = setTimeout(retire, ms);
+      else finish();
+    };
+    timer = setTimeout(retire, fadeSeconds * 1000);
+    outgoing.addEventListener("ended", finish, { once: true });
+    this.mixTail = { cancel: finish };
+    commit();
+    if (this.matches(session, element)) this.emit("loadedmetadata", new Event("loadedmetadata"));
+    if (this.matches(session, element)) this.emit("play", new Event("play"));
+    if (this.matches(session, element)) this.emit("playing", new Event("playing"));
+    if (this.matches(session, element)) this.emit("timeupdate", new Event("timeupdate"));
+    return true;
+  }
+
+  cancelAutoMix(): void {
+    this.clearMixCandidate();
+    this.mixTail?.cancel();
+  }
+
+  private clearMixCandidate(): void {
+    const candidate = this.mixCandidate;
+    if (!candidate) return;
+    this.mixCandidate = undefined;
+    candidate.element.removeEventListener("loadedmetadata", candidate.initialize);
+    candidate.deck?.dispose();
+    this.releaseElement(candidate.element, this.loadGeneration);
   }
 
   async load(url: string, sourceInfo?: AudioSourceInfo): Promise<AudioSourceAccess> {
@@ -598,6 +849,7 @@ export class AudioProcessingDriver {
   }
 
   pause(): void {
+    this.cancelAutoMix();
     this.cancelPendingPlay();
     this.activeElement.pause();
   }
@@ -647,20 +899,23 @@ export class AudioProcessingDriver {
     else this.activeElement.volume = this.elementVolume;
   }
   private get normalizationScale(): number {
-    return this.replayGainEnabled
-      ? replayGainScale(trackReplayGainDb(this.sourceInfo?.replayGain))
-      : 1;
+    return this.scaleFor(this.sourceInfo);
+  }
+  private scaleFor(source?: AudioSourceInfo): number {
+    return this.replayGainEnabled ? replayGainScale(trackReplayGainDb(source?.replayGain)) : 1;
   }
   private get elementVolume(): number {
     return this.graph ? 1 : clampVolume(this.volume * this.normalizationScale);
   }
   setRate(value: number): void {
+    if (value !== this.rate) this.cancelAutoMix();
     this.rate = value;
     const element = this.activeElement;
     element.defaultPlaybackRate = value;
     if (element === this.activeElement) element.playbackRate = value;
   }
   seek(value: number, reloadOnSeek = false): void {
+    this.cancelAutoMix();
     const element = this.activeElement;
     const generation = this.loadGeneration;
     if (this.seekReloadDuration !== undefined && element.readyState === 0) {
@@ -736,7 +991,7 @@ export class AudioProcessingDriver {
   private matches(generation: number, element: HTMLAudioElement): boolean {
     return this.isCurrent(generation) && this.activeElement === element;
   }
-  private activate(element: HTMLAudioElement, generation: number): void {
+  private activate(element: HTMLAudioElement, generation: number, playbackRate = this.rate): void {
     this.activeCleanup?.();
     this.activeElement = element;
     const handlers = new Map<string, EventListener>();
@@ -765,7 +1020,7 @@ export class AudioProcessingDriver {
     element.volume = this.elementVolume;
     if (!this.matches(generation, element)) return;
     element.defaultPlaybackRate = this.rate;
-    if (this.matches(generation, element)) element.playbackRate = this.rate;
+    if (this.matches(generation, element)) element.playbackRate = playbackRate;
   }
   private assignSource(element: HTMLAudioElement, url: string, generation: number): void {
     if (!this.matches(generation, element)) return;
@@ -824,6 +1079,7 @@ export class AudioProcessingDriver {
     element.load();
   }
   private stopCurrent(generation: number): void {
+    this.cancelAutoMix();
     const element = this.activeElement;
     const graph = this.graph;
     const retirePlain = element === this.plainElement && this.currentUrl !== "";

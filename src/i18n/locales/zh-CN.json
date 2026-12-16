@@ -1160,6 +1160,7 @@
       "online_song_quality": "在线歌曲音质",
       "output_device": "音频输出设备",
       "replay_gain": "响度均衡",
+      "auto_mix": "自动混音（AutoMix）",
       "output_device_audio_channel_occupancy": "音频通道占用",
       "output_device_tip": "新增或移除音频设备后请重新打开设置",
       "play_setting": "播放设置",

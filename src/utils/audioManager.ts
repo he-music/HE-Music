@@ -33,6 +33,8 @@ import { shallowRef } from "vue";
 import type { EqualizerResponse } from "@/core/audio-player/equalizer";
 import type { EqualizerCalibration } from "@/core/audio-player/equalizerCalibration";
 import type { PlaybackAudioInfo } from "@/core/audio-player/playbackAudioInfo";
+import type { AutoMixEdge, AutoMixTransition } from "@/core/audio-player/autoMix";
+import type { AudioSourceInfo } from "./audioCapability";
 
 export type { AudioEventType } from "@/core/audio-player/IPlaybackEngine";
 
@@ -137,6 +139,37 @@ export class AudioManager {
 
   public pause(options: PauseOptions = {}): Promise<void> {
     return this.engine.pause(options);
+  }
+
+  public prepareAutoMix(url: string, head: AutoMixEdge, source?: AudioSourceInfo): boolean {
+    return (
+      !this.pendingSwitches &&
+      this.engine instanceof BrowserPlaybackEngine &&
+      this.engine.prepareAutoMix(url, head, source)
+    );
+  }
+
+  public tryAutoMix(
+    plan: AutoMixTransition,
+    source: AudioSourceInfo | undefined,
+    canCommit: () => boolean,
+    commit: () => void,
+  ): Promise<boolean> {
+    const engine = this.engine;
+    if (this.pendingSwitches || !(engine instanceof BrowserPlaybackEngine))
+      return Promise.resolve(false);
+    return engine.tryAutoMix(
+      plan,
+      () => this.engine === engine && !this.pendingSwitches && canCommit(),
+      () => {
+        this.audioInfoSource = { local: source?.audioInfo };
+        commit();
+      },
+    );
+  }
+
+  public cancelAutoMix(): void {
+    if (this.engine instanceof BrowserPlaybackEngine) this.engine.cancelAutoMix();
   }
 
   public toggle(): Promise<void> {
@@ -288,6 +321,10 @@ export class AudioManager {
 
   public get src(): string {
     return this.engine.src;
+  }
+
+  public get sessionId(): number {
+    return this.engine.sessionId;
   }
 
   /** 错误仍保留 kind；仅在兼容旧的资源恢复流程时转换为媒体错误码。 */

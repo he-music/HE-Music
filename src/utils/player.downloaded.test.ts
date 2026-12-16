@@ -4,7 +4,12 @@ import { localEntry } from "@/test/fixtures/localMedia";
 
 const mocks = vi.hoisted(() => ({
   song: { id: "online", platform: "test", name: "Online", links: [], path: undefined },
-  music: { playSong: { id: "", platform: "", name: "", path: undefined }, songCover: "" },
+  next: { id: "next", platform: "test", name: "Next", links: [], path: undefined },
+  music: {
+    playSong: { id: "", platform: "", name: "", path: undefined },
+    songCover: "",
+    setSongLyric: vi.fn(),
+  },
   status: {
     playLoading: false,
     playStatus: false,
@@ -12,8 +17,18 @@ const mocks = vi.hoisted(() => ({
     playRate: 1,
     playQuality: "320mp3",
     selectedQuality: "320mp3",
+    playIndex: 0,
+    playSongMode: "repeat",
+    $patch: vi.fn(),
+    autoClose: { enable: false, time: 30, remainTime: 0, waitSongEnd: true },
   },
-  setting: { preferDownloaded: true, songLevel: "320mp3", smtcOpen: false },
+  setting: {
+    preferDownloaded: true,
+    autoMixEnabled: false,
+    songLevel: "320mp3",
+    smtcOpen: false,
+  },
+  analyze: vi.fn(),
   resolve: vi.fn(),
   online: vi.fn(),
   lyrics: vi.fn(),
@@ -31,8 +46,18 @@ const mocks = vi.hoisted(() => ({
     setRate: vi.fn(),
     getErrorCode: vi.fn(() => 0),
     currentTime: 4,
+    duration: 30,
+    src: "https://audio.fixture.invalid/current.mp3",
+    paused: false,
+    prepareAutoMix: vi.fn(),
+    tryAutoMix: vi.fn<typeof import("./audioManager").default.tryAutoMix>(),
+    cancelAutoMix: vi.fn(),
     seek: vi.fn(),
   },
+}));
+vi.mock("@/core/audio-player/autoMix", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/core/audio-player/autoMix")>()),
+  analyzeAutoMixEdge: mocks.analyze,
 }));
 vi.mock("@/platform/downloadedPlayback", () => ({ resolveDownloadedPlayback: mocks.resolve }));
 vi.mock("@/platform/filesSession", () => ({
@@ -50,7 +75,7 @@ vi.mock("@/stores", () => ({
   useMusicStore: () => mocks.music,
   useStatusStore: () => mocks.status,
   useSettingStore: () => mocks.setting,
-  useDataStore: () => ({ setHistory: mocks.history }),
+  useDataStore: () => ({ setHistory: mocks.history, playList: [mocks.song, mocks.next] }),
 }));
 vi.mock("./audioManager", () => ({ default: mocks.audio }));
 vi.mock("./songManager", () => ({
@@ -64,7 +89,9 @@ vi.mock("./songManager", () => ({
 vi.mock("./playbackQuality", () => ({
   selectPlaybackQuality: () => ({ name: "320mp3", format: "mp3" }),
 }));
-vi.mock("./lyricManager", () => ({ default: { handleLyric: mocks.lyrics } }));
+vi.mock("./lyricManager", () => ({
+  default: { handleLyric: mocks.lyrics, calculateLyricIndex: () => -1 },
+}));
 vi.mock("./env", () => ({ isMygo: true, hasNativeSystemMedia: true }));
 vi.mock("./helper", () => ({ shuffleArray: vi.fn() }));
 vi.mock("@/api/radio", () => ({ listRadioSongs: vi.fn() }));
@@ -75,8 +102,11 @@ beforeEach(() => {
   vi.resetModules();
   vi.clearAllMocks();
   mocks.setting.preferDownloaded = true;
+  mocks.setting.autoMixEnabled = false;
   mocks.status.playLoading = false;
   mocks.status.playStatus = false;
+  Object.assign(mocks.status.autoClose, { enable: false, remainTime: 0 });
+  mocks.audio.currentTime = 4;
   mocks.audio.play.mockResolvedValue(undefined);
   mocks.audio.pause.mockResolvedValue(undefined);
   mocks.audio.clearSource.mockResolvedValue(undefined);
@@ -96,6 +126,84 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("播放器已下载优先", () => {
+  it.each([
+    { name: "在线 → 在线", fromDownload: false, toDownload: false },
+    { name: "在线 → 已下载", fromDownload: false, toDownload: true },
+    { name: "已下载 → 在线", fromDownload: true, toDownload: false },
+    { name: "已下载 → 已下载", fromDownload: true, toDownload: true },
+    { name: "下一首目录在预读后撤销", fromDownload: false, toDownload: true, revoke: true },
+    { name: "定时停止等待当前歌曲播完", fromDownload: false, toDownload: false, sleepTimer: true },
+  ])("AutoMix 交接在线歌曲：$name", async ({ fromDownload, toDownload, revoke, sleepTimer }) => {
+    mocks.setting.autoMixEnabled = true;
+    const firstDownload = { ...downloaded, url: "http://127.0.0.1/current.mp3" };
+    mocks.resolve.mockImplementation(async (song) => {
+      if (song === mocks.song) return fromDownload ? firstDownload : undefined;
+      return toDownload ? downloaded : undefined;
+    });
+    const head = { duration: 30, trim: 0, power: [] };
+    mocks.analyze.mockResolvedValue(head);
+    mocks.audio.prepareAutoMix.mockReturnValue(true);
+    mocks.audio.tryAutoMix.mockImplementation(async (_plan, _source, owns, commit) => {
+      if (!owns()) return false;
+      commit();
+      return true;
+    });
+    const player = (await import("./player")).usePlayer();
+    const capabilities = await import("@/core/audio-player/playbackCapabilities");
+    capabilities.audioProcessingAvailable.value = true;
+    Object.assign(mocks.audio, { engineId: "web-audio" });
+    await player.initPlayer(true);
+    mocks.audio.src = fromDownload
+      ? firstDownload.url
+      : "https://audio.fixture.invalid/current.mp3";
+    mocks.audio.on.mock.calls.find(([event]) => event === "playing")?.[1]();
+    const timeupdate = mocks.audio.on.mock.calls.find(([event]) => event === "timeupdate")?.[1];
+    timeupdate();
+
+    await vi.waitFor(() => expect(mocks.audio.prepareAutoMix).toHaveBeenCalledOnce());
+    expect(mocks.resolve).toHaveBeenCalledTimes(2);
+    expect(mocks.analyze).toHaveBeenCalledWith(mocks.audio.src, "tail", expect.any(AbortSignal));
+    expect(mocks.audio.prepareAutoMix).toHaveBeenCalledWith(
+      toDownload ? downloaded.url : "https://audio.fixture.invalid/song.mp3",
+      head,
+      expect.objectContaining({ platform: toDownload ? "local" : "test", format: "mp3" }),
+    );
+    expect(mocks.online).toHaveBeenCalledTimes(Number(!fromDownload) + Number(!toDownload));
+
+    mocks.audio.currentTime = 26;
+    if (sleepTimer) {
+      Object.assign(mocks.status.autoClose, { enable: true, remainTime: 3 });
+      timeupdate();
+      expect(mocks.audio.tryAutoMix).not.toHaveBeenCalled();
+      mocks.status.autoClose.remainTime = 0;
+      mocks.audio.on.mock.calls.find(([event]) => event === "ended")?.[1]();
+      expect(mocks.status.autoClose.enable).toBe(false);
+      expect(mocks.audio.pause).toHaveBeenCalled();
+      expect(mocks.music.playSong).toBe(mocks.song);
+      return;
+    }
+    if (revoke) {
+      mocks.audio.cancelAutoMix.mockClear();
+      mocks.stopper.mock.calls[0][0](downloaded.entry.ref.grantToken);
+      timeupdate();
+      expect(mocks.audio.cancelAutoMix).toHaveBeenCalledOnce();
+      expect(mocks.audio.clearSource).not.toHaveBeenCalled();
+      expect(mocks.audio.tryAutoMix).not.toHaveBeenCalled();
+      expect(mocks.music.playSong).toBe(mocks.song);
+      return;
+    }
+    timeupdate();
+    expect(mocks.music.playSong).toBe(mocks.next);
+    expect(mocks.lyrics).toHaveBeenLastCalledWith(
+      mocks.next.id,
+      mocks.next.platform,
+      undefined,
+      toDownload ? downloaded.entry : undefined,
+      expect.any(Function),
+      true,
+    );
+  });
+
   it("本地文件播放保留在线身份并使用文件歌词", async () => {
     const player = (await import("./player")).usePlayer();
     await player.initPlayer(false, 3000);
