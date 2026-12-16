@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import type { MpvEvent, MpvSnapshot, PlatformMpvPlayback } from "@/platform/mpvPlayback";
+import { MpvAutoMixEngine } from "./MpvAutoMixEngine";
 import { MpvPlaybackEngine } from "./MpvPlaybackEngine";
 
-function setup() {
+function setup(lifecycle = 1) {
   let snapshot: MpvSnapshot = {
-    lifecycle: 1,
+    lifecycle,
     session: 0,
     sequence: 1,
     state: "idle",
@@ -90,6 +91,73 @@ function deferred<T>() {
   const promise = new Promise<T>((done) => (resolve = done));
   return { promise, resolve };
 }
+
+describe("mpv AutoMix", () => {
+  function setupMix() {
+    const first = setup(2);
+    const next = setup(3);
+    const route = (lifecycle: number) => (lifecycle === 2 ? first.provider : next.provider);
+    const provider: PlatformMpvPlayback = {
+      ...first.provider,
+      initializeAlternate: next.provider.initialize,
+      onDeckEvent: (alternate, listener) => route(alternate ? 3 : 2).onEvent(listener),
+      load: (lifecycle, request) => route(lifecycle).load(lifecycle, request),
+      play: (lifecycle, session) => route(lifecycle).play(lifecycle, session),
+      destroy: (lifecycle) => route(lifecycle).destroy(lifecycle),
+      startMixFade: vi.fn(async () => {}),
+      setMixMuted: vi.fn(async () => {}),
+    };
+    return { engine: new MpvAutoMixEngine(provider), provider, first, next };
+  }
+
+  it("忽略预读和淡出的事件，拖进度时释放旧音轨", async () => {
+    const { engine, provider, first, next } = setupMix();
+    const events = vi.fn();
+    const commit = vi.fn(() => expect(engine.src).toBe("next.wav"));
+    engine.onEvent(events);
+    await engine.play("current.wav");
+    const oldSession = engine.sessionId;
+    events.mockClear();
+    expect(engine.prepareAutoMix("next.wav")).toBe(true);
+    await vi.waitFor(() => expect(next.provider.load).toHaveBeenCalledOnce());
+    expect(engine.src).toBe("current.wav");
+    expect(events).not.toHaveBeenCalled();
+    await vi.waitFor(async () => expect(await engine.tryAutoMix(() => true, commit)).toBe(true));
+    expect(provider.setMixMuted).toHaveBeenCalledWith({ lifecycle: 3, session: 0 }, true);
+    expect(provider.startMixFade).toHaveBeenCalledWith(
+      { lifecycle: 2, session: 1 },
+      { lifecycle: 3, session: 1 },
+    );
+    expect(engine.sessionId).toBeGreaterThan(oldSession);
+    first.emit("ended", { state: "ended" });
+    expect(events).not.toHaveBeenCalled();
+    await engine.seek(20);
+    expect(first.provider.destroy).toHaveBeenCalledWith(2);
+    expect(next.provider.destroy).not.toHaveBeenCalled();
+    await engine.destroy();
+  });
+
+  it("暂停时取消正在交接的音轨并保留原曲", async () => {
+    const { engine, provider, first, next } = setupMix();
+    const start = deferred<void>();
+    vi.mocked(provider.startMixFade!).mockReturnValue(start.promise);
+    await engine.play("current.wav");
+    expect(engine.prepareAutoMix("next.wav")).toBe(true);
+    await vi.waitFor(() => expect(next.provider.load).toHaveBeenCalledOnce());
+    const commit = vi.fn();
+    const mix = engine.tryAutoMix(() => true, commit);
+    await vi.waitFor(() => expect(provider.startMixFade).toHaveBeenCalledOnce());
+    await engine.pause();
+    start.resolve();
+    expect(await mix).toBe(false);
+    expect(commit).not.toHaveBeenCalled();
+    expect(engine.src).toBe("current.wav");
+    expect(first.provider.pause).toHaveBeenCalledWith(2, 1);
+    expect(next.provider.destroy).toHaveBeenCalledWith(3);
+    expect(provider.setMixMuted).toHaveBeenCalledWith({ lifecycle: 2, session: 1 }, false);
+    await engine.destroy();
+  });
+});
 
 describe("MpvPlaybackEngine", () => {
   it("仅在滤镜采样率变化时通知预览，切歌和清空音源时丢弃旧值", async () => {

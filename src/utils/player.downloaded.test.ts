@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => ({
   setting: {
     preferDownloaded: true,
     autoMixEnabled: false,
+    playbackEngine: "web-audio",
     songLevel: "320mp3",
     smtcOpen: false,
   },
@@ -42,6 +43,7 @@ const mocks = vi.hoisted(() => ({
     play: vi.fn(),
     pause: vi.fn(),
     clearSource: vi.fn(),
+    setEngine: vi.fn(),
     setVolume: vi.fn(),
     setRate: vi.fn(),
     getErrorCode: vi.fn(() => 0),
@@ -103,6 +105,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.setting.preferDownloaded = true;
   mocks.setting.autoMixEnabled = false;
+  mocks.setting.playbackEngine = "web-audio";
   mocks.status.playLoading = false;
   mocks.status.playStatus = false;
   Object.assign(mocks.status.autoClose, { enable: false, remainTime: 0 });
@@ -131,78 +134,92 @@ describe("播放器已下载优先", () => {
     { name: "在线 → 已下载", fromDownload: false, toDownload: true },
     { name: "已下载 → 在线", fromDownload: true, toDownload: false },
     { name: "已下载 → 已下载", fromDownload: true, toDownload: true },
+    { name: "mpv 在线 → 已下载", fromDownload: false, toDownload: true, mpv: true },
     { name: "下一首目录在预读后撤销", fromDownload: false, toDownload: true, revoke: true },
     { name: "定时停止等待当前歌曲播完", fromDownload: false, toDownload: false, sleepTimer: true },
-  ])("AutoMix 交接在线歌曲：$name", async ({ fromDownload, toDownload, revoke, sleepTimer }) => {
-    mocks.setting.autoMixEnabled = true;
-    const firstDownload = { ...downloaded, url: "http://127.0.0.1/current.mp3" };
-    mocks.resolve.mockImplementation(async (song) => {
-      if (song === mocks.song) return fromDownload ? firstDownload : undefined;
-      return toDownload ? downloaded : undefined;
-    });
-    const head = { duration: 30, trim: 0, power: [] };
-    mocks.analyze.mockResolvedValue(head);
-    mocks.audio.prepareAutoMix.mockReturnValue(true);
-    mocks.audio.tryAutoMix.mockImplementation(async (_plan, _source, owns, commit) => {
-      if (!owns()) return false;
-      commit();
-      return true;
-    });
-    const player = (await import("./player")).usePlayer();
-    const capabilities = await import("@/core/audio-player/playbackCapabilities");
-    capabilities.audioProcessingAvailable.value = true;
-    Object.assign(mocks.audio, { engineId: "web-audio" });
-    await player.initPlayer(true);
-    mocks.audio.src = fromDownload
-      ? firstDownload.url
-      : "https://audio.fixture.invalid/current.mp3";
-    mocks.audio.on.mock.calls.find(([event]) => event === "playing")?.[1]();
-    const timeupdate = mocks.audio.on.mock.calls.find(([event]) => event === "timeupdate")?.[1];
-    timeupdate();
-
-    await vi.waitFor(() => expect(mocks.audio.prepareAutoMix).toHaveBeenCalledOnce());
-    expect(mocks.resolve).toHaveBeenCalledTimes(2);
-    expect(mocks.analyze).toHaveBeenCalledWith(mocks.audio.src, "tail", expect.any(AbortSignal));
-    expect(mocks.audio.prepareAutoMix).toHaveBeenCalledWith(
-      toDownload ? downloaded.url : "https://audio.fixture.invalid/song.mp3",
-      head,
-      expect.objectContaining({ platform: toDownload ? "local" : "test", format: "mp3" }),
-    );
-    expect(mocks.online).toHaveBeenCalledTimes(Number(!fromDownload) + Number(!toDownload));
-
-    mocks.audio.currentTime = 26;
-    if (sleepTimer) {
-      Object.assign(mocks.status.autoClose, { enable: true, remainTime: 3 });
+  ])(
+    "AutoMix 交接在线歌曲：$name",
+    async ({ fromDownload, toDownload, revoke, sleepTimer, mpv }) => {
+      mocks.setting.autoMixEnabled = true;
+      const firstDownload = { ...downloaded, url: "http://127.0.0.1/current.mp3" };
+      mocks.resolve.mockImplementation(async (song) => {
+        if (song === mocks.song) return fromDownload ? firstDownload : undefined;
+        return toDownload ? downloaded : undefined;
+      });
+      const head = { duration: 30, trim: 0, power: [] };
+      mocks.analyze.mockResolvedValue(head);
+      mocks.audio.prepareAutoMix.mockReturnValue(true);
+      mocks.audio.tryAutoMix.mockImplementation(async (_plan, _source, owns, commit) => {
+        if (!owns()) return false;
+        commit();
+        return true;
+      });
+      const player = (await import("./player")).usePlayer();
+      const capabilities = await import("@/core/audio-player/playbackCapabilities");
+      capabilities.audioProcessingAvailable.value = !mpv;
+      mocks.setting.playbackEngine = mpv ? "mpv" : "web-audio";
+      Object.assign(mocks.audio, { engineId: mpv ? "mpv" : "web-audio" });
+      await player.initPlayer(true);
+      mocks.audio.src = fromDownload
+        ? firstDownload.url
+        : "https://audio.fixture.invalid/current.mp3";
+      mocks.audio.on.mock.calls.find(([event]) => event === "playing")?.[1]();
+      const timeupdate = mocks.audio.on.mock.calls.find(([event]) => event === "timeupdate")?.[1];
       timeupdate();
-      expect(mocks.audio.tryAutoMix).not.toHaveBeenCalled();
-      mocks.status.autoClose.remainTime = 0;
-      mocks.audio.on.mock.calls.find(([event]) => event === "ended")?.[1]();
-      expect(mocks.status.autoClose.enable).toBe(false);
-      expect(mocks.audio.pause).toHaveBeenCalled();
-      expect(mocks.music.playSong).toBe(mocks.song);
-      return;
-    }
-    if (revoke) {
-      mocks.audio.cancelAutoMix.mockClear();
-      mocks.stopper.mock.calls[0][0](downloaded.entry.ref.grantToken);
+
+      await vi.waitFor(() => expect(mocks.audio.prepareAutoMix).toHaveBeenCalledOnce());
+      expect(mocks.resolve).toHaveBeenCalledTimes(2);
+      if (mpv) {
+        expect(mocks.analyze).not.toHaveBeenCalled();
+        expect(mocks.resolve.mock.calls.every((call) => call[2] === "mpv")).toBe(true);
+      } else {
+        expect(mocks.analyze).toHaveBeenCalledWith(
+          mocks.audio.src,
+          "tail",
+          expect.any(AbortSignal),
+        );
+      }
+      expect(mocks.audio.prepareAutoMix).toHaveBeenCalledWith(
+        toDownload ? downloaded.url : "https://audio.fixture.invalid/song.mp3",
+        mpv ? undefined : head,
+        expect.objectContaining({ platform: toDownload ? "local" : "test", format: "mp3" }),
+      );
+      expect(mocks.online).toHaveBeenCalledTimes(Number(!fromDownload) + Number(!toDownload));
+
+      mocks.audio.currentTime = 26;
+      if (sleepTimer) {
+        Object.assign(mocks.status.autoClose, { enable: true, remainTime: 3 });
+        timeupdate();
+        expect(mocks.audio.tryAutoMix).not.toHaveBeenCalled();
+        mocks.status.autoClose.remainTime = 0;
+        mocks.audio.on.mock.calls.find(([event]) => event === "ended")?.[1]();
+        expect(mocks.status.autoClose.enable).toBe(false);
+        expect(mocks.audio.pause).toHaveBeenCalled();
+        expect(mocks.music.playSong).toBe(mocks.song);
+        return;
+      }
+      if (revoke) {
+        mocks.audio.cancelAutoMix.mockClear();
+        mocks.stopper.mock.calls[0][0](downloaded.entry.ref.grantToken);
+        timeupdate();
+        expect(mocks.audio.cancelAutoMix).toHaveBeenCalledOnce();
+        expect(mocks.audio.clearSource).not.toHaveBeenCalled();
+        expect(mocks.audio.tryAutoMix).not.toHaveBeenCalled();
+        expect(mocks.music.playSong).toBe(mocks.song);
+        return;
+      }
       timeupdate();
-      expect(mocks.audio.cancelAutoMix).toHaveBeenCalledOnce();
-      expect(mocks.audio.clearSource).not.toHaveBeenCalled();
-      expect(mocks.audio.tryAutoMix).not.toHaveBeenCalled();
-      expect(mocks.music.playSong).toBe(mocks.song);
-      return;
-    }
-    timeupdate();
-    expect(mocks.music.playSong).toBe(mocks.next);
-    expect(mocks.lyrics).toHaveBeenLastCalledWith(
-      mocks.next.id,
-      mocks.next.platform,
-      undefined,
-      toDownload ? downloaded.entry : undefined,
-      expect.any(Function),
-      true,
-    );
-  });
+      expect(mocks.music.playSong).toBe(mocks.next);
+      expect(mocks.lyrics).toHaveBeenLastCalledWith(
+        mocks.next.id,
+        mocks.next.platform,
+        undefined,
+        toDownload ? downloaded.entry : undefined,
+        expect.any(Function),
+        true,
+      );
+    },
+  );
 
   it("本地文件播放保留在线身份并使用文件歌词", async () => {
     const player = (await import("./player")).usePlayer();

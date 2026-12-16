@@ -16,7 +16,7 @@ export {
   playbackCapabilities,
 } from "@/core/audio-player/playbackCapabilities";
 import { BrowserPlaybackEngine } from "@/core/audio-player/BrowserPlaybackEngine";
-import { MpvPlaybackEngine } from "@/core/audio-player/MpvPlaybackEngine";
+import { MpvAutoMixEngine } from "@/core/audio-player/MpvAutoMixEngine";
 import { PLAYBACK_ENGINE_ID, type PlaybackEngineId } from "@/core/audio-player/IPlaybackEngine";
 import {
   audioEventTypes,
@@ -86,7 +86,7 @@ export class AudioManager {
       await this.engine.destroy();
       if (id === PLAYBACK_ENGINE_ID.MPV) {
         if (!platform.mpvPlayback) throw new Error("mpv unavailable");
-        this.engine = new MpvPlaybackEngine(platform.mpvPlayback);
+        this.engine = new MpvAutoMixEngine(platform.mpvPlayback);
       } else {
         this.engine = createBrowserPlaybackEngine();
       }
@@ -141,9 +141,15 @@ export class AudioManager {
     return this.engine.pause(options);
   }
 
-  public prepareAutoMix(url: string, head: AutoMixEdge, source?: AudioSourceInfo): boolean {
+  public prepareAutoMix(
+    url: string,
+    head: AutoMixEdge | undefined,
+    source?: AudioSourceInfo,
+  ): boolean {
+    if (this.pendingSwitches) return false;
+    if (this.engine instanceof MpvAutoMixEngine) return this.engine.prepareAutoMix(url, source);
     return (
-      !this.pendingSwitches &&
+      !!head &&
       this.engine instanceof BrowserPlaybackEngine &&
       this.engine.prepareAutoMix(url, head, source)
     );
@@ -156,20 +162,24 @@ export class AudioManager {
     commit: () => void,
   ): Promise<boolean> {
     const engine = this.engine;
-    if (this.pendingSwitches || !(engine instanceof BrowserPlaybackEngine))
-      return Promise.resolve(false);
-    return engine.tryAutoMix(
-      plan,
-      () => this.engine === engine && !this.pendingSwitches && canCommit(),
-      () => {
-        this.audioInfoSource = { local: source?.audioInfo };
-        commit();
-      },
-    );
+    if (this.pendingSwitches) return Promise.resolve(false);
+    const owns = () => this.engine === engine && !this.pendingSwitches && canCommit();
+    const onCommit = () => {
+      this.audioInfoSource = { local: source?.audioInfo };
+      if (engine instanceof MpvAutoMixEngine) {
+        playbackAudioInfo.value = source?.audioInfo ?? engine.audioInfo;
+        this.equalizerSampleRate.value = engine.equalizerSampleRate;
+      }
+      commit();
+    };
+    if (engine instanceof MpvAutoMixEngine) return engine.tryAutoMix(owns, onCommit);
+    if (engine instanceof BrowserPlaybackEngine) return engine.tryAutoMix(plan, owns, onCommit);
+    return Promise.resolve(false);
   }
 
   public cancelAutoMix(): void {
-    if (this.engine instanceof BrowserPlaybackEngine) this.engine.cancelAutoMix();
+    if (this.engine instanceof BrowserPlaybackEngine || this.engine instanceof MpvAutoMixEngine)
+      this.engine.cancelAutoMix();
   }
 
   public toggle(): Promise<void> {

@@ -43,6 +43,8 @@ export interface AutoMixTransition {
   readonly sync?: AutoMixSync;
 }
 
+export const MPV_AUTO_MIX_PLAN: AutoMixTransition = { tail: 0, seconds: 4 };
+
 export function isAutoMixStartWindow(
   remaining: number,
   seconds: AutoMixTransition["seconds"],

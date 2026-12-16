@@ -29,6 +29,7 @@ import {
   AUTO_MIX_MAX_DURATION,
   getAutoMixStart,
   isPlannedAutoMixStart,
+  MPV_AUTO_MIX_PLAN,
   planAutoMixTransition,
   type AutoMixEdge,
   type AutoMixTransition,
@@ -82,7 +83,7 @@ interface AutoMixAttempt {
     url: string;
     source?: AudioSourceInfo;
     downloaded?: DownloadedPlayback;
-    head: AutoMixEdge;
+    seek: number;
     plan: AutoMixTransition;
   };
   starting?: boolean;
@@ -116,6 +117,18 @@ function localSourceInfo(
     format,
     ...(replayGain ? { replayGain } : {}),
     ...(audioInfo ? { audioInfo } : {}),
+  };
+}
+
+function mpvLocalSource(info: AudioSourceInfo, id: string, entry?: ScanEntry): AudioSourceInfo {
+  return {
+    ...info,
+    localRef: entry?.ref,
+    fileEpoch:
+      entry &&
+      filesSession.value?.directories.value.find((grant) => grant.token === entry.ref.grantToken)
+        ?.epoch,
+    identity: id,
   };
 }
 /**
@@ -476,8 +489,7 @@ class Player {
     if (!settings.autoMixEnabled) return;
     const status = useStatusStore();
     if (
-      audioManager.engineId !== PLAYBACK_ENGINE_ID.WEB_AUDIO ||
-      !audioProcessingAvailable.value ||
+      (audioManager.engineId === PLAYBACK_ENGINE_ID.WEB_AUDIO && !audioProcessingAvailable.value) ||
       !this.autoPlayIntent ||
       this.autoPlayOwner?.() === false ||
       this.radioOperation ||
@@ -595,6 +607,7 @@ class Player {
 
   private async prepareAutoMix(attempt: AutoMixAttempt): Promise<void> {
     const { song, link, downloadOwner, quality } = attempt.target;
+    const engine = audioManager.engineId;
     const signal = AbortSignal.any([attempt.controller.signal, AbortSignal.timeout(14_000)]);
     const outgoing = audioManager.src;
     const duration = audioManager.duration;
@@ -608,12 +621,14 @@ class Player {
         const dropped = droppedAudioURL("audio", song.id);
         url = dropped ?? localResourceURL("audio", nativeEntry);
         source = localSourceInfo(song, song.path, dropped, nativeEntry);
+        if (engine === PLAYBACK_ENGINE_ID.MPV)
+          source = mpvLocalSource(source, song.id, nativeEntry);
       } else {
         if (downloadOwner && quality) {
           downloaded = await resolveDownloadedPlayback(
             song,
             quality,
-            PLAYBACK_ENGINE_ID.WEB_AUDIO,
+            engine,
             downloadOwner,
             () => !signal.aborted && this.ownsAutoMix(attempt),
             this.failedDownloads,
@@ -640,6 +655,11 @@ class Player {
         }
       }
       if (!url || url === outgoing || !this.ownsAutoMix(attempt)) return;
+      if (engine === PLAYBACK_ENGINE_ID.MPV) {
+        if (audioManager.prepareAutoMix(url, undefined, source))
+          attempt.prepared = { url, source, downloaded, seek: 0, plan: MPV_AUTO_MIX_PLAN };
+        return;
+      }
       const cached = this.autoMixTail;
       const [from, to] = await Promise.all([
         cached?.request === attempt.request
@@ -655,7 +675,7 @@ class Player {
           url,
           source,
           downloaded,
-          head: to,
+          seek: to.trim * 1000,
           plan: planAutoMixTransition(tail, to),
         };
     } catch {
@@ -673,6 +693,7 @@ class Player {
     const status = useStatusStore();
     const { song, index, quality } = attempt.target;
     this.sourceRequestId = requestId;
+    this.playingRequestId = requestId;
     this.playbackReason = "continuation";
     this.downloadedPlayback = prepared.downloaded;
     this.authBlockedPlayback = undefined;
@@ -682,7 +703,7 @@ class Player {
     this.recovery.recordAttempt({
       src: prepared.url,
       autoPlay: true,
-      seek: prepared.head.trim * 1000,
+      seek: prepared.seek,
       requestId,
       canAutoPlay: this.autoPlayOwner,
       source: prepared.source,
@@ -1081,18 +1102,11 @@ class Player {
           const info = localSourceInfo(playSongData, path, droppedURL, nativeEntry);
           const source: AudioSourceInfo | undefined =
             engine === PLAYBACK_ENGINE_ID.MPV
-              ? {
-                  ...info,
-                  ...(nativeEntry
-                    ? {
-                        localRef: nativeEntry.ref,
-                        fileEpoch: filesSession.value?.directories.value.find(
-                          (grant) => grant.token === nativeEntry.ref.grantToken,
-                        )?.epoch,
-                      }
-                    : {}),
-                  identity: nativeEntry && range ? localSongID(nativeEntry) : id,
-                }
+              ? mpvLocalSource(
+                  info,
+                  nativeEntry && range ? localSongID(nativeEntry) : id,
+                  nativeEntry,
+                )
               : info.format === "flac" || info.replayGain || info.audioInfo
                 ? info
                 : undefined;

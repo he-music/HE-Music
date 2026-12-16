@@ -63,7 +63,7 @@ type MpvEvent struct {
 }
 
 var (
-	desktopMpv      = &MpvPlayback{}
+	desktopMpv      = &MpvPlayback{alternate: &MpvPlayback{session: mpvSession{snapshot: MpvSnapshot{Lifecycle: 1}}}}
 	desktopMpvEvent = mygo.NewEvent[MpvEvent]("desktop:mpv")
 )
 
@@ -78,30 +78,33 @@ const (
 // 所有 C 调用（包括零超时 WaitEvent）均持有 mu；在下一次 WaitEvent 或销毁前
 // 完成事件和 node 数据复制，原生裸指针不得跨调用保存。
 type mpvSession struct {
-	mu            sync.Mutex
-	api           *mpvAPI
-	handle        uintptr
-	owner         context.Context
-	stopOwner     func() bool
-	cancel        context.CancelFunc
-	snapshot      MpvSnapshot
-	resource      *mpvResource
-	entry         int64
-	loaded        bool
-	audioProbe    mpvAudioProbe
-	seeking       bool
-	intent        bool
-	awaitingPlay  bool
-	start         float64
-	emit          func(MpvEvent)
-	queue         *mpvEventQueue
-	runContext    context.Context
-	pendingCancel context.CancelFunc
-	equalizer     *mpvEqualizer
+	mu             sync.Mutex
+	api            *mpvAPI
+	handle         uintptr
+	owner          context.Context
+	stopOwner      func() bool
+	cancel         context.CancelFunc
+	snapshot       MpvSnapshot
+	resource       *mpvResource
+	entry          int64
+	loaded         bool
+	audioProbe     mpvAudioProbe
+	seeking        bool
+	intent         bool
+	awaitingPlay   bool
+	start          float64
+	emit           func(MpvEvent)
+	queue          *mpvEventQueue
+	runContext     context.Context
+	pendingCancel  context.CancelFunc
+	equalizer      *mpvEqualizer
+	mixAttenuation float64
+	mixFade        *mpvMixFade
 }
 
 type MpvPlayback struct {
 	session        mpvSession
+	alternate      *MpvPlayback
 	mu             sync.Mutex
 	active         atomic.Pointer[mpvEventQueue]
 	revision       atomic.Uint64
@@ -233,7 +236,7 @@ func (s *mpvSession) initializeLocked(ctx context.Context, api *mpvAPI, testAO s
 	}
 	s.api, s.handle, s.owner = api, handle, ctx
 	s.snapshot = MpvSnapshot{
-		Lifecycle: s.snapshot.Lifecycle + 1, State: "idle", Rate: 1, Volume: 1, Device: "auto",
+		Lifecycle: s.snapshot.Lifecycle + 2, State: "idle", Rate: 1, Volume: 1, Device: "auto",
 		SupportsEqualizer: api.supportsEqualizer(handle),
 	}
 	s.entry = -1
@@ -263,7 +266,7 @@ func (p *MpvPlayback) Load(ctx context.Context, lifecycle uint64, request MpvLoa
 	if err != nil {
 		return MpvSnapshot{}, err
 	}
-	s := &p.session
+	s := p.deckSession(lifecycle)
 	s.mu.Lock()
 	if err := s.validLocked(ctx, lifecycle, 0); err != nil {
 		s.mu.Unlock()
@@ -354,7 +357,7 @@ func (p *MpvPlayback) pause(ctx context.Context, lifecycle, session uint64, paus
 	if err := p.authorized(ctx); err != nil {
 		return err
 	}
-	s := &p.session
+	s := p.deckSession(lifecycle)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.validLocked(ctx, lifecycle, session); err != nil {
@@ -398,7 +401,7 @@ func (p *MpvPlayback) Stop(ctx context.Context, lifecycle, session uint64) (MpvS
 	if err := p.authorized(ctx); err != nil {
 		return MpvSnapshot{}, err
 	}
-	s := &p.session
+	s := p.deckSession(lifecycle)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.validLocked(ctx, lifecycle, session); err != nil {
@@ -483,9 +486,7 @@ func (p *MpvPlayback) SetVolume(ctx context.Context, lifecycle, session uint64, 
 		return mpvFail("engine", "invalid volume")
 	}
 	return p.withSession(ctx, lifecycle, session, func(s *mpvSession) error {
-		// mpv 的实际振幅为 (volume/100)³，快照和前端仍使用线性增益。
-		volume := strconv.FormatFloat(100*math.Cbrt(value), 'f', 6, 64)
-		if err := mpvResult("volume", s.api.setPropertyString(s.handle, "volume", volume)); err != nil {
+		if err := s.applyVolumeLocked(value, s.mixAttenuation); err != nil {
 			return err
 		}
 		s.snapshot.Volume = value
@@ -594,7 +595,7 @@ func (p *MpvPlayback) withLifecycle(ctx context.Context, lifecycle uint64, fn fu
 	if err := p.authorized(ctx); err != nil {
 		return err
 	}
-	s := &p.session
+	s := p.deckSession(lifecycle)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.validLocked(ctx, lifecycle, 0); err != nil {
@@ -614,6 +615,7 @@ func (p *MpvPlayback) Destroy(ctx context.Context, lifecycle uint64) error {
 }
 
 func (s *mpvSession) destroyLocked() {
+	s.mixAttenuation, s.mixFade = 0, nil
 	s.clearEqualizerLocked()
 	if s.pendingCancel != nil {
 		s.pendingCancel()
@@ -881,10 +883,13 @@ func mpvDemuxer(format string) (string, error) {
 }
 
 func prepareMpvFileMutation(ctx context.Context, files *NativeFiles, info os.FileInfo) (func(), error) {
-	return mpvResources.prepareMutation(ctx, files, info, &desktopMpv.session)
+	return mpvResources.prepareMutation(ctx, files, info, &desktopMpv.session, &desktopMpv.alternate.session)
 }
 
 func (p *MpvPlayback) revoke() {
+	if p.alternate != nil {
+		p.alternate.revoke()
+	}
 	// 主线程仅撤销原子令牌；清理线程按原队列身份销毁，不能误伤重新初始化的实例。
 	p.revision.Add(1)
 	queue := p.active.Swap(nil)

@@ -47,7 +47,25 @@ export class MpvPlaybackEngine implements IPlaybackEngine {
   private failure?: PlaybackError;
   private destroyed = false;
 
-  constructor(private readonly provider: PlatformMpvPlayback) {}
+  constructor(
+    private readonly provider: PlatformMpvPlayback,
+    readonly alternate = false,
+  ) {}
+  get mixRef() {
+    return this.snapshot && { lifecycle: this.snapshot.lifecycle, session: this.sessionId };
+  }
+  async prepareMixDeck(next: MpvPlaybackEngine): Promise<void> {
+    await next.init();
+    const ref = next.mixRef;
+    if (!ref || !this.provider.setMixMuted) throw new Error("mpv mix unavailable");
+    await this.provider.setMixMuted(ref, true);
+    await next.setVolume(this.volume);
+    await next.setReplayGainEnabled(this.replayGainEnabled);
+    if (this.snapshot?.device && this.snapshot.device !== "auto")
+      await next.setSinkId(this.snapshot.device);
+    if (this.pendingEqualizer)
+      next.setEqualizer(this.pendingEqualizer.bands, this.pendingEqualizer.preampDb);
+  }
   get sessionId() {
     return this.snapshot?.session ?? 0;
   }
@@ -80,9 +98,15 @@ export class MpvPlaybackEngine implements IPlaybackEngine {
     if (this.destroyed) return Promise.reject(new Error("mpv engine destroyed"));
     if (this.snapshot) return Promise.resolve();
     return (this.initializing ??= (async () => {
-      this.unsubscribe = this.provider.onEvent((event) => this.receive(event));
+      const receive = (event: MpvEvent) => this.receive(event);
+      this.unsubscribe =
+        this.provider.onDeckEvent?.(this.alternate, receive) ?? this.provider.onEvent(receive);
       try {
-        this.accept(await this.provider.initialize());
+        const snapshot = this.alternate
+          ? await this.provider.initializeAlternate?.()
+          : await this.provider.initialize();
+        if (!snapshot) throw new Error("mpv mix deck unavailable");
+        this.accept(snapshot);
       } catch (error) {
         this.unsubscribe?.();
         this.unsubscribe = undefined;

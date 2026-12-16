@@ -173,6 +173,100 @@ func TestMpvBundledLibraryNullAudio(t *testing.T) {
 }
 
 // 与生产相同的 initializeLocked / Load / mpvResource / NetworkGateway 链路。
+func TestMpvBundledAutoMix(t *testing.T) {
+	api := mpvIntegrationLibrary(t)
+	ctx := t.Context()
+	ao := os.Getenv("MPV_INTEGRATION_MIX_AO")
+	if ao == "" {
+		ao = "null"
+	}
+	dir := t.TempDir()
+	for i, frequency := range []string{"330", "440"} {
+		generate := exec.CommandContext(ctx, "ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "lavfi",
+			"-i", "sine=frequency="+frequency+":sample_rate=48000:duration=12", "-af", "volume=0.05", filepath.Join(dir, strconv.Itoa(i)+".wav"))
+		if output, err := generate.CombinedOutput(); err != nil {
+			t.Fatalf("生成混音音源: %v\n%s", err, output)
+		}
+	}
+	upstream := httptest.NewServer(http.FileServer(http.Dir(dir)))
+	t.Cleanup(upstream.Close)
+	token, err := newDirectoryToken()
+	requireTestNoError(t, err)
+	gateway := &NetworkGateway{prefix: "/" + token, media: newDesktopGatewayClient()}
+	server := httptest.NewUnstartedServer(http.HandlerFunc(gateway.serveHTTP))
+	gateway.host = server.Listener.Addr().String()
+	server.Start()
+	t.Cleanup(server.Close)
+	p := &MpvPlayback{
+		alternate:  &MpvPlayback{session: mpvSession{snapshot: MpvSnapshot{Lifecycle: 1}}},
+		checkOwner: func(ctx context.Context) error { return ctx.Err() },
+		createResource: func(ctx, owner context.Context, request MpvLoadRequest) (*mpvResource, error) {
+			return mpvResources.create(ctx, owner, nil, gateway, request)
+		},
+	}
+	var refs [2]MpvDeckRef
+	read := func(i int) MpvSnapshot {
+		value, err := p.Snapshot(ctx, refs[i].Lifecycle)
+		requireTestNoError(t, err)
+		if value.Error != nil {
+			t.Fatalf("音轨 %d: %+v", i, value.Error)
+		}
+		return value
+	}
+	wait := func(label string, ready func() bool) {
+		t.Helper()
+		deadline := time.Now().Add(6 * time.Second)
+		for time.Now().Before(deadline) {
+			if ready() {
+				return
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		t.Fatalf("等待 %s 超时", label)
+	}
+	for i, s := range []*mpvSession{&p.session, &p.alternate.session} {
+		s.mu.Lock()
+		err := s.initializeLocked(ctx, api, ao)
+		lifecycle := s.snapshot.Lifecycle
+		s.mu.Unlock()
+		requireTestNoError(t, err)
+		t.Cleanup(func() { s.mu.Lock(); s.destroyLocked(); s.mu.Unlock() })
+		if i == 1 {
+			requireTestNoError(t, p.SetMixMuted(ctx, MpvDeckRef{Lifecycle: lifecycle}, true))
+		}
+		loaded, err := p.Load(ctx, lifecycle, MpvLoadRequest{
+			URL: server.URL + gateway.prefix + "/__proxy/" + upstream.URL + "/" + strconv.Itoa(i) + ".wav", Format: "wav",
+		})
+		requireTestNoError(t, err)
+		refs[i] = MpvDeckRef{Lifecycle: lifecycle, Session: loaded.Session}
+		wait("静音预载", func() bool { return read(i).State == "paused" && read(i).Duration > 11 })
+		requireTestNoError(t, p.SetVolume(ctx, lifecycle, loaded.Session, 0.25))
+	}
+	gain := func(i int) float64 {
+		s := p.deckSession(refs[i].Lifecycle)
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		volume, err := api.number(s.handle, "volume")
+		requireTestNoError(t, err)
+		gain := volume / 100
+		return gain * gain * gain
+	}
+	if gain(1) != 0 {
+		t.Fatal("预载音轨未静音")
+	}
+	for _, ref := range refs {
+		requireTestNoError(t, p.Play(ctx, ref.Lifecycle, ref.Session))
+	}
+	wait("两个输出同时播放", func() bool { return read(0).Position > 0.1 && read(1).Position > 0.1 })
+	requireTestNoError(t, p.StartMixFade(ctx, refs[0], refs[1]))
+	wait("两个音轨同时有增益", func() bool { return gain(0) < 0.22 && gain(1) > 0.03 })
+	wait("淡化结束", func() bool { return read(0).State == "paused" && gain(0) == 0 && math.Abs(gain(1)-0.25) < 0.001 })
+	if read(1).State != "playing" || read(1).Position < 4 || read(1).Volume != 0.25 {
+		t.Fatalf("接续曲目时钟或音量错误: %+v", read(1))
+	}
+	t.Logf("%s 输出完成 4 秒淡化，接续曲进度 %.2fs", ao, read(1).Position)
+}
+
 func TestMpvBundledProductionGatewayContainers(t *testing.T) {
 	api := mpvIntegrationLibrary(t)
 	directory := t.TempDir()

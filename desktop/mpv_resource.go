@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -302,7 +303,7 @@ func (w *mpvMediaWriter) probeAudioHeader(data []byte) {
 }
 func (w *mpvMediaWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
-func (registry *mpvResourceRegistry) prepareMutation(ctx context.Context, files *NativeFiles, info os.FileInfo, session *mpvSession) (func(), error) {
+func (registry *mpvResourceRegistry) prepareMutation(ctx context.Context, files *NativeFiles, info os.FileInfo, sessions ...*mpvSession) (func(), error) {
 	registry.mutation.Lock()
 	if err := ctx.Err(); err != nil {
 		registry.mutation.Unlock()
@@ -317,15 +318,17 @@ func (registry *mpvResourceRegistry) prepareMutation(ctx context.Context, files 
 		}
 	}
 	registry.mu.Unlock()
-	session.mu.Lock()
 	var err error
-	if session.resource != nil && session.resource.files == files && session.resource.info != nil && os.SameFile(session.resource.info, info) {
-		session.snapshot.Session++
-		session.intent = false
-		err = session.stopLocked()
-		session.emitLocked("emptied")
+	for _, session := range sessions {
+		session.mu.Lock()
+		if session.resource != nil && session.resource.files == files && session.resource.info != nil && os.SameFile(session.resource.info, info) {
+			session.snapshot.Session++
+			session.intent = false
+			err = errors.Join(err, session.stopLocked())
+			session.emitLocked("emptied")
+		}
+		session.mu.Unlock()
 	}
-	session.mu.Unlock()
 	for _, resource := range matching {
 		resource.close()
 	}
