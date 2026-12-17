@@ -215,6 +215,46 @@ func TestMpvVolumeUsesLinearAmplitude(t *testing.T) {
 	}
 }
 
+func TestMpvLoadRestoresFadeGainButKeepsPreloadMuted(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		fade     bool
+		wantGain float64
+	}{
+		{name: "淡化中更换音源", fade: true, wantGain: 0.25},
+		{name: "静音预载"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			fixture := newMpvFixture(t)
+			p, ctx := fixture.player, t.Context()
+			s := &p.session
+			deck := MpvDeckRef{Lifecycle: s.snapshot.Lifecycle}
+			if test.fade {
+				loaded, err := p.Load(ctx, deck.Lifecycle, MpvLoadRequest{Format: "wav"})
+				requireTestNoError(t, err)
+				deck.Session = loaded.Session
+			}
+			requireTestNoError(t, p.SetVolume(ctx, deck.Lifecycle, deck.Session, 0.25))
+			requireTestNoError(t, p.SetMixMuted(ctx, deck, true))
+			if test.fade {
+				requireTestNoError(t, s.setMixAttenuationLocked(0.5))
+				s.mixFade = &mpvMixFade{}
+			}
+
+			loaded, err := p.Load(ctx, deck.Lifecycle, MpvLoadRequest{Format: "wav"})
+			requireTestNoError(t, err)
+			requireTestNoError(t, p.SetVolume(ctx, deck.Lifecycle, loaded.Session, 0.25))
+			volume, err := s.api.number(s.handle, "volume")
+			requireTestNoError(t, err)
+			ratio := volume / 100
+			gain := ratio * ratio * ratio
+			if s.mixFade != nil || math.Abs(gain-test.wantGain) > 1e-6 {
+				t.Fatalf("加载后仍在淡化=%t，实际增益=%g，期望=%g", s.mixFade != nil, gain, test.wantGain)
+			}
+		})
+	}
+}
+
 func TestMpvReplayGainIsIndependentOfVolume(t *testing.T) {
 	fixture := newMpvFixture(t)
 	p, ctx := fixture.player, t.Context()

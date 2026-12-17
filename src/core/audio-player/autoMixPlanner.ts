@@ -89,6 +89,7 @@ export function planMix({
 }: MixEvidence): AutoMixTransition {
   const trim = tail?.trim ?? 0;
   const end = duration - trim;
+  const outro = lastVocal === undefined ? 0 : end - lastVocal;
   const period = tail?.music?.beat?.period;
   const { sync, scale } = tempo(tail, head);
   const { hot, ride, scale: level } = dynamics(tail, head);
@@ -96,7 +97,10 @@ export function planMix({
     const earliest = 0.15 * rate;
     let start = earliest + autoMixPhaseError(earliest, 0, sync);
     if (start < earliest) start += sync.outgoing.period;
-    if (start <= end / 4) return { tail: trim, seconds: 0.04, style: "beatCut", start, sync };
+    // 快切会迅速静音旧曲，即使新曲有前奏也要等旧曲尾句结束。
+    if (start <= end / 4 && (lastVocal === undefined || start <= outro)) {
+      return { tail: trim, seconds: 0.04, style: "beatCut", start, sync };
+    }
   }
 
   const target =
@@ -109,7 +113,6 @@ export function planMix({
         (hot && period ? 0.6 : ride ? 1.4 : 1),
     );
   // 任一侧完整覆盖过渡即可。缺少一侧歌词时不能断定人声冲突。
-  const outro = lastVocal === undefined ? 0 : end - lastVocal;
   const intro = ((firstVocal ?? 0) - (head?.trim ?? 0)) / (sync?.rate ?? 1);
   const room = Math.max(outro, intro);
   const conflict = lastVocal !== undefined && firstVocal !== undefined && room < MIN_OVERLAP * rate;

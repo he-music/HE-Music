@@ -50,16 +50,23 @@ func (s *mpvSession) setMixAttenuationLocked(attenuation float64) error {
 
 func (p *MpvPlayback) SetMixMuted(ctx context.Context, deck MpvDeckRef, muted bool) error {
 	return p.withSession(ctx, deck.Lifecycle, deck.Session, func(s *mpvSession) error {
-		attenuation := 0.0
-		if muted {
-			attenuation = 1
-		}
-		if s.mixFade != nil && s.mixFade.bassSwap {
-			s.clearMixBassLocked()
-		}
-		s.mixFade = nil
-		return s.setMixAttenuationLocked(attenuation)
+		return s.setMixMutedLocked(muted)
 	})
+}
+
+func (s *mpvSession) setMixMutedLocked(muted bool) error {
+	attenuation := 0.0
+	if muted {
+		attenuation = 1
+	}
+	if err := s.setMixAttenuationLocked(attenuation); err != nil {
+		return err
+	}
+	if s.mixFade != nil && s.mixFade.bassSwap {
+		s.clearMixBassLocked()
+	}
+	s.mixFade = nil
+	return nil
 }
 
 // 独立标签避免覆盖用户 EQ。缺少 lavfi 或运行中切换 EQ 时保留音量过渡。

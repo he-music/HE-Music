@@ -461,6 +461,12 @@ func (s *mpvSession) stopLocked() error {
 	s.snapshot.SampleRate = 0
 	s.snapshot.AudioInfo, s.audioProbe = nil, mpvAudioProbe{}
 	s.snapshot.Error = nil
+	// 旧淡化不能影响下一音源，独立设置的预载静音则要保留。
+	if s.mixFade != nil {
+		if err := s.setMixMutedLocked(false); err != nil {
+			return err
+		}
+	}
 	return s.persistEqualizerLocked()
 }
 

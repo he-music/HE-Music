@@ -30,6 +30,24 @@ describe("跨引擎混音规划", () => {
     expect(dueMix(plan, 2.19, 1.5)).toBe(plan);
     expect(dueMix(plan, 1.8, 1.5)).toBeUndefined();
   });
+
+  it("对拍快切不抢在最后一句之前，也保留有足够尾奏时的快切", () => {
+    const tail = {
+      duration: 180,
+      trim: 0,
+      power: Array<number>(analysis.OVERLAP_WINDOWS).fill(0.01),
+      music: { beat: { period: 0.5, phase: 0 } },
+    };
+    const head = { ...tail, trim: 1 };
+    const evidence = { ...base, duration: tail.duration, tail, head, firstVocal: 1 };
+
+    expect(planMix({ ...evidence, lastVocal: 179.9 })).not.toMatchObject({ style: "beatCut" });
+    expect(planMix({ ...evidence, lastVocal: 179 })).toMatchObject({
+      style: "beatCut",
+      start: 0.5,
+    });
+  });
+
   it("按 32 拍选择目标，退到完整乐句、小节或单拍", () => {
     const tail = { duration: 600, trim: 0, power: [], music: { beat: { period: 0.5, phase: 0 } } };
     expect(planMix({ ...base, tail }).seconds).toBe(16);
