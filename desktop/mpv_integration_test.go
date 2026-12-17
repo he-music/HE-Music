@@ -172,6 +172,21 @@ func TestMpvBundledLibraryNullAudio(t *testing.T) {
 	t.Log("真实 libmpv API 2.6 加载/合成 WAV 时钟/暂停/seek/stop 通过；清理时销毁；ao=null 不代表可闻发声")
 }
 
+func serveMpvMixTracks(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	for i, frequency := range []string{"330", "440"} {
+		generate := exec.CommandContext(t.Context(), "ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "lavfi",
+			"-i", "sine=frequency="+frequency+":sample_rate=48000:duration=12", "-af", "volume=0.05", filepath.Join(dir, strconv.Itoa(i)+".wav"))
+		if output, err := generate.CombinedOutput(); err != nil {
+			t.Fatalf("生成混音音源: %v\n%s", err, output)
+		}
+	}
+	upstream := httptest.NewServer(http.FileServer(http.Dir(dir)))
+	t.Cleanup(upstream.Close)
+	return upstream.URL
+}
+
 // 与生产相同的 initializeLocked / Load / mpvResource / NetworkGateway 链路。
 func TestMpvBundledAutoMix(t *testing.T) {
 	api := mpvIntegrationLibrary(t)
@@ -180,16 +195,7 @@ func TestMpvBundledAutoMix(t *testing.T) {
 	if ao == "" {
 		ao = "null"
 	}
-	dir := t.TempDir()
-	for i, frequency := range []string{"330", "440"} {
-		generate := exec.CommandContext(ctx, "ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "lavfi",
-			"-i", "sine=frequency="+frequency+":sample_rate=48000:duration=12", "-af", "volume=0.05", filepath.Join(dir, strconv.Itoa(i)+".wav"))
-		if output, err := generate.CombinedOutput(); err != nil {
-			t.Fatalf("生成混音音源: %v\n%s", err, output)
-		}
-	}
-	upstream := httptest.NewServer(http.FileServer(http.Dir(dir)))
-	t.Cleanup(upstream.Close)
+	upstreamURL := serveMpvMixTracks(t)
 	token, err := newDirectoryToken()
 	requireTestNoError(t, err)
 	gateway := &NetworkGateway{prefix: "/" + token, media: newDesktopGatewayClient()}
@@ -215,7 +221,7 @@ func TestMpvBundledAutoMix(t *testing.T) {
 	}
 	wait := func(label string, ready func() bool) {
 		t.Helper()
-		deadline := time.Now().Add(6 * time.Second)
+		deadline := time.Now().Add(12 * time.Second)
 		for time.Now().Before(deadline) {
 			if ready() {
 				return
@@ -235,7 +241,7 @@ func TestMpvBundledAutoMix(t *testing.T) {
 			requireTestNoError(t, p.SetMixMuted(ctx, MpvDeckRef{Lifecycle: lifecycle}, true))
 		}
 		loaded, err := p.Load(ctx, lifecycle, MpvLoadRequest{
-			URL: server.URL + gateway.prefix + "/__proxy/" + upstream.URL + "/" + strconv.Itoa(i) + ".wav", Format: "wav",
+			URL: server.URL + gateway.prefix + "/__proxy/" + upstreamURL + "/" + strconv.Itoa(i) + ".wav", Format: "wav",
 		})
 		requireTestNoError(t, err)
 		refs[i] = MpvDeckRef{Lifecycle: lifecycle, Session: loaded.Session}
@@ -258,13 +264,25 @@ func TestMpvBundledAutoMix(t *testing.T) {
 		requireTestNoError(t, p.Play(ctx, ref.Lifecycle, ref.Session))
 	}
 	wait("两个输出同时播放", func() bool { return read(0).Position > 0.1 && read(1).Position > 0.1 })
-	requireTestNoError(t, p.StartMixFade(ctx, refs[0], refs[1]))
+	requireTestNoError(t, p.StartMixFade(ctx, refs[0], refs[1], 9, true))
+	hasBassSwap := func() bool {
+		s := p.deckSession(refs[0].Lifecycle)
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return s.mixFade != nil && s.mixFade.bassSwap
+	}
+	if !hasBassSwap() {
+		t.Fatal("未建立低频交换滤镜")
+	}
 	wait("两个音轨同时有增益", func() bool { return gain(0) < 0.22 && gain(1) > 0.03 })
+	if !hasBassSwap() {
+		t.Fatal("低频交换未能持续执行")
+	}
 	wait("淡化结束", func() bool { return read(0).State == "paused" && gain(0) == 0 && math.Abs(gain(1)-0.25) < 0.001 })
-	if read(1).State != "playing" || read(1).Position < 4 || read(1).Volume != 0.25 {
+	if read(1).State != "playing" || read(1).Position < 9 || read(1).Volume != 0.25 {
 		t.Fatalf("接续曲目时钟或音量错误: %+v", read(1))
 	}
-	t.Logf("%s 输出完成 4 秒淡化，接续曲进度 %.2fs", ao, read(1).Position)
+	t.Logf("%s 输出完成 9 秒淡化，接续曲进度 %.2fs", ao, read(1).Position)
 }
 
 func TestMpvBundledProductionGatewayContainers(t *testing.T) {

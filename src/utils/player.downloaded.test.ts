@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
     playStatus: false,
     playVolume: 1,
     playRate: 1,
+    getSongOffset: () => 0,
     playQuality: "320mp3",
     selectedQuality: "320mp3",
     playIndex: 0,
@@ -92,7 +93,11 @@ vi.mock("./playbackQuality", () => ({
   selectPlaybackQuality: () => ({ name: "320mp3", format: "mp3" }),
 }));
 vi.mock("./lyricManager", () => ({
-  default: { handleLyric: mocks.lyrics, calculateLyricIndex: () => -1 },
+  default: {
+    handleLyric: mocks.lyrics,
+    previewLyric: async () => undefined,
+    calculateLyricIndex: () => -1,
+  },
 }));
 vi.mock("./env", () => ({ isMygo: true, hasNativeSystemMedia: true }));
 vi.mock("./helper", () => ({ shuffleArray: vi.fn() }));
@@ -110,6 +115,8 @@ beforeEach(() => {
   mocks.status.playStatus = false;
   Object.assign(mocks.status.autoClose, { enable: false, remainTime: 0 });
   mocks.audio.currentTime = 4;
+  mocks.status.playRate = 1;
+  mocks.audio.duration = 30;
   mocks.audio.play.mockResolvedValue(undefined);
   mocks.audio.pause.mockResolvedValue(undefined);
   mocks.audio.clearSource.mockResolvedValue(undefined);
@@ -129,6 +136,39 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("播放器已下载优先", () => {
+  it.each([26, 3])(
+    "同专辑长曲在 1.5 倍速下剩余 %s 秒，分析失败或晚入也可交接",
+    async (remaining) => {
+      mocks.setting.autoMixEnabled = true;
+      Object.assign(mocks.song, { album: "同专辑" });
+      Object.assign(mocks.next, { album: "同专辑" });
+      mocks.audio.duration = 600;
+      mocks.status.playRate = 1.5;
+      mocks.audio.currentTime = 600 - remaining * 1.5;
+      mocks.analyze.mockRejectedValue(new Error("unsupported"));
+      mocks.resolve.mockResolvedValue(undefined);
+      mocks.audio.prepareAutoMix.mockReturnValue(true);
+      mocks.audio.tryAutoMix.mockResolvedValue(true);
+      const player = (await import("./player")).usePlayer();
+      (await import("@/core/audio-player/playbackCapabilities")).audioProcessingAvailable.value =
+        true;
+      Object.assign(mocks.audio, { engineId: "web-audio" });
+      await player.initPlayer(true);
+      mocks.audio.src = "https://audio.fixture.invalid/current.flac";
+      mocks.audio.on.mock.calls.find(([event]) => event === "playing")?.[1]();
+      const tick = mocks.audio.on.mock.calls.find(([event]) => event === "timeupdate")?.[1];
+      tick();
+      await vi.waitFor(() => expect(mocks.audio.prepareAutoMix).toHaveBeenCalledOnce());
+      if (remaining > 5) {
+        expect(mocks.analyze).toHaveBeenCalledTimes(2);
+        mocks.audio.currentTime = 592.5;
+        tick();
+      }
+      expect(mocks.audio.tryAutoMix.mock.calls[0][0].seconds).toBe(Math.min(remaining, 5));
+      player.cancelAutoMix();
+    },
+  );
+
   it.each([
     { name: "在线 → 在线", fromDownload: false, toDownload: false },
     { name: "在线 → 已下载", fromDownload: false, toDownload: true },
@@ -170,7 +210,6 @@ describe("播放器已下载优先", () => {
       await vi.waitFor(() => expect(mocks.audio.prepareAutoMix).toHaveBeenCalledOnce());
       expect(mocks.resolve).toHaveBeenCalledTimes(2);
       if (mpv) {
-        expect(mocks.analyze).not.toHaveBeenCalled();
         expect(mocks.resolve.mock.calls.every((call) => call[2] === "mpv")).toBe(true);
       } else {
         expect(mocks.analyze).toHaveBeenCalledWith(
@@ -181,7 +220,7 @@ describe("播放器已下载优先", () => {
       }
       expect(mocks.audio.prepareAutoMix).toHaveBeenCalledWith(
         toDownload ? downloaded.url : "https://audio.fixture.invalid/song.mp3",
-        mpv ? undefined : head,
+        head,
         expect.objectContaining({ platform: toDownload ? "local" : "test", format: "mp3" }),
       );
       expect(mocks.online).toHaveBeenCalledTimes(Number(!fromDownload) + Number(!toDownload));

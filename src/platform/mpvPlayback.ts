@@ -21,7 +21,12 @@ export interface MpvPlaybackCommands {
   initialize(): Promise<MpvSnapshot>;
   initializeAlternate?(): Promise<MpvSnapshot>;
   setMixMuted?(deck: MpvDeckRef, muted: boolean): Promise<void>;
-  startMixFade?(outgoing: MpvDeckRef, incoming: MpvDeckRef): Promise<void>;
+  startMixFade?(
+    outgoing: MpvDeckRef,
+    incoming: MpvDeckRef,
+    seconds: number,
+    bassSwap: boolean,
+  ): Promise<void>;
   load(lifecycle: number, request: MpvLoadRequest): Promise<MpvSnapshot>;
   play(lifecycle: number, session: number): Promise<void>;
   pause(lifecycle: number, session: number): Promise<void>;

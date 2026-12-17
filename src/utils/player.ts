@@ -23,17 +23,15 @@ import type { ScanEntry } from "@/platform/mygo.bindings";
 import lyricManager from "./lyricManager";
 import audioManager, { AudioEventType } from "./audioManager";
 import { equalizerFrequencies } from "@/core/audio-player/equalizer";
+import { getAutoMixStart, type AutoMixTransition } from "@/core/audio-player/autoMix";
 import {
-  analyzeAutoMixEdge,
-  AUTO_MIX_LOOKAHEAD,
-  AUTO_MIX_MAX_DURATION,
-  getAutoMixStart,
-  isPlannedAutoMixStart,
-  MPV_AUTO_MIX_PLAN,
-  planAutoMixTransition,
-  type AutoMixEdge,
-  type AutoMixTransition,
-} from "@/core/audio-player/autoMix";
+  dueMix,
+  planMix,
+  DEFAULT_OVERLAP,
+  MAX_OVERLAP,
+  MIN_OVERLAP,
+} from "@/core/audio-player/autoMixPlanner";
+import { mixProfile, untilMixAbort, vocalBounds } from "@/core/audio-player/autoMixProfile";
 import { audioProcessingAvailable } from "@/core/audio-player/playbackCapabilities";
 import type { AudioSourceInfo } from "./audioCapability";
 import {
@@ -66,7 +64,10 @@ interface CuePlayback {
   stoppedAtEnd: boolean;
 }
 
+const AUTO_MIX_PREPARE_MS = 14_000;
+
 interface AutoMixTarget {
+  rate: number;
   song: SongInfo;
   index: number;
   link?: Link;
@@ -88,17 +89,6 @@ interface AutoMixAttempt {
   };
   starting?: boolean;
   startTimer?: ReturnType<typeof setTimeout>;
-}
-
-function sameAutoMixAlbum(current: SongInfo, next: SongInfo): boolean {
-  if (current.platform !== next.platform) return false;
-  const a = current.album;
-  const b = next.album;
-  if (a && b && typeof a !== "string" && typeof b !== "string" && a.id && b.id)
-    return a.id === b.id;
-  const name = (album: SongInfo["album"]) =>
-    (typeof album === "string" ? album : album?.name)?.trim().toLowerCase();
-  return !!name(a) && name(a) === name(b);
 }
 
 function localSourceInfo(
@@ -137,7 +127,6 @@ function mpvLocalSource(info: AudioSourceInfo, id: string, entry?: ScanEntry): A
  */
 class Player {
   private autoMixAttempt?: AutoMixAttempt;
-  private autoMixTail?: { request: number; edge: AutoMixEdge };
   private readonly mediaSession = new BrowserMediaSession();
   private downloadedPlayback?: DownloadedPlayback;
   private cuePlayback?: CuePlayback;
@@ -499,7 +488,8 @@ class Player {
       this.initializingRequestId !== undefined ||
       audioManager.paused ||
       status.playLoading ||
-      status.playRate !== 1 ||
+      !Number.isFinite(status.playRate) ||
+      status.playRate <= 0 ||
       status.radioMode ||
       this.cuePlayback ||
       (status.playSongMode !== "repeat" && status.playSongMode !== "shuffle")
@@ -510,7 +500,8 @@ class Player {
     if (
       autoClose.enable &&
       autoClose.waitSongEnd &&
-      autoClose.remainTime <= audioManager.duration - audioManager.currentTime + 1
+      autoClose.remainTime <=
+        (audioManager.duration - audioManager.currentTime) / status.playRate + 1
     )
       return;
     const { playList } = useDataStore();
@@ -523,16 +514,23 @@ class Player {
     if (
       !song ||
       (song.id === current.id && song.platform === current.platform) ||
-      sameAutoMixAlbum(current, song) ||
       ((current.path || song.path || this.downloadedPlayback) && localAudioBlocked())
     )
       return;
-    if (song.path) return { song, index };
+    const rate = status.playRate;
+    if (song.path) return { song, index, rate };
     const link = this.selectPlayQuality(song, "") ?? undefined;
     const downloadOwner =
       isMygo && settings.preferDownloaded && !localAudioBlocked() ? filesSession.value : undefined;
     if (!link && !downloadOwner) return;
-    return { song, index, link, downloadOwner, quality: link?.name || status.selectedQuality };
+    return {
+      song,
+      index,
+      rate,
+      link,
+      downloadOwner,
+      quality: link?.name || status.selectedQuality,
+    };
   }
 
   private ownsAutoMix(attempt: AutoMixAttempt, target = this.getAutoMixTarget()): boolean {
@@ -542,6 +540,7 @@ class Player {
       attempt.request === this.playRequestId &&
       attempt.session === audioManager.sessionId &&
       target?.index === attempt.target.index &&
+      target.rate === attempt.target.rate &&
       target.song === attempt.target.song &&
       target.downloadOwner === attempt.target.downloadOwner &&
       target.quality === attempt.target.quality &&
@@ -561,9 +560,14 @@ class Player {
     if (!target) return;
     const duration = audioManager.duration;
     const remaining = duration - audioManager.currentTime;
-    if (!Number.isFinite(duration) || duration > AUTO_MIX_MAX_DURATION) return;
+    if (!Number.isFinite(duration) || duration <= 0) return;
+    const { rate } = target;
     if (!attempt) {
-      if (remaining > AUTO_MIX_LOOKAHEAD || remaining < 10) return;
+      if (
+        remaining / rate > MAX_OVERLAP + AUTO_MIX_PREPARE_MS / 1000 ||
+        remaining / rate < MIN_OVERLAP
+      )
+        return;
       attempt = {
         request: this.playRequestId,
         session: audioManager.sessionId,
@@ -578,8 +582,8 @@ class Player {
     const owner = attempt;
     const prepared = attempt.prepared;
     const mixRemaining = remaining - prepared.plan.tail;
-    const untilStart = mixRemaining - getAutoMixStart(prepared.plan);
-    if (prepared.plan.sync && untilStart > 0.015 && untilStart < 0.55) {
+    const untilStart = (mixRemaining - getAutoMixStart(prepared.plan)) / rate;
+    if (untilStart > 0.015 && untilStart < 0.55) {
       if (!owner.startTimer) {
         owner.startTimer = setTimeout(() => {
           owner.startTimer = undefined;
@@ -588,13 +592,14 @@ class Player {
       }
       return;
     }
-    if (!isPlannedAutoMixStart(mixRemaining, prepared.plan)) return;
+    const plan = dueMix(prepared.plan, remaining, rate);
+    if (!plan) return;
     clearTimeout(owner.startTimer);
     owner.startTimer = undefined;
     attempt.starting = true;
     void audioManager
       .tryAutoMix(
-        prepared.plan,
+        plan,
         prepared.source,
         () => this.ownsAutoMix(owner),
         () => this.commitAutoMix(owner, prepared),
@@ -608,7 +613,10 @@ class Player {
   private async prepareAutoMix(attempt: AutoMixAttempt): Promise<void> {
     const { song, link, downloadOwner, quality } = attempt.target;
     const engine = audioManager.engineId;
-    const signal = AbortSignal.any([attempt.controller.signal, AbortSignal.timeout(14_000)]);
+    const signal = AbortSignal.any([
+      attempt.controller.signal,
+      AbortSignal.timeout(AUTO_MIX_PREPARE_MS),
+    ]);
     const outgoing = audioManager.src;
     const duration = audioManager.duration;
     try {
@@ -655,29 +663,53 @@ class Player {
         }
       }
       if (!url || url === outgoing || !this.ownsAutoMix(attempt)) return;
-      if (engine === PLAYBACK_ENGINE_ID.MPV) {
-        if (audioManager.prepareAutoMix(url, undefined, source))
-          attempt.prepared = { url, source, downloaded, seek: 0, plan: MPV_AUTO_MIX_PLAN };
-        return;
-      }
-      const cached = this.autoMixTail;
-      const [from, to] = await Promise.all([
-        cached?.request === attempt.request
-          ? cached.edge
-          : analyzeAutoMixEdge(outgoing, "tail", signal).catch(() => undefined),
-        analyzeAutoMixEdge(url, "head", signal),
-      ]);
-      if (!to || signal.aborted || !this.ownsAutoMix(attempt) || to.duration - to.trim <= 8) return;
+      const rate = attempt.target.rate;
+      const budget = Math.min(
+        6000,
+        Math.floor(((duration - audioManager.currentTime) / rate - DEFAULT_OVERLAP) * 1000),
+      );
+      const deadline = AbortSignal.any([signal, AbortSignal.timeout(Math.max(0, budget))]);
+      const [from, to, lyrics] =
+        budget > 0
+          ? await Promise.all([
+              mixProfile(outgoing, "tail", deadline),
+              mixProfile(url, "head", deadline),
+              untilMixAbort(
+                lyricManager.previewLyric(
+                  song.id,
+                  song.platform,
+                  song.path,
+                  downloaded?.entry,
+                  deadline,
+                ),
+                deadline,
+              ),
+            ])
+          : [];
+      if (signal.aborted || !this.ownsAutoMix(attempt)) return;
       const tail = from && Math.abs(from.duration - duration) <= 0.5 ? from : undefined;
-      if (tail) this.autoMixTail = { request: attempt.request, edge: tail };
-      if (audioManager.prepareAutoMix(url, to, source))
+      const head = to ?? { duration: 0, trim: 0, power: [] };
+      const music = useMusicStore();
+      const status = useStatusStore();
+      const plan = planMix({
+        rate,
+        duration,
+        tail,
+        head: to,
+        lastVocal: vocalBounds(music.songLyric, status.getSongOffset(music.playSong))?.last,
+        firstVocal: vocalBounds(lyrics, status.getSongOffset(song))?.first,
+        canBeatCut: engine === PLAYBACK_ENGINE_ID.WEB_AUDIO,
+      });
+      if (audioManager.prepareAutoMix(url, head, source)) {
         attempt.prepared = {
           url,
           source,
           downloaded,
-          seek: to.trim * 1000,
-          plan: planAutoMixTransition(tail, to),
+          seek: head.trim * 1000,
+          plan,
         };
+        this.updateAutoMix();
+      }
     } catch {
       // 预读不走当前曲目的报错或重试流程，失败时照常自然切歌。
     }
@@ -698,7 +730,6 @@ class Player {
     this.downloadedPlayback = prepared.downloaded;
     this.authBlockedPlayback = undefined;
     this.pendingAutoPlay = undefined;
-    this.autoMixTail = undefined;
     this.recovery.resetBudget();
     this.recovery.recordAttempt({
       src: prepared.url,

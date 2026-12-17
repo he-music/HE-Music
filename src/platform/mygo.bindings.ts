@@ -987,7 +987,7 @@ export const MpvPlayback = {
   setReplayGainDb: bind<[number, number, number], void>("MpvPlayback.SetReplayGainDb", (lifecycle: number, session: number, db: number) => [lifecycle, session, db]),
   setVolume: bind<[number, number, number], void>("MpvPlayback.SetVolume", (lifecycle: number, session: number, value: number) => [lifecycle, session, value]),
   snapshot: bind<[number], MpvSnapshot>("MpvPlayback.Snapshot", (lifecycle: number) => [lifecycle]),
-  startMixFade: bind<[MpvDeckRef, MpvDeckRef], void>("MpvPlayback.StartMixFade", (outgoing: MpvDeckRef, incoming: MpvDeckRef) => [outgoing, incoming]),
+  startMixFade: bind<[MpvDeckRef, MpvDeckRef, number, boolean], void>("MpvPlayback.StartMixFade", (outgoing: MpvDeckRef, incoming: MpvDeckRef, seconds: number, bassSwap: boolean) => [outgoing, incoming, seconds, bassSwap]),
   stop: bind<[number, number], MpvSnapshot>("MpvPlayback.Stop", (lifecycle: number, session: number) => [lifecycle, session]),
 } as const;
 

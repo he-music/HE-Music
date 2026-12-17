@@ -68,6 +68,28 @@ class LyricManager {
    * @param platform 平台
    * @returns 歌词数据
    */
+  /** 预读不触碰当前歌词、加载状态或播放请求序号。 */
+  public async previewLyric(
+    id: string,
+    platform: string,
+    path: string | undefined,
+    entry: ScanEntry | undefined,
+    signal: AbortSignal,
+  ) {
+    const key = manualLyricKey({ id, platform, path });
+    const manual = key ? await this.readManualLyric(key) : undefined;
+    if (signal.aborted || manual) return manual;
+    if (!path && !entry)
+      return parseSongLyric(await songLyric(id, platform, { signal, skipErrorMessage: true }));
+    return this.handleLocalLyric(
+      path || entry?.relativePath || "",
+      id,
+      useSettingStore().localLyricPriority === "embedded" ? "embedded" : "sidecar",
+      () => !signal.aborted,
+      entry,
+    );
+  }
+
   private async handleOnlineLyric(id: string, platform: string): Promise<SongLyric> {
     return parseSongLyric(await songLyric(id, platform));
   }

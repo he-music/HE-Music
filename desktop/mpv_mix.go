@@ -13,12 +13,11 @@ type MpvDeckRef struct {
 }
 
 type mpvMixFade struct {
+	bassSwap           bool
 	start              time.Time
 	duration           time.Duration
 	outgoing, incoming MpvDeckRef
 }
-
-const mpvMixDuration = 4 * time.Second
 
 // 主副实例的生命周期分别为偶数和奇数，事件和命令可沿用同一绑定。
 func (p *MpvPlayback) deckSession(lifecycle uint64) *mpvSession {
@@ -55,12 +54,31 @@ func (p *MpvPlayback) SetMixMuted(ctx context.Context, deck MpvDeckRef, muted bo
 		if muted {
 			attenuation = 1
 		}
+		if s.mixFade != nil && s.mixFade.bassSwap {
+			s.clearMixBassLocked()
+		}
 		s.mixFade = nil
 		return s.setMixAttenuationLocked(attenuation)
 	})
 }
 
-func (p *MpvPlayback) StartMixFade(ctx context.Context, outgoing, incoming MpvDeckRef) error {
+// 独立标签避免覆盖用户 EQ。缺少 lavfi 或运行中切换 EQ 时保留音量过渡。
+func (s *mpvSession) addMixBassLocked(db float64) bool {
+	return s.api.run(s.handle, "af", "add", "@hemix:lavfi=[bass@mix=f=180:g="+mpvEQDecimal(db)+":t=q:w=0.707:precision=f64]") == nil
+}
+
+func (s *mpvSession) mixBassLocked(gain float64) bool {
+	return s.api.run(s.handle, "af-command", "hemix", "gain", mpvEQDecimal(gain), "bass@mix") == nil
+}
+
+func (s *mpvSession) clearMixBassLocked() {
+	_ = s.api.run(s.handle, "af", "remove", "@hemix")
+}
+
+func (p *MpvPlayback) StartMixFade(ctx context.Context, outgoing, incoming MpvDeckRef, seconds float64, bassSwap bool) error {
+	if !finiteMpv(seconds) || seconds <= 0 {
+		return mpvFail("engine", "invalid mix duration")
+	}
 	if err := p.authorized(ctx); err != nil {
 		return err
 	}
@@ -84,13 +102,20 @@ func (p *MpvPlayback) StartMixFade(ctx context.Context, outgoing, incoming MpvDe
 	if err != nil {
 		position = out.snapshot.Position
 	}
-	remaining := out.snapshot.Duration - position
-	if !finiteMpv(remaining) || remaining < 3 {
+	remaining := (out.snapshot.Duration - position) / out.snapshot.Rate
+	if !finiteMpv(remaining) || remaining <= 0 {
 		return mpvFail("engine", "mix started too late")
 	}
 	fade := &mpvMixFade{
-		start: time.Now(), duration: min(mpvMixDuration, time.Duration(remaining*float64(time.Second))),
+		start: time.Now(), duration: time.Duration(min(seconds, remaining) * float64(time.Second)),
 		outgoing: outgoing, incoming: incoming,
+	}
+	if bassSwap && in.addMixBassLocked(-24) {
+		if out.addMixBassLocked(0) {
+			fade.bassSwap = true
+		} else {
+			in.clearMixBassLocked()
+		}
 	}
 	out.mixFade, in.mixFade = fade, fade
 	go fade.run(out.runContext, in.runContext, out, in)
@@ -132,11 +157,24 @@ func (f *mpvMixFade) advance(out, in *mpvSession) bool {
 	inValid := in.ownsMixFadeLocked(f, f.incoming)
 	progress := min(1, float64(time.Since(f.start))/float64(f.duration))
 	if outValid && inValid && out.snapshot.State == "playing" && in.snapshot.State == "playing" && progress < 1 {
-		if out.setMixAttenuationLocked(progress) == nil && in.setMixAttenuationLocked(1-progress) == nil {
+		if f.bassSwap && progress >= 0.375 {
+			outDb := -24 * min(1, (progress-0.375)*8)
+			inDb := -24 * min(1, max(0, (0.625-progress)*8))
+			if !out.mixBassLocked(outDb) || !in.mixBassLocked(inDb) {
+				out.clearMixBassLocked()
+				in.clearMixBassLocked()
+				f.bassSwap = false
+			}
+		}
+		gainIn, gainOut := math.Sincos(progress * math.Pi / 2)
+		if out.setMixAttenuationLocked(1-gainOut) == nil && in.setMixAttenuationLocked(1-gainIn) == nil {
 			return true
 		}
 	}
 	if outValid {
+		if f.bassSwap {
+			out.clearMixBassLocked()
+		}
 		out.mixFade = nil
 		if inValid {
 			out.intent = false
@@ -147,6 +185,9 @@ func (f *mpvMixFade) advance(out, in *mpvSession) bool {
 		}
 	}
 	if inValid {
+		if f.bassSwap {
+			in.clearMixBassLocked()
+		}
 		in.mixFade = nil
 		_ = in.setMixAttenuationLocked(0)
 	}

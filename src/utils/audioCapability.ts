@@ -524,8 +524,7 @@ export class AudioProcessingDriver {
   }
 
   prepareAutoMix(url: string, head: AutoMixEdge, source?: AudioSourceInfo): boolean {
-    if (!this.graph?.equalizerAvailable || !this.graph.createMixDeck || this.rate !== 1)
-      return false;
+    if (!this.graph?.equalizerAvailable || !this.graph.createMixDeck) return false;
     this.clearMixCandidate();
     const element = this.options.createElement();
     element.crossOrigin = "anonymous";
@@ -558,7 +557,6 @@ export class AudioProcessingDriver {
       !graph.equalizerAvailable ||
       this.mixTail ||
       graph.context.state !== "running" ||
-      this.rate !== 1 ||
       outgoing.paused ||
       outgoing.seeking ||
       outgoing.readyState < 3 ||
@@ -568,18 +566,20 @@ export class AudioProcessingDriver {
     )
       return false;
     const { element, head } = candidate;
-    const rate = style === "bassSwap" && sync && element.preservesPitch ? sync.rate : 1;
+    const rate =
+      this.rate * (style !== "beatCut" && sync && element.preservesPitch ? sync.rate : 1);
     if (
       element.error ||
       element.seeking ||
       element.readyState < 3 ||
       !Number.isFinite(element.duration) ||
-      Math.abs(element.duration - head.duration) > 0.5 ||
+      element.duration < head.trim + seconds * rate ||
+      (head.duration > 0 && Math.abs(element.duration - head.duration) > 0.5) ||
       Math.abs(element.currentTime - head.trim) > 0.15 ||
       !Array.from({ length: element.buffered.length }, (_, i) => i).some(
         (i) =>
           element.buffered.start(i) <= element.currentTime &&
-          element.buffered.end(i) >= element.currentTime + Math.max(seconds * rate, 0.25),
+          element.buffered.end(i) > element.currentTime,
       )
     )
       return false;
@@ -613,13 +613,17 @@ export class AudioProcessingDriver {
       this.clearMixCandidate();
       return false;
     }
-    if (!aligned) element.playbackRate = 1;
+    if (!aligned) element.playbackRate = this.rate;
+    // 起播偏晚时让增益曲线先走完，避免旧曲目在仍有增益时自然结束。
+    const fadeSeconds = Math.min(seconds, (outgoing.duration - outgoing.currentTime) / this.rate);
+    if (element.duration - element.currentTime < fadeSeconds * element.playbackRate) {
+      this.clearMixCandidate();
+      return false;
+    }
     const next = candidate.deck;
     next.normalization.gain.value = this.scaleFor(candidate.source);
     const previous = next.promote();
     const now = graph.context.currentTime;
-    // 起播偏晚时让增益曲线先走完，避免旧曲目在仍有增益时自然结束。
-    const fadeSeconds = Math.min(seconds, outgoing.duration - outgoing.currentTime);
     const end = now + fadeSeconds;
     previous.fade.gain.setValueAtTime(1, now);
     next.fade.gain.setValueAtTime(0, now);
@@ -632,9 +636,21 @@ export class AudioProcessingDriver {
       next.bass.gain.setValueAtTime(-24, now);
       next.bass.gain.setValueAtTime(-24, middle);
       next.bass.gain.linearRampToValueAtTime(0, middle + bridge);
-    } else if (style === "tailRide") {
-      previous.fade.gain.linearRampToValueAtTime(0.86, now + fadeSeconds / 2);
-      next.fade.gain.linearRampToValueAtTime(0.32, now + fadeSeconds / 2);
+    }
+    // 用同一音频时钟调度等功率曲线。低频交换时中间留出共同保持区。
+    for (let step = 1; step < 32; step++) {
+      const t = step / 32;
+      let blend = t;
+      if (style === "bassSwap") blend = t < 0.375 ? t / 0.75 : t > 0.625 ? (t - 0.25) / 0.75 : 0.5;
+      if (style === "tailRide") blend = t * t;
+      previous.fade.gain.linearRampToValueAtTime(
+        Math.cos((blend * Math.PI) / 2),
+        now + fadeSeconds * t,
+      );
+      next.fade.gain.linearRampToValueAtTime(
+        Math.sin((blend * Math.PI) / 2),
+        now + fadeSeconds * t,
+      );
     }
     previous.fade.gain.linearRampToValueAtTime(0, end);
     next.fade.gain.linearRampToValueAtTime(1, end);

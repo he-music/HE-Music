@@ -3,14 +3,14 @@ import type { MpvEvent, MpvSnapshot, PlatformMpvPlayback } from "@/platform/mpvP
 import { MpvAutoMixEngine } from "./MpvAutoMixEngine";
 import { MpvPlaybackEngine } from "./MpvPlaybackEngine";
 
-function setup(lifecycle = 1) {
+function setup(lifecycle = 1, duration = 90) {
   let snapshot: MpvSnapshot = {
     lifecycle,
     session: 0,
     sequence: 1,
     state: "idle",
     position: 0,
-    duration: 90,
+    duration,
     sampleRate: 0,
     rate: 1,
     volume: 1,
@@ -93,9 +93,9 @@ function deferred<T>() {
 }
 
 describe("mpv AutoMix", () => {
-  function setupMix() {
+  function setupMix(incomingDuration = 90) {
     const first = setup(2);
-    const next = setup(3);
+    const next = setup(3, incomingDuration);
     const route = (lifecycle: number) => (lifecycle === 2 ? first.provider : next.provider);
     const provider: PlatformMpvPlayback = {
       ...first.provider,
@@ -110,6 +110,29 @@ describe("mpv AutoMix", () => {
     return { engine: new MpvAutoMixEngine(provider), provider, first, next };
   }
 
+  it.each([
+    { rate: 1.1, phase: 0, expected: false },
+    { rate: 0.9, phase: 0, expected: true },
+    { rate: 0.9, phase: 0.25, expected: false },
+  ])("以实际入场速度检查可用时长，速率 $rate 相位 $phase", async ({ rate, phase, expected }) => {
+    const { engine, provider, next } = setupMix(rate > 1 ? 4.2 : 3.9);
+    await engine.play("current.wav");
+    expect(engine.prepareAutoMix("next.wav")).toBe(true);
+    await vi.waitFor(() => expect(next.provider.load).toHaveBeenCalledOnce());
+    const commit = vi.fn();
+    const sync = {
+      rate,
+      outgoing: { period: 0.5, phase },
+      incoming: { period: 0.5 * rate, phase: 0 },
+    };
+    expect(await engine.tryAutoMix(() => true, commit, { tail: 0, seconds: 4, sync })).toBe(
+      expected,
+    );
+    expect(provider.startMixFade).toHaveBeenCalledTimes(Number(expected));
+    expect(commit).toHaveBeenCalledTimes(Number(expected));
+    await engine.destroy();
+  });
+
   it("忽略预读和淡出的事件，拖进度时释放旧音轨", async () => {
     const { engine, provider, first, next } = setupMix();
     const events = vi.fn();
@@ -122,11 +145,17 @@ describe("mpv AutoMix", () => {
     await vi.waitFor(() => expect(next.provider.load).toHaveBeenCalledOnce());
     expect(engine.src).toBe("current.wav");
     expect(events).not.toHaveBeenCalled();
-    await vi.waitFor(async () => expect(await engine.tryAutoMix(() => true, commit)).toBe(true));
+    await vi.waitFor(async () =>
+      expect(
+        await engine.tryAutoMix(() => true, commit, { tail: 0, seconds: 16, style: "bassSwap" }),
+      ).toBe(true),
+    );
     expect(provider.setMixMuted).toHaveBeenCalledWith({ lifecycle: 3, session: 0 }, true);
     expect(provider.startMixFade).toHaveBeenCalledWith(
       { lifecycle: 2, session: 1 },
       { lifecycle: 3, session: 1 },
+      16,
+      true,
     );
     expect(engine.sessionId).toBeGreaterThan(oldSession);
     first.emit("ended", { state: "ended" });
@@ -145,7 +174,7 @@ describe("mpv AutoMix", () => {
     expect(engine.prepareAutoMix("next.wav")).toBe(true);
     await vi.waitFor(() => expect(next.provider.load).toHaveBeenCalledOnce());
     const commit = vi.fn();
-    const mix = engine.tryAutoMix(() => true, commit);
+    const mix = engine.tryAutoMix(() => true, commit, { tail: 0, seconds: 5 });
     await vi.waitFor(() => expect(provider.startMixFade).toHaveBeenCalledOnce());
     await engine.pause();
     start.resolve();

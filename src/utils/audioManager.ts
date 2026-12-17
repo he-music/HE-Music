@@ -147,7 +147,8 @@ export class AudioManager {
     source?: AudioSourceInfo,
   ): boolean {
     if (this.pendingSwitches) return false;
-    if (this.engine instanceof MpvAutoMixEngine) return this.engine.prepareAutoMix(url, source);
+    if (this.engine instanceof MpvAutoMixEngine)
+      return this.engine.prepareAutoMix(url, source, head?.trim);
     return (
       !!head &&
       this.engine instanceof BrowserPlaybackEngine &&
@@ -172,7 +173,7 @@ export class AudioManager {
       }
       commit();
     };
-    if (engine instanceof MpvAutoMixEngine) return engine.tryAutoMix(owns, onCommit);
+    if (engine instanceof MpvAutoMixEngine) return engine.tryAutoMix(owns, onCommit, plan);
     if (engine instanceof BrowserPlaybackEngine) return engine.tryAutoMix(plan, owns, onCommit);
     return Promise.resolve(false);
   }

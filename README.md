@@ -193,7 +193,7 @@ AC-4 是 Dolby 的音频技术；本项目不代表 Dolby，也不声称获得�
 - [mygo](https://github.com/egoist/mygo)：桌面应用框架
 - [mpv](https://github.com/mpv-player/mpv)：桌面端可选播放引擎
 - [applemusic-like-lyrics](https://github.com/Steve-xmh/applemusic-like-lyrics)：AMLL 歌词效果与流体背景
-- [Folia](https://github.com/chthollyphile/folia-major)：Monet 等歌词效果参考
+- [Folia](https://github.com/chthollyphile/folia-major)（[chthollyphile](https://github.com/chthollyphile) 与贡献者）：Monet 等歌词效果与自动混音的参考来源。感谢作者公开 [Automix 的设计与实现](https://github.com/chthollyphile/folia-major/tree/main/src/services/automix)。本项目参考了其中按乐句规划过渡、利用人声时间选择交接点和交换低频的做法。Folia 采用 [AGPL-3.0](https://github.com/chthollyphile/folia-major/blob/main/LICENSE) 许可。
 - [PixiJS](https://github.com/pixijs/pixijs)：歌词特效渲染
 - [material-color-utilities](https://github.com/material-foundation/material-color-utilities)：封面取色
 - [mtag](https://github.com/tommyo123/mtag)：本地音频标签读写

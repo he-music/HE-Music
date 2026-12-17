@@ -79,6 +79,7 @@
     "lucide": "1.76.0",
     "marked": "^18.2.1",
     "md5": "^2.3.0",
+    "mediabunny": "1.66.8",
     "mygo-runtime": "0.11.1",
     "pinia": "^4.1.0",
     "pinia-plugin-persistedstate": "^4.7.1",

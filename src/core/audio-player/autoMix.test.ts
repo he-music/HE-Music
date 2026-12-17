@@ -4,9 +4,9 @@ import {
   getAutoMixStart,
   isAutoMixStartWindow,
   measureAutoMixEdge,
-  planAutoMixTransition,
   type AutoMixEdge,
 } from "./autoMix";
+import { planMix } from "./autoMixPlanner";
 
 function pcm(...channel: Array<Array<[start: number, end: number, amplitude: number]>>) {
   const sampleRate = 1_000;
@@ -65,35 +65,19 @@ describe("AutoMix 边缘分析", () => {
     expect(isAutoMixStartWindow(NaN, 4)).toBe(false);
   });
 
-  it("按去掉静音后的重叠区间判断，持续同时响亮时使用 1.5 秒", () => {
+  it("12 秒短曲的可听部分按四分之一时长规划", () => {
     const tail = measureAutoMixEdge(pcm([[2, 9, 0.2]]), "tail", 12);
     const head = measureAutoMixEdge(pcm([[2, 8, 0.2]]), "head", 12);
-    if (!head) throw new Error("缺少片头分析");
-    expect(planAutoMixTransition(tail, head)).toEqual({ tail: 2.95, seconds: 1.5 });
-  });
-
-  it("轻声尾奏、短瞬态或缺少片尾分析时使用 4 秒", () => {
-    const head = measureAutoMixEdge(pcm([[0, 8, 0.2]]), "head", 12);
-    const quietTail = measureAutoMixEdge(pcm([[2, 10, 0.02]]), "tail", 12);
-    const shortAccent = measureAutoMixEdge(
-      pcm([
-        [2, 12, 0.02],
-        [8, 8.6, 0.2],
-      ]),
-      "tail",
-      12,
-    );
-    if (!head) throw new Error("缺少片头分析");
-    expect(planAutoMixTransition(quietTail, head)).toEqual({ tail: 1.95, seconds: 4 });
-    expect(planAutoMixTransition(shortAccent, head)).toEqual({ tail: 0, seconds: 4 });
-    expect(planAutoMixTransition(undefined, head)).toEqual({ tail: 0, seconds: 4 });
+    const plan = planMix({ duration: 12, rate: 1, tail, head, canBeatCut: true });
+    expect(plan.tail).toBeCloseTo(2.95);
+    expect(plan.seconds).toBeCloseTo((12 - 2.95) / 4);
   });
 });
 
 describe("AutoMix 过渡策略", () => {
-  const edge = (power: number[], music?: AutoMixEdge["music"]): AutoMixEdge => ({
-    duration: 60,
-    trim: 0,
+  const edge = (power: number[], music?: AutoMixEdge["music"], trim = 0): AutoMixEdge => ({
+    duration: 180,
+    trim,
     power,
     music,
   });
@@ -101,41 +85,35 @@ describe("AutoMix 过渡策略", () => {
   const quiet = Array<number>(80).fill(0.0005);
   const from = { beat: { phase: 0.13, period: 0.5 }, key: { tonic: 0, minor: false } };
   const to = { beat: { phase: 0.05, period: 0.48 }, key: { tonic: 7, minor: false } };
+  const plan = (tail: AutoMixEdge, head: AutoMixEdge) =>
+    planMix({ duration: 180, rate: 1, canBeatCut: true, tail, head });
 
-  it("拍点明确且开头拥挤时选择按拍切入", () => {
-    const plan = planAutoMixTransition(edge(loud, from), edge(loud, to));
-    expect(plan).toMatchObject({ style: "beatCut", seconds: 0.04 });
-    expect(getAutoMixStart(plan)).toBeLessThanOrEqual(0.52);
-    if (!plan.sync) throw new Error("缺少拍点计划");
-    expect(autoMixPhaseError(getAutoMixStart(plan), 0, plan.sync)).toBeCloseTo(0);
+  it("强起且留有一拍静音时切拍，没有预留时缩短混音", () => {
+    const cut = plan(edge(loud, from), edge(loud, to, 1));
+    expect(cut).toMatchObject({ style: "beatCut", seconds: 0.04 });
+    if (!cut.sync) throw new Error("缺少拍点计划");
+    expect(autoMixPhaseError(getAutoMixStart(cut), 0, cut.sync)).toBeCloseTo(0);
+    expect(plan(edge(loud, from), edge(loud, to)).style).toBe("bassSwap");
   });
 
-  it("速度接近且有重叠空间时对拍、交接低频", () => {
-    const plan = planAutoMixTransition(edge(loud, from), edge(quiet, to));
-    expect(plan).toMatchObject({ style: "bassSwap", seconds: 4, sync: { rate: 0.96 } });
-    if (!plan.sync) throw new Error("缺少拍点计划");
-    expect(autoMixPhaseError(getAutoMixStart(plan), 0, plan.sync)).toBeCloseTo(0);
+  it("两曲对拍，低频交换可以超过八秒", () => {
+    const mix = plan(edge(loud, from), edge(quiet, to));
+    expect(mix.seconds).toBeGreaterThan(8);
+    expect(mix.seconds).toBeLessThanOrEqual(25);
+    expect(mix.sync?.rate).toBeCloseTo(0.96);
+    if (!mix.sync) throw new Error("缺少拍点计划");
+    expect(autoMixPhaseError(getAutoMixStart(mix), 0, mix.sync)).toBeCloseTo(0);
   });
 
-  it("检测到衰减尾奏和渐入前奏时叠入，调性冲突时缩短重叠", () => {
+  it("尾音衰减时叠入，调性冲突时缩短，半速记谱仍能同步", () => {
     const tail = edge([...loud.slice(0, 20), ...quiet.slice(20)], from);
     const head = [...quiet.slice(0, 20), ...loud.slice(20)];
-    expect(planAutoMixTransition(tail, edge(head, to))).toMatchObject({
-      style: "tailRide",
-      seconds: 5,
-    });
-    expect(planAutoMixTransition(tail, edge(head, { key: { tonic: 1, minor: false } }))).toEqual({
-      tail: 0,
-      seconds: 1.5,
-    });
-  });
-
-  it("节拍差异较大时仍可用交叉淡化", () => {
-    expect(
-      planAutoMixTransition(edge(loud, from), edge(quiet, { beat: { period: 0.69, phase: 0 } })),
-    ).toEqual({
-      tail: 0,
-      seconds: 4,
-    });
+    const riding = plan(tail, edge(head, to));
+    expect(riding.style).toBe("tailRide");
+    expect(plan(tail, edge(head, { key: { tonic: 1, minor: false } })).seconds).toBeLessThan(
+      riding.seconds,
+    );
+    expect(plan(tail, edge(quiet, { beat: { period: 1, phase: 0 } })).sync?.rate).toBe(1);
+    expect(plan(tail, edge(quiet, { beat: { period: 0.69, phase: 0 } })).sync).toBeUndefined();
   });
 });

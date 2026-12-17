@@ -214,7 +214,7 @@ function playbackFixture(
   return { driver, elements, context };
 }
 
-async function autoMixFixture() {
+async function autoMixFixture(rate = 1, duration = 120) {
   const elements: FakeAudio[] = [];
   const context = new FakeAudioContext();
   const driver = new AudioProcessingDriver({
@@ -243,15 +243,40 @@ async function autoMixFixture() {
   await driver.play();
   const outgoing = elements[1];
   outgoing.currentTime = 114;
-  expect(driver.prepareAutoMix("https://audio.test/b", { trim: 1, duration: 120, power: [] })).toBe(
+  driver.setRate(rate);
+  expect(driver.prepareAutoMix("https://audio.test/b", { trim: 1, duration, power: [] })).toBe(
     true,
   );
   const incoming = elements[2];
+  incoming.duration = duration;
   incoming.dispatchEvent(new Event("loadedmetadata"));
   return { driver, outgoing, incoming, context };
 }
 
 describe("AutoMix 双路交接", () => {
+  it("流媒体已能开始播放时，无需缓冲完 25 秒的整段重叠", async () => {
+    const { driver, outgoing, incoming, context } = await autoMixFixture();
+    incoming.buffered.end = () => incoming.currentTime + 2;
+    outgoing.currentTime = 95;
+    expect(await driver.tryAutoMix({ tail: 0, seconds: 25 }, () => true, vi.fn())).toBe(true);
+    expect(context.mixGains[3].gain.linearRampToValueAtTime).toHaveBeenLastCalledWith(1, 32);
+    driver.clearSource();
+  });
+
+  it("倍速下以设备时间执行等功率曲线，两路维持用户速度", async () => {
+    const { driver, outgoing, incoming, context } = await autoMixFixture(1.5);
+    outgoing.currentTime = 114;
+    expect(await driver.tryAutoMix({ tail: 0, start: 6, seconds: 4 }, () => true, vi.fn())).toBe(
+      true,
+    );
+    expect(incoming.playbackRate).toBe(1.5);
+    const [, , previous, next] = context.mixGains;
+    expect(previous.gain.linearRampToValueAtTime).toHaveBeenCalledWith(Math.cos(Math.PI / 4), 9);
+    expect(next.gain.linearRampToValueAtTime).toHaveBeenCalledWith(Math.sin(Math.PI / 4), 9);
+    expect(next.gain.linearRampToValueAtTime).toHaveBeenLastCalledWith(1, 11);
+    driver.clearSource();
+  });
+
   it("共用输出和音量，提交后旧曲目的结束事件不再推动队列", async () => {
     const { driver, outgoing, incoming, context } = await autoMixFixture();
     const output = driver.output;
@@ -306,6 +331,23 @@ describe("AutoMix 双路交接", () => {
     driver.clearSource();
   });
 
+  it.each([0, 0.25])("减速后可用时长充足，回退原速时重新判断，相位 %s", async (phase) => {
+    const { driver, outgoing, incoming } = await autoMixFixture(1, 4.9);
+    outgoing.currentTime = 116;
+    const sync = {
+      rate: 0.9,
+      outgoing: { period: 0.5, phase },
+      incoming: { period: 0.45, phase: 0 },
+    };
+    const commit = vi.fn();
+    expect(await driver.tryAutoMix({ seconds: 4, tail: 0, sync }, () => true, commit)).toBe(
+      phase === 0,
+    );
+    expect(commit).toHaveBeenCalledTimes(phase === 0 ? 1 : 0);
+    expect(incoming.playbackRate).toBe(phase === 0 ? 0.9 : 1);
+    driver.clearSource();
+  });
+
   it("按拍交接时切换两路低频，取消过渡后恢复增益和速度", async () => {
     const { driver, outgoing, incoming, context } = await autoMixFixture();
     outgoing.currentTime = 116;
@@ -334,7 +376,7 @@ describe("AutoMix 双路交接", () => {
     const { driver, outgoing, incoming } = await autoMixFixture();
     const commit = vi.fn();
     const plan = { tail: 2, seconds: 4 } as const;
-    incoming.buffered.end = () => 3;
+    incoming.buffered.end = () => incoming.currentTime;
     expect(await driver.tryAutoMix(plan, () => true, commit)).toBe(false);
     expect(incoming.play).not.toHaveBeenCalled();
     incoming.buffered.end = () => 120;
