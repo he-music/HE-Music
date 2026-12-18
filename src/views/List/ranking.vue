@@ -361,8 +361,16 @@ const clearInput = () => {
 };
 
 // 播放全部歌曲
-const playAllSongs = debounce(() => {
-  if (!playlistDetailData.value || !playlistData.value?.length) return;
+const playAllSongs = () => {
+  const generation = requestGeneration;
+  const route = router.currentRoute.value;
+  playAllSongsDebounced(
+    () => generation === requestGeneration && route === router.currentRoute.value,
+  );
+};
+
+const playAllSongsDebounced = debounce((isCurrent: () => boolean) => {
+  if (!isCurrent() || !playlistDetailData.value || !playlistData.value?.length) return;
   player.updatePlayList(playlistData.value, undefined, {
     id: playlistDetailData.value?.id,
     platform: playlistDetailData.value?.platform,
