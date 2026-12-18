@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LocalDownloadSession, validDownloadFilename } from "./localDownloadSession";
-import { LOCAL_DOWNLOAD_FORMATS, type LocalDownloadSnapshot } from "./localDownloadPersistence";
+import {
+  createLocalDownloadPersistence,
+  LOCAL_DOWNLOAD_FORMATS,
+  type LocalDownloadSnapshot,
+} from "./localDownloadPersistence";
 
 const snapshot = (
   id = "old",
@@ -187,6 +191,46 @@ describe("LocalDownloadSession candidate persistence seam", () => {
       filename: "song.mp3",
       url: "https://example.test/NEW_SIGNED",
     });
+  });
+
+  it("restores only the replacement when shutdown interrupts an archived retry", async () => {
+    let disk: unknown = null;
+    const storage = {
+      getItem: async () => structuredClone(disk),
+      setItem: async (_key: string, value: unknown) => {
+        disk = structuredClone(value);
+      },
+    };
+    const persistence = createLocalDownloadPersistence(storage);
+    await persistence.load();
+    await persistence.save([snapshot()]);
+    const { deps, access } = setup([]);
+    const first = new LocalDownloadSession({
+      ...deps,
+      persistence: createLocalDownloadPersistence(storage),
+    });
+    sessions.push(first);
+    await first.restored;
+    const nativeStart = deferred<{ operationId: string }>();
+    access.start.mockReturnValueOnce(nativeStart.promise);
+    const retrying = first.retry("old");
+    await vi.waitFor(() => expect(access.start).toHaveBeenCalledOnce());
+    const id = access.start.mock.calls[0][0].operationId;
+    expect(id).not.toBe("old");
+
+    await first.dispose();
+    nativeStart.resolve({ operationId: id });
+    await retrying;
+    const reopened = new LocalDownloadSession({
+      ...deps,
+      persistence: createLocalDownloadPersistence(storage),
+    });
+    sessions.push(reopened);
+    await reopened.restored;
+
+    expect(reopened.tasks.value.map((task) => task.id)).toEqual([id]);
+    expect(reopened.tasks.value[0]).toMatchObject({ done: true, retryable: true });
+    expect(access.start).toHaveBeenCalledOnce();
   });
 
   it("恢复 AAC 请求、M4A 容器的下载任务后仍可重试", async () => {

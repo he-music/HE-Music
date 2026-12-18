@@ -444,7 +444,14 @@ export class LocalDownloadSession {
     }
   }
 
-  async start(input: LocalDownloadInput): Promise<string | undefined> {
+  start(input: LocalDownloadInput): Promise<string | undefined> {
+    return this.startDownload(input);
+  }
+
+  private async startDownload(
+    input: LocalDownloadInput,
+    replacedArchiveId?: string,
+  ): Promise<string | undefined> {
     if (this.deps.persistence && this.deps.resolveURL && !this.disposed)
       await this.archiveFinished();
     if (
@@ -522,6 +529,11 @@ export class LocalDownloadSession {
     };
     this.records.set(id, record);
     this.touched?.add(id);
+    // Publish the admitted replacement and the archive removal in the same snapshot.
+    if (replacedArchiveId !== undefined) {
+      this.archived.delete(replacedArchiveId);
+      this.touched?.add(replacedArchiveId);
+    }
     this.publish();
     try {
       const result = await this.bounded(
@@ -582,24 +594,21 @@ export class LocalDownloadSession {
         !this.validResolvedFormat(snapshot.filename, snapshot.quality, source, result.format)
       )
         return;
-      const replacement = await this.start({
-        grantToken: token,
-        filename: snapshot.filename,
-        label: snapshot.label,
-        quality: snapshot.quality,
-        display: this.archivedTask(snapshot).display,
-        source,
-        resolveURL,
-        url: result.url,
-        options: this.withResolvedMetadata(snapshot.options, result.metadata),
-        resolveOptions: snapshot.resolveOptions,
-      });
-      if (replacement && this.archived.get(id) === snapshot) {
-        this.archived.delete(id);
-        this.touched?.add(id);
-        this.publish();
-      }
-      return replacement;
+      return await this.startDownload(
+        {
+          grantToken: token,
+          filename: snapshot.filename,
+          label: snapshot.label,
+          quality: snapshot.quality,
+          display: this.archivedTask(snapshot).display,
+          source,
+          resolveURL,
+          url: result.url,
+          options: this.withResolvedMetadata(snapshot.options, result.metadata),
+          resolveOptions: snapshot.resolveOptions,
+        },
+        id,
+      );
     } catch {
       return undefined;
     } finally {
