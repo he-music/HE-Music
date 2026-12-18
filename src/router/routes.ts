@@ -159,8 +159,6 @@ const appRoutes: Array<RouteRecordRaw> = [
   {
     path: "/playlist",
     name: "playlist",
-    beforeEnter: (to) =>
-      !to.query.id || to.query.id === "0" || !to.query.platform ? { path: "/403" } : undefined,
     component: () => import("@/views/List/playlist.vue"),
   },
   // 用户歌单
@@ -168,7 +166,6 @@ const appRoutes: Array<RouteRecordRaw> = [
     path: "/user-playlist",
     name: "user-playlist",
     meta: { needLogin: true },
-    beforeEnter: (to) => (!to.query.id || to.query.id === "0" ? { path: "/403" } : undefined),
     component: () => import("@/views/List/userplaylist.vue"),
   },
   {

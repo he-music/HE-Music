@@ -541,7 +541,6 @@
     "play_started": "已开始播放",
     "player_error": "播放器遇到错误，请尝试重新加载界面",
     "playlist_edit_success": "歌单编辑成功",
-    "playlist_too_many_songs": "该歌单歌曲数量过多，请稍等",
     "please_select_song": "请选择歌曲",
     "please_set_download_path": "请先配置下载目录",
     "proxy_close_success": "成功关闭网络代理",

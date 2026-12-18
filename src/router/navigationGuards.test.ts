@@ -55,6 +55,8 @@ vi.mock("./routes", () => {
       },
       { path: "/desktop-only", name: "desktop-only", meta: { needApp: true }, component },
       { path: "/login-required", name: "login-required", meta: { needLogin: true }, component },
+      { path: "/playlist", name: "playlist", component },
+      { path: "/user-playlist", name: "user-playlist", meta: { needLogin: true }, component },
     ],
   };
 });
@@ -115,6 +117,19 @@ it("本地歌单独立路由不要求登录，并在每次导航校验歌曲列�
   expect(router.currentRoute.value.name).toBe("403");
   mocks.platform.kind = "web";
   await router.push({ name: "local-playlist", query: { id: "first" } });
+  expect(router.currentRoute.value.name).toBe("403");
+});
+
+it.each([
+  ["/playlist?id=first&platform=netease", "/playlist?platform=netease"],
+  ["/playlist?id=first&platform=netease", "/playlist?id=first"],
+  ["/playlist?id=first&platform=netease", "/playlist?id=0&platform=netease"],
+  ["/user-playlist?id=first", "/user-playlist"],
+])("歌单从 %s 导航到无效地址 %s 时返回 403", async (valid, invalid) => {
+  const router = (await import("./index")).default;
+  await router.push(valid);
+  expect(router.currentRoute.value.fullPath).toBe(valid);
+  await router.push(invalid);
   expect(router.currentRoute.value.name).toBe("403");
 });
 

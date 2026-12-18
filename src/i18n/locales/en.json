@@ -541,7 +541,6 @@
     "play_started": "Playback started",
     "player_error": "Player encountered an error, please try reloading the application",
     "playlist_edit_success": "Playlist edited successfully",
-    "playlist_too_many_songs": "This playlist has too many songs, please wait",
     "please_select_song": "Please select a song",
     "please_set_download_path": "Please configure the download directory first",
     "proxy_close_success": "Network proxy successfully closed",

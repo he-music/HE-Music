@@ -280,7 +280,7 @@ import { gatewayProxyUrl } from "@/platform/gateway";
 import AsyncContent from "@/components/Page/AsyncContent.vue";
 import MobileMusicDetailHeader from "@/components/Page/MobileMusicDetailHeader.vue";
 import { useMusicDetailLayout } from "@/composables/useMusicDetailLayout";
-import type { DropdownOption, MessageReactive } from "naive-ui";
+import type { DropdownOption } from "naive-ui";
 import { playlistDetail, playlistSongs } from "@/api/playlist";
 import { copyData, coverLoaded, renderIcon } from "@/utils/helper";
 import { getShareUrl } from "@/utils/shareUrl";
@@ -323,7 +323,6 @@ const platform = computed<string>(() => router.currentRoute.value.query.platform
 
 // 加载提示
 const loading = ref<boolean>(true);
-const loadingMsg = ref<MessageReactive | null>(null);
 
 // 搜索数据
 const songHasMore = ref<boolean>(false);
@@ -478,26 +477,20 @@ const clearInput = () => {
   searchValue.value = "";
 };
 
-// 加载提示
-const loadingMsgShow = (show: boolean = true, count?: number) => {
-  if (show) {
-    if (count && count <= 800) return;
-    loadingMsg.value?.destroy();
-    loadingMsg.value = window.$message.loading(t("message.playlist_too_many_songs"), {
-      duration: 0,
-      closable: true,
-    });
-  } else {
-    loading.value = false;
-    loadingMsg.value?.destroy();
-    loadingMsg.value = null;
-  }
+// 播放全部歌曲
+const playAllSongs = () => {
+  const generation = requestGeneration;
+  const route = router.currentRoute.value;
+  playAllSongsDebounced(
+    () => generation === requestGeneration && route === router.currentRoute.value,
+  );
 };
 
-// 播放全部歌曲
-const playAllSongs = debounce(async () => {
-  await loadAllSongs();
-  if (songFailed.value || songLoading.value) return;
+const playAllSongsDebounced = debounce(async (isCurrent: () => boolean) => {
+  while (isCurrent() && songHasMore.value && !songFailed.value && !songLoading.value) {
+    await reachBottom();
+  }
+  if (!isCurrent() || songFailed.value || songLoading.value) return;
   if (!playlistDetailData.value || !playlistData.value?.length) return;
   await player.updatePlayList(playlistData.value, undefined, {
     id: playlistDetailData.value.id,
@@ -505,12 +498,6 @@ const playAllSongs = debounce(async () => {
     type: "playlist",
   });
 }, 300);
-
-const loadAllSongs = async () => {
-  for (; songHasMore.value && !songFailed.value && !songLoading.value;) {
-    await reachBottom();
-  }
-};
 
 // 列表触底
 const reachBottom = async () => {
@@ -542,10 +529,12 @@ onActivated(() => {
   }
 });
 
-onDeactivated(() => loadingMsgShow(false));
+onDeactivated(() => {
+  loading.value = false;
+});
 onUnmounted(() => {
   requestGeneration++;
-  loadingMsgShow(false);
+  loading.value = false;
 });
 onMounted(() => getPlaylistDetail(playlistId.value, platform.value));
 </script>

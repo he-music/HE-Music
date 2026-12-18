@@ -70,6 +70,18 @@ router.beforeEach((to, from) => {
     openUserLogin();
     return false;
   }
+
+  if (to.name === "playlist" || to.name === "user-playlist") {
+    const { id, platform: playlistPlatform } = to.query;
+    if (typeof id !== "string" || !id.trim() || id === "0") return { name: "403" };
+    if (
+      to.name === "playlist" &&
+      (typeof playlistPlatform !== "string" || !playlistPlatform.trim())
+    ) {
+      return { name: "403" };
+    }
+  }
+
   // 需要客户端
   // Provider availability permits navigation while shell sessions initialize.
   // The page owns its ready/authorization gates for actual file operations.
