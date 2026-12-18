@@ -5,7 +5,6 @@
       {
         show: musicStore.isHasPlayer && statusStore.showPlayBar,
         'mobile-layout': isMobilePlayBar,
-        compact: !isDesktop,
         playing: statusStore.playStatus,
       },
     ]"
@@ -183,7 +182,7 @@
         justify="end"
       >
         <!-- 时间相关 -->
-        <Transition name="fade" mode="out-in">
+        <Transition v-if="isDesktop" name="fade" mode="out-in">
           <n-flex
             :key="statusStore.autoClose.enable ? 'autoClose' : 'time'"
             :size="4"
@@ -632,13 +631,6 @@ const jumpRadioList = () => {
             margin: 0 4px;
           }
         }
-      }
-    }
-  }
-  &.compact {
-    .play-menu {
-      .time-container {
-        display: none !important;
       }
     }
   }
