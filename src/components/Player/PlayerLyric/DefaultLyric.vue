@@ -139,11 +139,7 @@ const props = defineProps({
   candidatePreview: Boolean,
   clock: {
     type: Object as PropType<{ time: Readonly<Ref<number>> }>,
-    default: undefined,
-  },
-  currentTime: {
-    type: Number,
-    default: 0,
+    required: true,
   },
 });
 
@@ -152,7 +148,7 @@ const statusStore = useStatusStore();
 const settingStore = useSettingStore();
 const player = usePlayer();
 
-const playbackTime = computed(() => props.clock?.time.value ?? props.currentTime);
+const playbackTime = computed(() => props.clock.time.value);
 const lyricScrollContainer = ref<HTMLElement | null>(null);
 
 // 是否为逐字歌词模式

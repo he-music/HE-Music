@@ -55,10 +55,6 @@ export const songEqual = (a: SongInfo, b: SongInfo) => {
   return a?.id === b?.id && a?.platform === b?.platform;
 };
 
-export const getSongCanPlay = (a: SongInfo) => {
-  return getSongCanPlayLinks(a)?.length > 0;
-};
-
 export const getSongCanDownload = (a: SongInfo) => {
   return a.links?.length > 0;
 };

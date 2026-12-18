@@ -1,4 +1,3 @@
-import { gatewayProxyUrl } from "@/platform/gateway";
 import { NTooltip, SelectOption } from "naive-ui";
 import { h, VNode } from "vue";
 import { useClipboard } from "@vueuse/core";
@@ -7,9 +6,6 @@ import { t } from "@/i18n";
 import { platform } from "@/platform";
 
 type AnyObject = { [key: string]: any };
-
-// 必要数据
-let imageBlobURL: string = "";
 
 // 链接跳转
 export const openLink = (url: string, target: "_self" | "_blank" = "_blank") => {
@@ -98,21 +94,6 @@ export const formatFileSize = (bytes: number): string => {
   }
 };
 
-// 将图片链接转为 BlobUrl
-export const convertImageUrlToBlobUrl = async (imageUrl: string) => {
-  const response = await fetch(gatewayProxyUrl(imageUrl));
-  if (!response.ok) {
-    throw new Error("Network response was not ok");
-  }
-  // 将响应数据转换为 Blob 对象
-  const blob = await response.blob();
-  // 撤销之前生成的对象 URL
-  if (imageBlobURL) URL.revokeObjectURL(imageBlobURL);
-  // 生成对象 URL
-  imageBlobURL = URL.createObjectURL(blob);
-  return imageBlobURL;
-};
-
 // 复制文本
 export const copyData = async (text: any, message?: string) => {
   const { copy, copied, isSupported } = useClipboard({ legacy: true });
@@ -156,41 +137,6 @@ export const shuffleArray = <T>(arr: T[]): T[] => {
     [copy[i], copy[j]] = [copy[j], copy[i]];
   }
   return copy;
-};
-
-/**
- * 在浏览器空闲时执行任务
- * @param task 要执行的任务
- */
-export const runIdle = (task: () => void) => {
-  try {
-    const ric = window?.requestIdleCallback as ((cb: () => void) => number) | undefined;
-    if (typeof ric === "function") {
-      ric(() => {
-        try {
-          task();
-        } catch {
-          /* empty */
-        }
-      });
-    } else {
-      setTimeout(() => {
-        try {
-          task();
-        } catch {
-          /* empty */
-        }
-      }, 0);
-    }
-  } catch {
-    setTimeout(() => {
-      try {
-        task();
-      } catch {
-        /* empty */
-      }
-    }, 0);
-  }
 };
 
 const WEIGHT_MAP = new Map([

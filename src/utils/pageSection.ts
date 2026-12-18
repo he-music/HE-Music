@@ -47,12 +47,6 @@ export const getPageSectionResourceField = (
   resourceType: PageResourceType,
 ): PageSectionResourceField => resourceFields[resourceType];
 
-export const getPageSectionResources = (section: NormalizedPageSection): PageSectionResource[] => {
-  if (!isPageResourceType(section.resource_type)) return [];
-  const field = getPageSectionResourceField(section.resource_type);
-  return (section[field] || []) as PageSectionResource[];
-};
-
 export const isSupportedPageEntry = (entry: PageEntry): boolean =>
   entry.target_type === PageEntryTargetType.SongList ||
   entry.target_type === PageEntryTargetType.Radio ||
