@@ -278,6 +278,26 @@ describe("LocalDownloadSession candidate persistence seam", () => {
     await vi.waitFor(() => expect(persistence.save).toHaveBeenCalledOnce());
   });
 
+  it("excludes tasks removed during restore without tracking IDs after restore", async () => {
+    const loaded = deferred<LocalDownloadSnapshot[]>();
+    const { session } = setup(loaded.promise);
+    const removeTask = async () => {
+      const id = (await session.start(input))!;
+      session.invalidate(input.grantToken);
+      expect(await session.retire(id)).toBe(true);
+      return id;
+    };
+
+    const removed = await removeTask();
+    loaded.resolve([snapshot(), snapshot(removed)]);
+    await session.restored;
+    expect(session.tasks.value.map(({ id }) => id)).toEqual([snapshot().id]);
+
+    await removeTask();
+    expect(session.tasks.value.map(({ id }) => id)).toEqual([snapshot().id]);
+    expect(session["touched"]).toBeUndefined();
+  });
+
   it("preserves the durable active snapshot on dispose and ignores late restore after dispose", async () => {
     const { session, persistence } = setup([]);
     await session.restored;
@@ -304,6 +324,7 @@ describe("LocalDownloadSession candidate persistence seam", () => {
     await Promise.resolve();
     expect(session.persistenceError.value).toBe("mygo.downloads.loadFailed");
     expect(persistence.save).not.toHaveBeenCalled();
+    expect(session["touched"]).toBeUndefined();
   });
 
   it("serializes session saves and exposes storage failure", async () => {

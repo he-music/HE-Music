@@ -285,7 +285,7 @@ export class LocalDownloadSession {
   private readonly records = new Map<string, RecordState>();
   private readonly archived = new Map<string, LocalDownloadSnapshot>();
   private readonly archivedRetrying = new Set<string>();
-  private readonly touched = new Set<string>();
+  private touched?: Set<string>;
   private loaded = false;
   private writes: Promise<void> = Promise.resolve();
   private disposed = false;
@@ -302,6 +302,7 @@ export class LocalDownloadSession {
       resolveURL?: LocalDownloadResolver;
     },
   ) {
+    if (deps.persistence) this.touched = new Set();
     if (deps.deferRestore) {
       this.restored = new Promise<void>((resolve) => {
         this.beginRestore = () => {
@@ -318,25 +319,27 @@ export class LocalDownloadSession {
     return this.restored;
   }
   private async restore(): Promise<void> {
-    if (this.disposed) return;
-    if (!this.deps.persistence) {
-      this.loaded = true;
-      return;
-    }
     try {
+      if (this.disposed) return;
+      if (!this.deps.persistence) {
+        this.loaded = true;
+        return;
+      }
       // Validate all rows before merging any of them. Corrupt data is never partially cleared.
       const snapshots = (await this.deps.persistence.load()).map(localDownloadSnapshot);
       if (new Set(snapshots.map((item) => item.id)).size !== snapshots.length)
         throw new Error("Invalid history");
       if (this.disposed) return;
       for (const snapshot of snapshots) {
-        if (this.records.has(snapshot.id) || this.touched.has(snapshot.id)) continue;
+        if (this.records.has(snapshot.id) || this.touched?.has(snapshot.id)) continue;
         this.archived.set(snapshot.id, snapshot);
       }
       this.loaded = true;
       this.publish();
     } catch {
       if (!this.disposed) this.persistenceError.value = "mygo.downloads.loadFailed";
+    } finally {
+      this.touched = undefined;
     }
   }
 
@@ -518,7 +521,7 @@ export class LocalDownloadSession {
       resolveOptions: input.resolveOptions,
     };
     this.records.set(id, record);
-    this.touched.add(id);
+    this.touched?.add(id);
     this.publish();
     try {
       const result = await this.bounded(
@@ -593,7 +596,7 @@ export class LocalDownloadSession {
       });
       if (replacement && this.archived.get(id) === snapshot) {
         this.archived.delete(id);
-        this.touched.add(id);
+        this.touched?.add(id);
         this.publish();
       }
       return replacement;
@@ -747,7 +750,7 @@ export class LocalDownloadSession {
     if (this.archived.has(id)) {
       if (this.archivedRetrying.has(id)) return false;
       this.archived.delete(id);
-      this.touched.add(id);
+      this.touched?.add(id);
       this.publish();
       return true;
     }
@@ -769,7 +772,7 @@ export class LocalDownloadSession {
       if (!forgotten || !this.current(record)) return false;
       for (const stop of [...record.filePending]) stop();
       this.records.delete(id);
-      this.touched.add(id);
+      this.touched?.add(id);
       clearTimeout(record.timer);
       record.recipe = undefined;
       record.token = "";
@@ -825,7 +828,7 @@ export class LocalDownloadSession {
         }
       }
       this.records.delete(record.task.id);
-      this.touched.add(record.task.id);
+      this.touched?.add(record.task.id);
       for (const stop of [...record.pending, ...record.filePending]) stop();
       clearTimeout(record.timer);
       if (!record.task.done) {
