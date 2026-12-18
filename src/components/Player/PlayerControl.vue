@@ -1,6 +1,11 @@
 <template>
   <div class="player-control">
-    <Transition name="fade" mode="out-in">
+    <Transition
+      name="fade"
+      mode="out-in"
+      @before-enter="showPlaybackProgress = true"
+      @after-leave="showPlaybackProgress = false"
+    >
       <div v-show="statusStore.playerMetaShow" class="control-content" @click.stop>
         <n-flex class="left" align="center">
           <!-- 收起 -->
@@ -86,7 +91,7 @@
             </div>
           </div>
           <!-- 进度条 -->
-          <div class="slider">
+          <div v-if="showPlaybackProgress" class="slider">
             <PlayerTime />
             <PlayerSlider class="player" :show-tooltip="false" />
             <PlayerTime duration />
@@ -113,6 +118,8 @@ const dataStore = useDataStore();
 const musicStore = useMusicStore();
 const statusStore = useStatusStore();
 const platformStore = usePlatformStore();
+// 保留进度组件直到控制栏淡出结束，不在隐藏时订阅播放进度。
+const showPlaybackProgress = ref(statusStore.playerMetaShow);
 </script>
 
 <style lang="scss" scoped>
