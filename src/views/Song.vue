@@ -64,13 +64,14 @@ import SongDataCard from "@/components/Card/SongDataCard.vue";
 import SongDetailSections from "@/components/Song/SongDetailSections.vue";
 import { useSongDetail } from "@/composables/useSongDetail";
 import { FeatureSupportFlag } from "@/api/platform";
-import { useDataStore, usePlatformStore, useStatusStore } from "@/stores";
+import { useDataStore, useMusicStore, usePlatformStore, useStatusStore } from "@/stores";
 import { usePlayer } from "@/utils/player";
 import { toLikeSong } from "@/utils/auth";
 import { buildSourceUrl } from "@/api/source";
 import { copyData, renderIcon } from "@/utils/helper";
 import { getShareUrl } from "@/utils/shareUrl";
 import { getSizeCover } from "@/utils/songCover";
+import { songEqual } from "@/utils/song";
 import { openDownloadSong, openPlaylistAdd } from "@/utils/modal";
 import { useI18n } from "vue-i18n";
 
@@ -79,6 +80,7 @@ const { t } = useI18n();
 const router = useRouter();
 const player = usePlayer();
 const dataStore = useDataStore();
+const musicStore = useMusicStore();
 const statusStore = useStatusStore();
 const platformStore = usePlatformStore();
 
@@ -126,6 +128,7 @@ const moreOptions = computed<DropdownOption[]>(() => [
   {
     key: "play-next",
     label: t("menu.play_next"),
+    show: !!songData.value && !songEqual(musicStore.playSong, songData.value),
     props: {
       onClick: () => playSongNext(),
     },

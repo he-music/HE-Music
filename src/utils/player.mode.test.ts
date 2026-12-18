@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   write: vi.fn<(name: string, key: string, value: unknown) => Promise<void>>(),
   read: vi.fn<(name: string, key: string) => Promise<void>>(),
   warning: vi.fn(),
+  success: vi.fn(),
 }));
 function bucket(name: string) {
   let value = mocks.values.get(name);
@@ -95,7 +96,10 @@ beforeEach(async () => {
   mocks.mygo = true;
   vi.stubGlobal("localStorage", {});
   vi.stubGlobal("navigator", {});
-  vi.stubGlobal("window", { document: { title: "" }, $message: { warning: mocks.warning } });
+  vi.stubGlobal("window", {
+    document: { title: "" },
+    $message: { warning: mocks.warning, success: mocks.success },
+  });
   setActivePinia(createPinia());
   const stores = await import("@/stores");
   data = stores.useDataStore();
@@ -144,6 +148,27 @@ it.each([false, true])("reorders only the live queue on web and desktop (%s)", a
   await expect(player.moveQueueItem(0, 2, data.playbackRevision)).resolves.toBe(true);
   expect(data.playList).toEqual([c, b, a]);
   expect(status.playIndex).toBe(1);
+});
+
+it("将当前暂停的歌曲设为下一首不启动播放，也不改动队列", async () => {
+  const play = vi.spyOn(player, "play").mockResolvedValue();
+
+  await player.addNextSong(b, false);
+
+  expect(play).not.toHaveBeenCalled();
+  expect(mocks.success).not.toHaveBeenCalled();
+  expect(data.playList).toEqual([a, b, c]);
+  expect(status.playIndex).toBe(1);
+});
+
+it("选择立即播放当前歌曲仍会启动播放", async () => {
+  const play = vi.spyOn(player, "play").mockResolvedValue();
+
+  await player.addNextSong(b, true);
+
+  expect(play).toHaveBeenCalledOnce();
+  expect(mocks.success).toHaveBeenCalledOnce();
+  expect(data.playList).toEqual([a, b, c]);
 });
 
 it("persists a searchable song through the shuffle original-list path", async () => {

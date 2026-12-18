@@ -41,6 +41,7 @@ import {
 } from "@/core/audio-player/IPlaybackEngine";
 import { filesSession } from "@/platform/filesSession";
 import { selectPlaybackQuality } from "./playbackQuality";
+import { songEqual } from "./song";
 import { listRadioSongs } from "@/api/radio";
 import { t } from "@/i18n";
 import type { Link, SongInfo } from "@/types/main.hemusic";
@@ -1886,11 +1887,14 @@ class Player {
     const dataStore = useDataStore();
     const musicStore = useMusicStore();
     const statusStore = useStatusStore();
+    const isCurrent = songEqual(musicStore.playSong, song);
+    if (isCurrent && !play) return;
+
     // 关闭特殊模式
     if (statusStore.radioMode) statusStore.radioMode = false;
 
     // 是否为当前播放歌曲
-    if (musicStore.playSong.id === song.id && musicStore.playSong.platform === song.platform) {
+    if (isCurrent) {
       this.play();
       window.$message.success(t("message.play_started"));
       return;
