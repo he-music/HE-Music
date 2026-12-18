@@ -3,22 +3,22 @@
     :class="[
       'main-player',
       {
-        show: musicStore.isHasPlayer && statusStore.showPlayBar,
+        show: showPlayerBar,
         'mobile-layout': isMobilePlayBar,
         playing: statusStore.playStatus,
       },
     ]"
   >
     <!-- 进度条 -->
-    <PlayerSlider>
+    <PlayerSlider v-if="showPlaybackProgress">
       <template
-        v-if="showProgressDecoration && settingStore.immersiveSkin === 'tidal-specimen'"
+        v-if="settingStore.immersiveSkin === 'tidal-specimen'"
         #thumbDecoration="{ dragging, hasProgress }"
       >
         <TidalProgressParticles v-if="hasProgress" :active="dragging || statusStore.playStatus" />
       </template>
       <template
-        v-if="showProgressDecoration && settingStore.immersiveSkin === 'paper-kite-sky'"
+        v-if="settingStore.immersiveSkin === 'paper-kite-sky'"
         #dragDecoration="{ active, direction }"
       >
         <Transition name="paper-kite-tail">
@@ -190,7 +190,7 @@
             class="time-container"
             vertical
           >
-            <div class="time">
+            <div v-if="showPlaybackProgress" class="time">
               <n-text depth="2"><PlayerTime /></n-text>
               <n-text depth="2"><PlayerTime duration /></n-text>
             </div>
@@ -256,9 +256,8 @@ const statusStore = useStatusStore();
 const settingStore = useSettingStore();
 const platformStore = usePlatformStore();
 
-const showProgressDecoration = computed(
-  () => musicStore.isHasPlayer && statusStore.showPlayBar && !statusStore.showFullPlayer,
-);
+const showPlayerBar = computed(() => musicStore.isHasPlayer && statusStore.showPlayBar);
+const showPlaybackProgress = computed(() => showPlayerBar.value && !statusStore.showFullPlayer);
 
 const playerRef = ref<HTMLElement | null>(null);
 const { isSmallScreen, isMobilePlayBar, isDesktop } = useMobile();
