@@ -1,5 +1,5 @@
 import { API_URL, requestHemusic, type HemusicRequestConfig } from "@/utils/request";
-import { gatewayProxyUrl, mygoGatewayOrigin } from "@/platform/gateway";
+import { mygoGatewayOrigin } from "@/platform/gateway";
 import { resolveSongAudioSource, type SongAudioSource } from "@/platform/audioSource";
 import type { GetSongDetailResponse, LyricInfo } from "@/types/main.hemusic";
 
@@ -95,22 +95,3 @@ export const getCoverUrlStr = (
     redirect: redirect.toString(),
     token,
   }).toString()}`;
-
-/**
- * 获取歌曲 TTML 歌词
- * @param id 音乐 id
- * @returns TTML 格式歌词
- */
-export const songLyricTTML = async (id: number) => {
-  const url = `https://amll-ttml-db.stevexmh.net/ncm/${id}`;
-  try {
-    const response = await fetch(gatewayProxyUrl(url));
-    if (response === null || response.status !== 200) {
-      return null;
-    }
-    const data = await response.text();
-    return data;
-  } catch {
-    return null;
-  }
-};

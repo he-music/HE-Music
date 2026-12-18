@@ -507,10 +507,8 @@ const getVideoData = async (id: string, platform: string) => {
     commentReady.value = JSON.stringify([id, platform]);
   } catch (error) {
     if (request !== videoRequest) return;
-    if (request === videoRequest) {
-      videoFailed.value = true;
-      detailCache.clear();
-    }
+    videoFailed.value = true;
+    detailCache.clear();
     console.error("Error getting video data:", error);
   } finally {
     if (request === videoRequest) videoLoading.value = false;
