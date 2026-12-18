@@ -13,7 +13,8 @@
     @mouseleave="showSliderTooltip = false"
     @pointerdown.capture="pointerFocus = true"
     @keydown.capture="pointerFocus = false"
-    @focusout="pointerFocus = false"
+    @focusin="rememberHandle"
+    @focusout="forgetHandle"
     @dragstart="startDrag"
     @dragend="endDrag"
     @touchcancel="cancelDrag"
@@ -62,6 +63,17 @@ let finishDrag: ReturnType<typeof player.beginProgressDrag> | undefined;
 // 是否显示提示
 const showSliderTooltip = ref(false);
 const pointerFocus = ref(false);
+let focusedHandle: HTMLElement | undefined;
+
+const rememberHandle = ({ target }: FocusEvent) => {
+  if (target instanceof HTMLElement && target.getAttribute("role") === "slider") {
+    focusedHandle = target;
+  }
+};
+const forgetHandle = () => {
+  pointerFocus.value = false;
+  focusedHandle = undefined;
+};
 
 // 节流处理点击/改变进度
 const throttledSeek = useThrottleFn((value: number) => {
@@ -105,8 +117,11 @@ const finishPointerDrag = (time?: number) => {
 
 const endDrag = () => finishPointerDrag(dragValue.value);
 const cancelDrag = () => {
+  const handle = isDragging.value ? focusedHandle : undefined;
   showSliderTooltip.value = false;
   finishPointerDrag();
+  // Naive UI 用滑块失焦结束拖动；先取消提交，避免失焦触发的 dragend 跳播。
+  handle?.blur();
 };
 useEventListener(window, "blur", cancelDrag);
 onBeforeUnmount(cancelDrag);
