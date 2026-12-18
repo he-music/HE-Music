@@ -131,7 +131,9 @@ describe("歌曲详情", () => {
     const state = setup();
     await flush();
 
-    expect(songDetailMock).toHaveBeenCalledExactlyOnceWith("current", "qq");
+    expect(songDetailMock).toHaveBeenCalledExactlyOnceWith("current", "qq", {
+      skipErrorMessage: true,
+    });
     expect(state.song.value).toBe(data.song);
     expect(state.fields.value).toBe(data.fields);
     expect(state.sections.value).toEqual(data.sections);
@@ -206,7 +208,9 @@ describe("歌曲详情", () => {
     expect(state.fields.value).toEqual([]);
     expect(state.sections.value).toEqual([]);
     expect(songDetailMock).toHaveBeenCalledTimes(2);
-    expect(songDetailMock).toHaveBeenLastCalledWith("new", "netease");
+    expect(songDetailMock).toHaveBeenLastCalledWith("new", "netease", {
+      skipErrorMessage: true,
+    });
     const latest = response("new");
     newRequest.resolve(latest);
     await flush();

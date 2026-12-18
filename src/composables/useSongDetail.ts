@@ -42,7 +42,7 @@ export function useSongDetail(
       if (!activePage || !id || !source) return;
 
       try {
-        const response = await songDetail(id, source);
+        const response = await songDetail(id, source, { skipErrorMessage: true });
         if (active) detail.value = response;
       } catch (error) {
         if (active) onError(error);
