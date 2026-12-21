@@ -17,6 +17,8 @@ const toRGBA = (rgb: string, alpha: number) => `rgba(${rgb}, ${alpha})`;
 const themeOverrides = computed<GlobalThemeOverrides>(() => {
   const { r, g, b } = statusStore.playerMainColor ?? { r: 239, g: 239, b: 239 };
   const coverRGB = `${r},${g},${b}`;
+  // 播放模式的半透明底色也用于播放器内的普通浮层。
+  const menuColor = toRGBA(coverRGB, 0.2);
   const commonBase = {
     primaryColor: `rgb(${coverRGB})`,
     primaryColorHover: toRGBA(coverRGB, 0.78),
@@ -34,7 +36,7 @@ const themeOverrides = computed<GlobalThemeOverrides>(() => {
       cardColor: toRGBA(coverRGB, 0.2),
       tagColor: toRGBA(coverRGB, 0.2),
       modalColor: toRGBA(coverRGB, 0.2),
-      popoverColor: toRGBA(coverRGB, 0.2),
+      popoverColor: menuColor,
       buttonColor2: toRGBA(coverRGB, 0.08),
       buttonColor2Hover: toRGBA(coverRGB, 0.12),
       buttonColor2Pressed: toRGBA(coverRGB, 0.08),
@@ -65,7 +67,7 @@ const themeOverrides = computed<GlobalThemeOverrides>(() => {
       indicatorTextColor: toRGBA(coverRGB, 0.9),
     },
     Popover: {
-      color: toRGBA(coverRGB, 0.2),
+      color: menuColor,
     },
     Icon: {
       color: coverRGB,

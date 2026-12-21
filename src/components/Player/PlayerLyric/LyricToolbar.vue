@@ -137,7 +137,7 @@
     <n-popover
       v-else
       v-model:show="styleMenuShow"
-      class="player"
+      class="player player-lyric-popover"
       :show-arrow="false"
       trigger="click"
       placement="left-end"
@@ -360,11 +360,6 @@ const openLyricSetting = () => {
     max-width: calc(100vw - 32px);
     height: auto;
     padding: 4px;
-    --main-cover-color: 239, 239, 239;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 12px;
-    background: rgba(28, 28, 30, 0.96);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
     gap: 0;
     .version-actions {
       display: grid;

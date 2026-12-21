@@ -194,6 +194,11 @@ audio {
   &:not(.n-popover--raw) {
     color: var(--primary-hex);
   }
+  // 歌词菜单的材质与播放模式下拉框一致，不额外增加模糊层。
+  &.player-lyric-popover {
+    backdrop-filter: none;
+    color: var(--n-text-color);
+  }
 }
 
 // layout-toggle-bar

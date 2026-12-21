@@ -33,12 +33,12 @@
     <!-- 歌词菜单 -->
     <div v-if="compactToolbar" class="mobile-lyric-controls" @touchstart.stop>
       <n-popover
-        raw
         v-model:show="toolbarShow"
+        class="player-lyric-popover"
         trigger="click"
         placement="top-start"
         :show-arrow="false"
-        style="padding: 0; border-radius: 12px"
+        style="padding: 0"
       >
         <template #trigger>
           <button
@@ -259,12 +259,7 @@ const lyricClock = { time: playSeek };
   }
 }
 .lyric-style-options {
-  --main-cover-color: 239, 239, 239;
   width: min(280px, calc(100vw - 32px));
-  color: rgb(var(--main-cover-color));
-  background: rgba(28, 28, 30, 0.96);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 12px;
   .options-back {
     display: flex;
     align-items: center;
