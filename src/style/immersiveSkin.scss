@@ -87,8 +87,7 @@
   }
 
   #main-content {
-    .page-platform-tabs > .page-tabs > .n-tabs-nav,
-    .search-platform-tabs > .n-tabs-nav {
+    .page-tabs:not(.page-tabs--category) > .n-tabs-nav {
       .n-tabs-bar {
         visibility: hidden;
       }

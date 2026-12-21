@@ -71,12 +71,7 @@
         >
           <template #prefix><SvgIcon name="Search" /></template>
         </n-input>
-        <n-tabs
-          :value="localType"
-          class="tabs"
-          type="segment"
-          @update:value="(name: string) => router.push({ name })"
-        >
+        <PageTabs :value="localType" @update:value="(name: string) => router.push({ name })">
           <n-tab name="local-songs">{{ t("common.songs") }}</n-tab>
           <n-tab :disabled="allSongs.length === 0" name="local-artists">
             {{ t("common.artists") }}
@@ -87,7 +82,7 @@
           <n-tab :disabled="allSongs.length === 0" name="local-folders">
             {{ t("local.folders") }}
           </n-tab>
-        </n-tabs>
+        </PageTabs>
       </n-flex>
     </n-flex>
     <LocalScanIssues />
@@ -108,6 +103,7 @@ import LocalScanIssues from "@/components/Local/LocalScanIssues.vue";
 import { RouterView, useRoute, useRouter } from "vue-router";
 import type { DropdownOption } from "naive-ui";
 import { useI18n } from "vue-i18n";
+import PageTabs from "@/components/Page/PageTabs.vue";
 import { useSongSearch } from "@/composables/useSongSearch";
 import { useLibrarySync } from "@/composables/useLibrarySync";
 import { filesSession } from "@/platform/filesSession";

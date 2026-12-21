@@ -1,8 +1,8 @@
 <template>
   <div
-    :key="artistId"
+    :key="`${platform}:${artistId}`"
     :ref="detailPageRef"
-    :class="['artist', { small: listScrolling, 'mobile-detail': isSmallScreen }]"
+    :class="['artist', { small: isHeaderCompact, 'mobile-detail': isSmallScreen }]"
   >
     <AsyncContent
       class="artist-header"
@@ -78,14 +78,24 @@
           </div>
           <div class="data">
             <div class="name text-hidden">
-              <n-text class="name-text">
-                {{ artistDetailData.name || t("common.unknown_artist") }}
+              <button
+                v-if="isHeaderCompact"
+                type="button"
+                class="expand-artist"
+                :aria-label="t('common.expand_artist_details', { name: artistName })"
+                @click="isHeaderCompact = false"
+              >
+                <n-text class="name-text text-hidden">{{ artistName }}</n-text>
+                <SvgIcon name="Down" :size="14" aria-hidden="true" />
+              </button>
+              <n-text v-else class="name-text">
+                {{ artistName }}
               </n-text>
               <n-text v-if="artistDetailData?.alias" class="name-alias" depth="3">
                 {{ artistDetailData.alias || t("common.unknown_artist") }}
               </n-text>
             </div>
-            <n-collapse-transition :show="!listScrolling" class="collapse">
+            <n-collapse-transition :show="!isHeaderCompact" class="collapse">
               <!-- 信息 -->
               <n-flex class="meta">
                 <div
@@ -167,12 +177,7 @@
       </Transition>
     </AsyncContent>
     <!-- 标签页 -->
-    <n-tabs
-      v-model:value="artistType"
-      class="tabs apricot-detail-tabs"
-      type="segment"
-      @update:value="tabChange"
-    >
+    <PageTabs v-model:value="artistType" class="tabs" @update:value="tabChange">
       <n-tab name="artist-songs">
         {{ t("common.songs") }}
       </n-tab>
@@ -182,9 +187,9 @@
       <n-tab name="artist-videos">
         {{ t("common.videos") }}
       </n-tab>
-    </n-tabs>
+    </PageTabs>
     <!-- 路由 -->
-    <RouterView v-slot="{ Component }">
+    <RouterView v-slot="{ Component, route }">
       <Transition :name="`router-${settingStore.routeAnimation}`" mode="out-in">
         <KeepAlive v-if="settingStore.useKeepAlive">
           <component
@@ -192,8 +197,9 @@
             :id="artistId"
             ref="componentRef"
             :platform="platform"
+            :data-artist-tab="route.name"
             class="router-view"
-            @scroll="listScroll"
+            @scroll="handleTabScroll"
           />
         </KeepAlive>
         <component
@@ -202,8 +208,9 @@
           :id="artistId"
           ref="componentRef"
           :platform="platform"
+          :data-artist-tab="route.name"
           class="router-view"
-          @scroll="listScroll"
+          @scroll="handleTabScroll"
         />
       </Transition>
     </RouterView>
@@ -214,6 +221,7 @@
 import { gatewayProxyUrl } from "@/platform/gateway";
 import AsyncContent from "@/components/Page/AsyncContent.vue";
 import MobileMusicDetailHeader from "@/components/Page/MobileMusicDetailHeader.vue";
+import PageTabs from "@/components/Page/PageTabs.vue";
 import { useMusicDetailLayout } from "@/composables/useMusicDetailLayout";
 import { useAsyncRequest } from "@/composables/useAsyncRequest";
 import { copyData, coverLoaded, renderIcon } from "@/utils/helper";
@@ -264,9 +272,10 @@ const {
   retry: retryDetail,
   reset: resetDetail,
 } = useAsyncRequest<ArtistInfo>(() => artistDetail(artistId.value, platform.value));
+const artistName = computed(() => artistDetailData.value?.name || t("common.unknown_artist"));
 
 // 列表是否滚动
-const listScrolling = ref<boolean>(false);
+const isHeaderCompact = ref(false);
 
 // 更多操作
 // 更多操作
@@ -322,15 +331,32 @@ const playAllSongs = async () => {
 };
 
 // 列表滚动
-const listScroll = (e: Event) => {
-  if (isSmallScreen.value) return;
-  // 滚动高度
-  const scrollTop = (e.target as HTMLElement).scrollTop;
-  listScrolling.value = scrollTop > 10;
+const scrollPositions = new WeakMap<HTMLElement, number>();
+const handleTabScroll = (e: Event) => {
+  const pane = e.target;
+  if (isSmallScreen.value || !(pane instanceof HTMLElement)) return;
+  if (pane.closest("[data-artist-tab]")?.getAttribute("data-artist-tab") !== artistType.value)
+    return;
+
+  const previousTop = scrollPositions.get(pane) ?? 0;
+  const top = pane.scrollTop;
+  scrollPositions.set(pane, top);
+  if (top > previousTop && top > 10) isHeaderCompact.value = true;
+  if (previousTop > 10 && top <= 10) isHeaderCompact.value = false;
 };
 
+// 歌曲列表自行恢复虚拟滚动位置；专辑和视频恢复缓存节点的原生滚动位置。
+watch(
+  componentRef,
+  (component) => {
+    if (isSmallScreen.value || artistType.value === "artist-songs") return;
+    const pane: unknown = component?.$el;
+    if (pane instanceof HTMLElement) pane.scrollTop = scrollPositions.get(pane) ?? 0;
+  },
+  { flush: "post" },
+);
+
 onBeforeRouteUpdate((to) => {
-  listScrolling.value = false;
   if (to.matched[1]?.name !== "artist") return;
   artistType.value = to.name as string;
 });
@@ -338,7 +364,7 @@ onBeforeRouteUpdate((to) => {
 watch(
   () => [artistId.value, platform.value],
   () => {
-    listScrolling.value = false;
+    isHeaderCompact.value = false;
     if (artistId.value && platform.value) resetDetail();
   },
   { immediate: true },
@@ -350,6 +376,8 @@ watch(
   display: flex;
   flex-direction: column;
   height: 100%;
+  // 避免专辑和视频撑高外层布局，让列表在页面内滚动。
+  max-height: calc(var(--layout-height) * 1px);
   .artist-header {
     flex-shrink: 0;
     z-index: 1;
@@ -449,6 +477,22 @@ watch(
           }
         }
       }
+      .expand-artist {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        max-width: 100%;
+        padding: 0;
+        border: 0;
+        border-radius: 4px;
+        background: none;
+        color: inherit;
+        font: inherit;
+        cursor: pointer;
+        .n-icon {
+          flex: none;
+        }
+      }
       .identify {
         font-size: 16px;
         margin-bottom: 8px;
@@ -495,6 +539,10 @@ watch(
   .router-view {
     flex: 1;
     overflow: hidden;
+    &:not(.artist-songs) {
+      min-height: 0;
+      overflow-y: auto;
+    }
     &.artist-songs {
       position: absolute;
       width: 100%;

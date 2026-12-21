@@ -101,6 +101,9 @@ async function mount() {
   modules["@/components/Local/LocalLibrarySongList.vue"] = {
     default: compile("../../components/Local/LocalLibrarySongList.vue"),
   };
+  modules["@/components/Page/PageTabs.vue"] = {
+    default: compile("../../components/Page/PageTabs.vue"),
+  };
   const renderer = Vue.createRenderer<Element, Element>({
     createElement: (tag) => node(tag),
     createText: (text) => node("text", text),
@@ -265,6 +268,11 @@ it("the real local library template manages grants, scans transient rows and cle
   await files.start();
   const view = await mount();
   expect(view.all().some((element) => element.text === "/synthetic/remembered")).toBe(false);
+  const tabs = () => view.all().find((element) => element.props.type === "bar");
+  expect(tabs()?.props.value).toBe("local-songs");
+  expect(view.all().find((element) => element.props.name === "local-artists")?.props.disabled).toBe(
+    true,
+  );
   const scanButton = () =>
     view.all().find((element) => element.props["data-library-action"] === "scan");
   expect(scanButton()?.props.disabled).toBe(true);
@@ -355,8 +363,11 @@ it("the real local library template manages grants, scans transient rows and cle
     ["local-artists", "artist-view"],
     ["local-albums", "album-view"],
   ]) {
-    await view.router.push({ name });
+    const selectTab = tabs()?.props["onUpdate:value"];
+    if (typeof selectTab !== "function") throw new Error("Missing library tabs update handler");
+    selectTab(name);
     await flush();
+    expect(tabs()?.props.value).toBe(name);
     expect(view.all().find((element) => element.tag === tag)?.props.data).toBe(allRows);
   }
   await view.router.push({ name: "local-folders" });

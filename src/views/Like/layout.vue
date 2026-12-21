@@ -17,11 +17,9 @@
       </n-flex>
     </div>
     <!-- 标签页 -->
-    <n-tabs
+    <PageTabs
       v-model:value="likeType"
-      class="tabs apricot-detail-tabs"
-      :type="isSmall ? 'line' : 'segment'"
-      justify-content="space-evenly"
+      class="tabs"
       @update:value="(name: string) => router.push({ name })"
     >
       <n-tab name="like-playlists">
@@ -34,7 +32,7 @@
         {{ t("common.artist") }}
       </n-tab>
       <!--      <n-tab name="like-videos"> 视频 </n-tab>-->
-    </n-tabs>
+    </PageTabs>
     <!-- 路由 -->
     <RouterView v-slot="{ Component }">
       <Transition :name="`router-${settingStore.routeAnimation}`" mode="out-in">
@@ -48,11 +46,10 @@
 </template>
 
 <script setup lang="ts">
-import { useDataStore, useSettingStore } from "@/stores";
-import { useMobile } from "@/composables/useMobile";
-
-const { isSmall } = useMobile();
 import { useI18n } from "vue-i18n";
+import PageTabs from "@/components/Page/PageTabs.vue";
+import { useDataStore, useSettingStore } from "@/stores";
+
 const { t } = useI18n();
 
 const router = useRouter();
@@ -106,7 +103,6 @@ watch(
     top: 0;
     z-index: 2;
     flex: none;
-    padding-block: 8px;
     background: var(--sticky-surface-background, rgb(var(--background)));
     backdrop-filter: var(--sticky-surface-filter, none);
 
