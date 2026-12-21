@@ -1,5 +1,10 @@
 <template>
-  <span>{{ formattedTime }}</span>
+  <span
+    class="player-time"
+    :data-time-hours="duration && formattedTime.length > 5 ? '' : undefined"
+  >
+    {{ formattedTime }}
+  </span>
 </template>
 
 <script setup lang="ts">

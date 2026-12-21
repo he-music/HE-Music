@@ -121,3 +121,42 @@ it("仅持久化完整结果，重启后按文件复用，修改时间变化失�
   expect(changed.get(url)).toBeUndefined();
   expect(db.setItem).toHaveBeenCalledOnce();
 });
+
+it("地图拒绝在线和代理音源，不发送任何请求；本地完成后按文件版本复用", async () => {
+  const { readSongMapEnergy } = await import("./autoMixTrackQueue");
+  const { signal } = new AbortController();
+  for (const url of ["https://host/song.mp3", gateway + "/__proxy/https://host/song.mp3"]) {
+    expect(await readSongMapEnergy(url, signal)).toBeUndefined();
+  }
+  expect(request).not.toHaveBeenCalled();
+  expect(workers).toHaveLength(0);
+
+  const energy = { durationMs: 60_000, power: [0.05, 0.11] };
+  const pending = readSongMapEnergy(file, signal);
+  await flush();
+  expect(workers).toHaveLength(1);
+  expect(workers[0].postMessage).toHaveBeenCalledWith({ url: file, mapOnly: true });
+  workers[0].onmessage({ data: { ...result, energy } });
+  expect(await pending).toEqual(energy);
+  expect(await readSongMapEnergy(file.replace("page-1", "page-2"), signal)).toEqual(energy);
+  expect(workers).toHaveLength(1);
+});
+
+it("地图与自动混音共享进行中的本地分析，切歌取消地图订阅不终止混音", async () => {
+  const { MixTrackQueue, readSongMapEnergy } = await import("./autoMixTrackQueue");
+  const queue = new MixTrackQueue();
+  const controller = new AbortController();
+  const pending = readSongMapEnergy(file, controller.signal);
+  await flush();
+  queue.enqueue(file);
+  await flush();
+  expect(workers).toHaveLength(1);
+  controller.abort();
+  expect(await pending).toBeUndefined();
+  expect(workers[0].terminate).not.toHaveBeenCalled();
+  const withEnergy = { ...result, energy: { durationMs: 60_000, power: [0.05, 0.11] } };
+  workers[0].onmessage({ data: withEnergy });
+  await flush();
+  expect(queue.get(file)).toEqual(withEnergy);
+  expect(workers[0].terminate).toHaveBeenCalledOnce();
+});

@@ -16,6 +16,7 @@ interface MusicState {
     type: string;
   };
   songLyric: SongLyric;
+  songLyricTrack: string;
   // 电台
   radio: {
     name: string;
@@ -56,6 +57,7 @@ export const useMusicStore = defineStore("music", {
       type: "",
     },
     // 当前歌曲歌词
+    songLyricTrack: "",
     songLyric: {
       lrcData: [], // 普通歌词
       yrcData: [], // 逐字歌词
@@ -140,6 +142,11 @@ export const useMusicStore = defineStore("music", {
      * @param replace 是否覆盖（true：用提供的数据覆盖并为缺省字段置空；false：合并更新）
      */
     setSongLyric(updates: Partial<SongLyric>, replace: boolean = false) {
+      this.songLyricTrack = JSON.stringify([
+        this.playSong.platform,
+        this.playSong.id,
+        this.playSong.path,
+      ]);
       if (replace) {
         this.songLyric = {
           lrcData: updates.lrcData ?? [],

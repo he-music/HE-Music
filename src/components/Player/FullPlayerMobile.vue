@@ -68,11 +68,11 @@
           />
           <MobileSongQualityMenu ref="mobileSongQualityMenuRef" />
           <!-- 进度条 -->
-          <div class="progress-section">
-            <PlayerTime class="time" />
+          <FullPlayerProgress class="progress-section">
+            <template #before><PlayerTime class="time" /></template>
             <PlayerSlider class="player" :show-tooltip="false" />
-            <PlayerTime class="time" duration />
-          </div>
+            <template #after><PlayerTime class="time" duration /></template>
+          </FullPlayerProgress>
 
           <!-- 主控制按钮 -->
           <div class="control-section">
@@ -147,6 +147,7 @@ import { useMusicStore, useStatusStore, useDataStore } from "@/stores";
 import { toLikeSong } from "@/utils/auth";
 import { usePlayer } from "@/utils/player";
 import PlayerTime from "./PlayerComponents/PlayerTime.vue";
+import FullPlayerProgress from "./PlayerComponents/FullPlayerProgress.vue";
 import MobilePlayButton from "./PlayerComponents/MobilePlayButton.vue";
 import MobilePlayerSongMenu from "@/components/Menu/MobilePlayerSongMenu.vue";
 import MobileSongQualityMenu from "@/components/Menu/MobileSongQualityMenu.vue";
@@ -172,9 +173,15 @@ const artistName = computed(() => {
   return (artists as string) || "未知艺术家";
 });
 
+const swipingProgress = ref(false);
 const { direction, isSwiping, lengthX } = useSwipe(mobileStart, {
   threshold: 10,
+  onSwipeStart: ({ target }) => {
+    swipingProgress.value =
+      target instanceof Element && !!target.closest("[data-song-map-progress]");
+  },
   onSwipeEnd: () => {
+    if (swipingProgress.value) return;
     // 超过阈值则切换页面
     if (direction.value === "left" && lengthX.value > 100) {
       pageIndex.value = pageIndex.value === totalPage - 1 ? pageIndex.value : pageIndex.value + 1;
@@ -185,7 +192,10 @@ const { direction, isSwiping, lengthX } = useSwipe(mobileStart, {
 });
 
 const isPaging = computed(
-  () => isSwiping.value && (direction.value === "left" || direction.value === "right"),
+  () =>
+    !swipingProgress.value &&
+    isSwiping.value &&
+    (direction.value === "left" || direction.value === "right"),
 );
 
 // 计算实时的变换位置
@@ -302,6 +312,15 @@ const contentTransform = computed(() => {
         width: 100%;
         display: flex;
         flex-direction: column;
+        &:has(> [data-song-map-progress]) {
+          // 把歌曲信息和控制行之间原有的留白让给地形。
+          .song-info-bar {
+            margin-bottom: 14px;
+          }
+          .progress-section {
+            margin-bottom: 16px;
+          }
+        }
         .song-info-bar {
           width: 100%;
           display: grid;
@@ -358,14 +377,9 @@ const contentTransform = computed(() => {
           .time {
             font-size: 12px;
             opacity: 0.6;
-            width: 40px;
-            text-align: center;
             color: rgb(var(--main-cover-color));
-            font-variant-numeric: tabular-nums;
           }
-          .n-slider {
-            margin: 0 12px;
-          }
+          --song-map-rail-margin: 0 12px;
         }
         .control-section {
           width: 100%;

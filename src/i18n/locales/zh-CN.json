@@ -1,4 +1,12 @@
 {
+  "song_map": {
+    "title": "歌曲地图",
+    "intro": "前奏",
+    "verse": "主歌",
+    "chorus": "副歌",
+    "break": "间奏",
+    "outro": "尾声"
+  },
   "play_queue": {
     "reorder": "调整《{name}》的顺序",
     "keyboard": "用上、下方向键移动",

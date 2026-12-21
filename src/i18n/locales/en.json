@@ -1,4 +1,12 @@
 {
+  "song_map": {
+    "title": "Song Map",
+    "intro": "Intro",
+    "verse": "Verse",
+    "chorus": "Chorus",
+    "break": "Interlude",
+    "outro": "Outro"
+  },
   "play_queue": {
     "reorder": "Reorder {name}",
     "keyboard": "Use the Up and Down arrow keys to move",

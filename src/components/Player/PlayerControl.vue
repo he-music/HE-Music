@@ -1,5 +1,5 @@
 <template>
-  <div class="player-control">
+  <div class="player-control" :class="{ 'with-song-map': settingStore.songMapEnabled }">
     <Transition
       name="fade"
       mode="out-in"
@@ -91,11 +91,11 @@
             </div>
           </div>
           <!-- 进度条 -->
-          <div v-if="showPlaybackProgress" class="slider">
-            <PlayerTime />
+          <FullPlayerProgress v-if="showPlaybackProgress" class="slider">
+            <template #before><PlayerTime /></template>
             <PlayerSlider class="player" :show-tooltip="false" />
-            <PlayerTime duration />
-          </div>
+            <template #after><PlayerTime duration /></template>
+          </FullPlayerProgress>
         </div>
         <n-flex class="right" align="center" justify="end">
           <PlayerRightMenu player />
@@ -106,8 +106,15 @@
 </template>
 
 <script setup lang="ts">
-import { useDataStore, useMusicStore, useStatusStore, usePlatformStore } from "@/stores";
+import {
+  useDataStore,
+  useMusicStore,
+  usePlatformStore,
+  useSettingStore,
+  useStatusStore,
+} from "@/stores";
 import PlayerTime from "./PlayerComponents/PlayerTime.vue";
+import FullPlayerProgress from "./PlayerComponents/FullPlayerProgress.vue";
 import { openDownloadSong, openPlaylistAdd } from "@/utils/modal";
 import { toLikeSong } from "@/utils/auth";
 import { usePlayer } from "@/utils/player";
@@ -118,6 +125,7 @@ const dataStore = useDataStore();
 const musicStore = useMusicStore();
 const statusStore = useStatusStore();
 const platformStore = usePlatformStore();
+const settingStore = useSettingStore();
 // 保留进度组件直到控制栏淡出结束，不在隐藏时订阅播放进度。
 const showPlaybackProgress = ref(statusStore.playerMetaShow);
 </script>
@@ -259,8 +267,8 @@ const showPlaybackProgress = ref(statusStore.playerMetaShow);
       max-width: 480px;
       font-size: 12px;
       cursor: pointer;
-      .n-slider {
-        margin: 6px 8px;
+      --song-map-rail-margin: 6px 8px;
+      :deep(.n-slider) {
         --n-handle-size: 12px;
         --n-rail-height: 4px;
       }
@@ -273,6 +281,31 @@ const showPlaybackProgress = ref(statusStore.playerMetaShow);
     .left,
     .right {
       opacity: 1;
+    }
+  }
+  &.with-song-map {
+    // 4px 轨道垂直居中，底边以上还有半行加 2px 的命中空间。
+    height: calc(var(--song-map-rail-bottom) + var(--song-map-line-height) / 2 + 2px);
+    overflow: visible;
+    .control-content {
+      position: absolute;
+      bottom: var(--song-map-control-bottom);
+      height: var(--song-map-control-height);
+    }
+    .center {
+      position: relative;
+    }
+    .slider {
+      position: absolute;
+      bottom: calc(100% + var(--song-map-control-gap) - var(--song-map-line-height) / 2 + 2px);
+      height: var(--song-map-line-height);
+      :deep(.song-map-rail) {
+        height: 4px;
+      }
+      :deep(.song-map-track) {
+        position: absolute;
+        inset: auto 0 0;
+      }
     }
   }
 }

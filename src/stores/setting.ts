@@ -95,6 +95,7 @@ export interface SettingState {
   playbackEngine: PlaybackEngineId;
   replayGainEnabled: boolean;
   autoMixEnabled: boolean;
+  songMapEnabled: boolean;
   preferDownloaded: boolean;
   outputDevices: PlaybackOutputDevices;
   listSongPlayMode: "play-list" | "keep-queue";
@@ -190,6 +191,7 @@ export const createSettingState = (): SettingState => ({
   playbackEngine: PLAYBACK_ENGINE_ID.WEB_AUDIO,
   replayGainEnabled: false,
   autoMixEnabled: false,
+  songMapEnabled: false,
   preferDownloaded: true,
   outputDevices: defaultOutputDevices(),
   listSongPlayMode: "play-list",

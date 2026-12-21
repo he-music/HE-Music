@@ -28,11 +28,14 @@ export interface PartitaLine {
   background: boolean;
   duet: boolean;
   isChorus?: boolean;
+  songPart?: string;
+  blockIndex?: number;
   isInterlude?: boolean;
 }
 
 type PartitaLyricInput = Pick<LyricLine, "startTime" | "endTime" | "words"> &
-  Partial<Pick<LyricLine, "translatedLyric" | "romanLyric" | "isBG" | "isDuet">>;
+  Partial<Pick<LyricLine, "translatedLyric" | "romanLyric" | "isBG" | "isDuet">> &
+  Pick<PartitaLine, "isChorus" | "songPart" | "blockIndex">;
 
 export type WordPlayStatus = "waiting" | "active" | "passed";
 export type LinePlayStatus = "waiting" | "active" | "passed";
@@ -163,7 +166,9 @@ export function adaptPartitaLines(
       romanization: line.romanLyric || "",
       background: Boolean(line.isBG),
       duet: Boolean(line.isDuet),
-      isChorus: false, // 可后续结合副歌检测标注
+      isChorus: line.isChorus === true,
+      songPart: typeof line.songPart === "string" ? line.songPart : undefined,
+      blockIndex: Number.isInteger(line.blockIndex) ? line.blockIndex : undefined,
     };
   });
   return insertInterludes<PartitaLine>(

@@ -8,7 +8,11 @@
         }"
         :class="[
           'full-player',
-          { 'show-comment': isShowComment, 'desktop-player': platform.kind === 'mygo' },
+          {
+            'show-comment': isShowComment,
+            'desktop-player': platform.kind === 'mygo',
+            'with-song-map': !isMobilePlayer && settingStore.songMapEnabled,
+          },
         ]"
         @mouseleave="playerLeave"
       >
@@ -231,6 +235,43 @@ onBeforeUnmount(() => {
   backdrop-filter: blur(80px);
   overflow: hidden;
   z-index: 1000;
+  --song-map-height: clamp(32px, 5.5dvh, 40px);
+  &.with-song-map {
+    --song-map-control-bottom: 16px;
+    --song-map-control-height: 44px;
+    --song-map-control-gap: 10px;
+    --song-map-line-height: 20px;
+    --song-map-rail-bottom: calc(
+      var(--song-map-control-bottom) + var(--song-map-control-height) + var(--song-map-control-gap)
+    );
+    --song-map-lyric-gap: 8px;
+    --song-map-lyric-clearance: calc(var(--song-map-height) + var(--song-map-lyric-gap) - 4px);
+    .player-content:not(.pv-pure) {
+      // 保持上边缘不动，歌词区延伸至收起的轨道上边缘。
+      top: 80px;
+      height: calc(100% - 80px - var(--song-map-rail-bottom) - 4px);
+    }
+    .player-content.pv-pure {
+      --song-map-lyric-clearance: calc(
+        var(--song-map-height) + var(--song-map-lyric-gap) + var(--song-map-rail-bottom)
+      );
+    }
+  }
+  &.with-song-map .content-right {
+    > :deep(.player-lyric) {
+      // 预留空间只由设置决定，控制栏自动显隐不改变歌词视口。
+      margin-bottom: var(--song-map-lyric-clearance);
+      overflow: clip;
+    }
+    :deep(.player-lyric > .lyric-body) {
+      // 只缩小可见视口，保留歌词引擎使用的内部坐标系。
+      height: calc(100% + var(--song-map-lyric-clearance));
+    }
+    :deep(.player-lyric > .lyric-menu) {
+      // 工具栏仍以未收缩的歌词区域为基准。
+      top: calc(50% + var(--song-map-lyric-clearance) / 2);
+    }
+  }
   &.desktop-player {
     // 从可用高度中为长歌名、歌曲信息及上下控制区预留空间。
     --desktop-cover-size: min(50vh, calc(100vh - 360px));

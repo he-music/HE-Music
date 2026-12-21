@@ -1,4 +1,4 @@
-import { h } from "vue";
+import { h, shallowRef } from "vue";
 import type { DialogReactive } from "naive-ui";
 import { t } from "@/i18n";
 import type { AudioSourceInfo } from "./audioCapability";
@@ -59,7 +59,7 @@ export interface PlaybackRecoveryDependencies {
 export class PlaybackRecovery {
   private retryInfo = { songId: "", count: 0, total: 0 };
   private handledRequestId?: number;
-  private playbackAttempt?: PlaybackAttempt;
+  private readonly playbackAttempt = shallowRef<PlaybackAttempt>();
   private httpPlaybackDialog?: DialogReactive;
   private mpvPlaybackDialog?: DialogReactive;
   private mpvRetryRequestId?: number;
@@ -68,21 +68,28 @@ export class PlaybackRecovery {
   constructor(private readonly deps: PlaybackRecoveryDependencies) {}
 
   public recordAttempt(attempt: PlaybackAttempt): void {
-    this.playbackAttempt = attempt;
+    this.playbackAttempt.value = attempt;
+  }
+
+  public getCurrentSourceUrl(): string | undefined {
+    const attempt = this.playbackAttempt.value;
+    return attempt?.requestId === this.deps.getRequestId() ? attempt.src : undefined;
   }
 
   public updateAttemptIntent(autoPlay: boolean, canAutoPlay?: () => boolean): void {
-    if (!this.playbackAttempt) return;
-    this.playbackAttempt.autoPlay = autoPlay;
-    if (autoPlay) this.playbackAttempt.canAutoPlay = canAutoPlay;
+    const attempt = this.playbackAttempt.value;
+    if (!attempt) return;
+    attempt.autoPlay = autoPlay;
+    if (autoPlay) attempt.canAutoPlay = canAutoPlay;
   }
 
   public cancelAttemptAutoplay(requestId: number): void {
-    if (this.playbackAttempt?.requestId === requestId) this.playbackAttempt.autoPlay = false;
+    const attempt = this.playbackAttempt.value;
+    if (attempt?.requestId === requestId) attempt.autoPlay = false;
   }
 
   public clearAttempt(): void {
-    this.playbackAttempt = undefined;
+    this.playbackAttempt.value = undefined;
   }
 
   public closeHttpDialog(): void {
@@ -128,7 +135,7 @@ export class PlaybackRecovery {
   }
   /** 媒体错误只能提示兼容性可能性；由用户决定是否切换原生引擎重试。 */
   private offerMpvRetry(errorCode: number): boolean {
-    const attempt = this.playbackAttempt;
+    const attempt = this.playbackAttempt.value;
     if (
       !this.deps.isMygo() ||
       this.deps.audio.engineId !== PLAYBACK_ENGINE_ID.WEB_AUDIO ||
@@ -196,7 +203,7 @@ export class PlaybackRecovery {
   }
   /** HTTP 地址失败时提供 HTTPS 排查入口；媒体错误码无法判断证书是否有效。 */
   private offerHttpsRetry(errorCode: number): boolean {
-    const attempt = this.playbackAttempt;
+    const attempt = this.playbackAttempt.value;
     if (
       window.location.protocol !== "https:" ||
       (errorCode !== 2 && errorCode !== 4) ||

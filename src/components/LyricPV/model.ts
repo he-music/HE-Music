@@ -13,6 +13,8 @@ export function adaptPVLines(lines: PartitaLine[], wordAnimation = true): Line[]
       translation: line.translation,
       romanization: line.romanization,
       isChorus: line.isChorus,
+      songPart: line.songPart,
+      blockIndex: line.blockIndex,
       words: line.words.map((word) => ({
         text: word.text,
         startTime: (line.timed && wordAnimation ? word.startTime : line.startTime) / 1000,

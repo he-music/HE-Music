@@ -378,6 +378,15 @@ export const usePlaySettings = (): SettingConfig => {
             }),
           },
           {
+            key: "songMapEnabled",
+            label: t("song_map.title"),
+            type: "switch",
+            value: computed({
+              get: () => settingStore.songMapEnabled,
+              set: (value) => (settingStore.songMapEnabled = value),
+            }),
+          },
+          {
             key: "playbackEngine",
             label: t("mygo.audio.playback_engine"),
             type: "select",

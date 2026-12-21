@@ -1711,6 +1711,15 @@ class Player {
     statusStore.playSongMode = targetMode;
     return undefined;
   }
+  /** 两种引擎共用的音源；地图的分析入口只接受本地音频。 */
+  public getSongMapSource(): { url: string; offset: number } | undefined {
+    const cue = this.cuePlayback;
+    if (!useMusicStore().playSong.path && !this.downloadedPlayback) return;
+    const url =
+      this.recovery.getCurrentSourceUrl() ?? (cue && localResourceURL("audio", cue.entry));
+    return url ? { url, offset: cue?.range.start ?? 0 } : undefined;
+  }
+
   /** 拖动绑定到开始操作时的曲目。CUE 拖动期间暂停整轨，避免松手前越过轨道边界。 */
   public beginProgressDrag(): (time?: number) => void {
     const requestId = this.playRequestId;

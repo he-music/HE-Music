@@ -156,6 +156,7 @@ const settingSchema: Schema<SettingState> = {
   listSongPlayMode: enumeration("play-list", "keep-queue"),
   replayGainEnabled: bool,
   autoMixEnabled: bool,
+  songMapEnabled: bool,
   preferDownloaded: bool,
   outputDevices: (value) => {
     const input = object(value);

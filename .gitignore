@@ -39,6 +39,8 @@ components.d.ts
 !/docs/runtime-performance.md
 !/docs/responsive-layout.md
 !/docs/local-library.md
+!/docs/song-map-chorus-ablation.md
+!/docs/song-map-chorus-validation.md
 !/docs/plans/
 /docs/plans/*
 !/docs/plans/mygo-migration.md

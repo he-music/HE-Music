@@ -9,10 +9,18 @@ import {
   type AutoMixSide,
 } from "./autoMixEdge";
 import { measureAutoMixMusic } from "./autoMixMusic";
-import { buildTrackProfile, measureTrackChunk, type MixTrackProfile } from "./autoMixTrack";
+import {
+  TRACK_ENERGY_MAX_SECONDS,
+  buildTrackEnergy,
+  buildTrackProfile,
+  measureTrackChunk,
+  type MixTrackProfile,
+  type TrackEnergy,
+} from "./autoMixTrack";
 
 export interface MixTrackAnalysis {
   profile: MixTrackProfile;
+  energy?: TrackEnergy;
   head?: AutoMixEdge;
   tail?: AutoMixEdge;
 }
@@ -20,7 +28,10 @@ export interface MixTrackAnalysis {
 const windowSize = (MAX_TRIM_SECONDS + LOCAL_MUSIC_SECONDS) * analysisRate;
 
 // 一次顺序解码。单声道块交给结构分析，多声道环形窗沿用首尾的功率与节拍测量。
-export async function decodeMixTrack(url: string): Promise<MixTrackAnalysis | undefined> {
+export async function decodeMixTrack(
+  url: string,
+  mapOnly = false,
+): Promise<MixTrackAnalysis | undefined> {
   const input = await openMixInput(url, "localTrack");
   if (!input) return;
   try {
@@ -28,6 +39,7 @@ export async function decodeMixTrack(url: string): Promise<MixTrackAnalysis | un
     if (!track || !(await track.canDecode())) return;
     const first = await track.getFirstTimestamp();
     const end = await track.getDurationFromMetadata();
+    if (mapOnly && end !== null && end - first > TRACK_ENERGY_MAX_SECONDS) return;
     const channels = await track.getNumberOfChannels();
     const ring = Array.from({ length: channels }, () => new Float32Array(windowSize));
     const mono = new Float32Array(20 * analysisRate);
@@ -58,6 +70,7 @@ export async function decodeMixTrack(url: string): Promise<MixTrackAnalysis | un
         const ratio = sample.sampleRate / analysisRate;
         if (Math.abs(sample.timestamp - first - offset / analysisRate) > 0.1) return;
         const limit = Math.round(offset + frames / ratio);
+        if (mapOnly && limit > TRACK_ENERGY_MAX_SECONDS * analysisRate) return;
         while (count < limit) {
           const a = Math.min(frames - 1, Math.max(0, Math.round((count - offset) * ratio)));
           const b = Math.min(frames, Math.max(a + 1, Math.round((count + 1 - offset) * ratio)));
@@ -99,6 +112,9 @@ export async function decodeMixTrack(url: string): Promise<MixTrackAnalysis | un
     }
     return {
       profile: buildTrackProfile(features),
+      ...(duration <= TRACK_ENERGY_MAX_SECONDS
+        ? { energy: buildTrackEnergy(features, duration) }
+        : {}),
       head: head && { ...head, duration },
       tail: measure("tail"),
     };

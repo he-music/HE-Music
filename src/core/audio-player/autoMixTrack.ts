@@ -9,6 +9,30 @@ const FPS = 50;
 const FRAME = 12000 / FPS;
 const BANDS = 3;
 
+export const TRACK_ENERGY_MAX_SECONDS = 30 * 60;
+
+export interface TrackEnergy {
+  readonly durationMs: number;
+  readonly power: readonly number[];
+}
+
+/** 将分析 Worker 已有的三段功率包络压缩为等时间窗，不保存音频采样。 */
+export function buildTrackEnergy(features: Float32Array, duration: number): TrackEnergy {
+  const frames = Math.floor(features.length / BANDS);
+  const bins = Math.min(256, Math.ceil(frames / 10));
+  const power = Array.from({ length: bins }, (_, i) => {
+    const start = Math.floor((i * frames) / bins);
+    const end = Math.floor(((i + 1) * frames) / bins);
+    let sum = 0;
+    for (let frame = start; frame < end; frame++) {
+      const index = frame * BANDS;
+      sum += features[index] + features[index + 1] + features[index + 2];
+    }
+    return sum / (end - start);
+  });
+  return { durationMs: duration * 1000, power };
+}
+
 // 12 kHz 单声道。每帧按 4、24 个采样做两级均值分解，均值与残差的功率之和
 // 等于原始功率。只保留三个尺度的包络，不把整曲 PCM 或频谱留在内存里。
 export function measureTrackChunk(samples: Float32Array): Float32Array {
