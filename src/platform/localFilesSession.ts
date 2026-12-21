@@ -3,6 +3,11 @@ import { isEqual } from "lodash-es";
 import type { FileScanAccess, FilesSession } from "./filesSession";
 import type { ScanEntry, ScanIssue } from "./mygo.bindings";
 import { cueTrackID } from "./cueTracks";
+import {
+  deduplicateLibraryEntries,
+  libraryDigestCandidates,
+  libraryDigestKey,
+} from "./libraryDuplicates";
 
 interface DirectoryScanIssue extends ScanIssue {
   grantToken: string;
@@ -40,6 +45,7 @@ export function nativeLocalEntry(songID: string): ScanEntry | undefined {
 /** Transient scan results only: file capabilities never enter persisted song data. */
 export class LocalFilesSession {
   private readonly results = shallowRef<readonly ScanEntry[]>([]);
+  private readonly libraryDigests = shallowRef<ReadonlyMap<string, string>>(new Map());
   private readonly downloaded = new Map<string, ScanEntry>();
   private readonly scanIssues = shallowRef<readonly DirectoryScanIssue[]>([]);
   private readonly scanPhase = shallowRef<ScanPhase>("idle");
@@ -155,6 +161,7 @@ export class LocalFilesSession {
     this.cancel();
     this.stop();
     this.results.value = [];
+    this.libraryDigests.value = new Map();
     this.downloaded.clear();
     this.scanIssues.value = [];
   }
@@ -259,6 +266,29 @@ export class LocalFilesSession {
     this.results.value = inserted ? result : [...result, ...next];
   }
 
+  /** Keep every file reference; only the local library presentation hides copies. */
+  uniqueLibraryEntries(entries: readonly ScanEntry[]): readonly ScanEntry[] {
+    return deduplicateLibraryEntries(entries, this.libraryDigests.value);
+  }
+
+  private async refreshLibraryDigests(
+    session: FilesSession,
+    current: () => boolean,
+  ): Promise<void> {
+    const previous = this.libraryDigests.value;
+    const next = new Map<string, string>();
+    for (const entry of libraryDigestCandidates(this.results.value)) {
+      const key = libraryDigestKey(entry);
+      const digest =
+        next.get(key) ??
+        previous.get(key) ??
+        (await session.readLibraryDigest(entry.ref).catch(() => undefined));
+      if (!current()) return;
+      if (digest) next.set(key, digest);
+    }
+    if (!isEqual(previous, next)) this.libraryDigests.value = next;
+  }
+
   async scan(tokens?: ReadonlySet<string>, preserveUnchanged = false): Promise<void> {
     if (this.disposed) return;
     this.cancel();
@@ -347,6 +377,8 @@ export class LocalFilesSession {
         if (this.operation?.id === operationID) this.operation = undefined;
       }
     }
+    if (current() && session.canReadLibraryDigest)
+      await this.refreshLibraryDigests(session, current);
     if (current()) {
       this.scanPhase.value = failed ? "failed" : partial ? "partial" : "complete";
       this.abort = undefined;

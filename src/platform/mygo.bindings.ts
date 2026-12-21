@@ -849,6 +849,8 @@ export const NativeFiles = {
   forgetSavedDirectory: bind<[number, string], void>("NativeFiles.ForgetSavedDirectory", (epoch: number, displayPath: string) => [epoch, displayPath]),
   importSettings: bind<[number], SettingsImportResult>("NativeFiles.ImportSettings", (epoch: number) => [epoch]),
   readDownloadState: bind<[number, string], DownloadState>("NativeFiles.ReadDownloadState", (epoch: number, id: string) => [epoch, id]),
+  /** ReadLibraryDigest computes a scan entry's SHA-256 without parsing its tags. */
+  readLibraryDigest: bind<[number, LocalFileRef], string>("NativeFiles.ReadLibraryDigest", (epoch: number, ref: LocalFileRef) => [epoch, ref]),
   readMetadata: bind<[number, LocalFileRef], MetadataResult>("NativeFiles.ReadMetadata", (epoch: number, ref: LocalFileRef) => [epoch, ref]),
   /**
    * ReadScanPage consumes at most scanPageSize queued events. Empty, non-final

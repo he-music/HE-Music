@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"io"
 	"log"
@@ -80,6 +82,53 @@ var fileScans = struct {
 	sync.Mutex
 	jobs map[string]*fileScan
 }{jobs: make(map[string]*fileScan)}
+
+// ReadLibraryDigest computes a scan entry's SHA-256 without parsing its tags.
+func (f *NativeFiles) ReadLibraryDigest(ctx context.Context, epoch uint64, ref LocalFileRef) (string, error) {
+	return f.state.readLibraryDigest(ctx, epoch, ref)
+}
+
+func (s *nativeFilesState) readLibraryDigest(ctx context.Context, epoch uint64, ref LocalFileRef) (string, error) {
+	lease, err := s.acquireDirectory(ctx, epoch, ref.GrantToken)
+	if err != nil {
+		return "", err
+	}
+	defer lease.Release()
+	file, err := s.resolveLocalFile(lease, ref)
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
+	before, err := file.Stat()
+	if err != nil {
+		return "", err
+	}
+	hash := sha256.New()
+	reader := io.NewSectionReader(contextReaderAt{lease.Context(), file}, 0, before.Size())
+	n, err := io.Copy(hash, reader)
+	if err != nil {
+		return "", err
+	}
+	if n != before.Size() {
+		return "", errFilesChanged
+	}
+	current, err := s.resolveLocalFile(lease, ref)
+	if err != nil {
+		return "", err
+	}
+	defer current.Close()
+	after, err := current.Stat()
+	if err != nil {
+		return "", err
+	}
+	if !sameLocalFileInfo(before, after) {
+		return "", errFilesChanged
+	}
+	if err := lease.Context().Err(); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(hash.Sum(nil)), nil
+}
 
 // StartScan starts a read-only job. An empty cursor requests its first page.
 func (f *NativeFiles) StartScan(ctx context.Context, epoch uint64, grantToken string) (ScanOperation, error) {

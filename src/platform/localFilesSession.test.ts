@@ -50,7 +50,7 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-async function fixture() {
+async function fixture(readLibraryDigest?: PlatformFiles["readLibraryDigest"]) {
   const provider: PlatformFiles = {
     begin: vi.fn(async () => ({ epoch: 7 })),
     chooseDirectory: vi.fn<PlatformFiles["chooseDirectory"]>(async () => ({
@@ -67,6 +67,7 @@ async function fixture() {
     startScan: vi.fn(async () => ({ operationId: "job" })),
     readScanPage: vi.fn(async () => page()),
     cancelFileOperation: vi.fn(async () => {}),
+    readLibraryDigest,
   };
   const shell = new FilesSession(provider);
   await shell.start();
@@ -85,6 +86,54 @@ async function flush() {
 }
 
 describe("LocalFilesSession", () => {
+  it("hashes only same-size candidates and hides copies without dropping their references", async () => {
+    const readDigest = vi.fn<NonNullable<PlatformFiles["readLibraryDigest"]>>(
+      async (_epoch, ref) => {
+        if (ref.fileId === "unreadable") throw new Error("gone");
+        return ref.fileId === "distinct" ? "other-digest" : "same-digest";
+      },
+    );
+    const f = await fixture(readDigest);
+    const original = entry();
+    const makeEntry = (fileId: string, relativePath: string): ScanEntry => ({
+      ...entry(),
+      ref: { ...original.ref, fileId, relativePath },
+      relativePath,
+    });
+    const copy = makeEntry("copy", "Music/Media/song.mp3");
+    const distinct = makeEntry("distinct", "distinct.mp3");
+    const unreadable = makeEntry("unreadable", "unreadable.mp3");
+    const cue = makeEntry("cue", "cue.mp3");
+    cue.cue = { tracks: [{ number: 1, startFrame: 0 }] };
+    const unique = { ...makeEntry("unique", "unique.mp3"), size: 20 };
+    vi.mocked(f.provider.readScanPage)?.mockResolvedValue(
+      page([copy, original, distinct, cue, unreadable, unique]),
+    );
+
+    await f.local.scan();
+    expect(readDigest.mock.calls.map(([, ref]) => ref.fileId)).toEqual([
+      "copy",
+      "file",
+      "distinct",
+      "cue",
+      "unreadable",
+    ]);
+    expect(f.local.entries.value).toHaveLength(6);
+    expect(f.local.uniqueLibraryEntries(f.local.entries.value)).toEqual([
+      original,
+      distinct,
+      cue,
+      unreadable,
+      unique,
+    ]);
+    expect(f.local.uniqueLibraryEntries([copy, unique])).toEqual([copy, unique]);
+    expect(nativeLocalEntry(localSongID(copy))).toEqual(copy);
+
+    readDigest.mockClear();
+    await f.local.scan();
+    expect(readDigest).toHaveBeenCalledExactlyOnceWith(7, unreadable.ref);
+  });
+
   it("lists each CUE track but resolves it and the original song ID to the same current file", async () => {
     const f = await fixture();
     const file = entry();

@@ -332,6 +332,18 @@ export class FilesSession {
     };
   }
 
+  get canReadLibraryDigest(): boolean {
+    return !!this.provider.readLibraryDigest;
+  }
+
+  async readLibraryDigest(ref: LocalFileRef): Promise<string | undefined> {
+    const grant = this.captureGrant(ref.grantToken);
+    const { readLibraryDigest } = this.provider;
+    if (!grant?.current() || !readLibraryDigest) return;
+    const digest = await readLibraryDigest(grant.epoch, ref);
+    return grant.current() ? digest : undefined;
+  }
+
   metadataAccess(ref: LocalFileRef): FileMetadataAccess | undefined {
     const captured = { ...ref };
     const grant = this.captureGrant(captured.grantToken);

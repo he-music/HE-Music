@@ -120,6 +120,30 @@ func scanTestWrite(t *testing.T, path string, data []byte) {
 	}
 }
 
+func TestReadLibraryDigestUsesCurrentScanReference(t *testing.T) {
+	actor, ctx, epoch, token, path := scanTestGrant(t)
+	file := filepath.Join(path, "song.mp3")
+	scanTestWrite(t, file, []byte("abc"))
+	entries, issues := scanTestDrain(t, scanTestJob(t, actor.state, ctx, epoch, token))
+	if len(entries) != 1 || len(issues) != 0 {
+		t.Fatalf("scan returned %d entries and issues %+v", len(entries), issues)
+	}
+	ref := entries[0].Ref
+	got, err := actor.state.readLibraryDigest(ctx, epoch, ref)
+	if err != nil || got != "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" {
+		t.Fatalf("library SHA-256 = %q, %v", got, err)
+	}
+	forged := ref
+	forged.Version += "invalid"
+	if _, err := actor.state.readLibraryDigest(ctx, epoch, forged); !errors.Is(err, errFilesChanged) {
+		t.Fatalf("forged reference: %v", err)
+	}
+	scanTestWrite(t, file, []byte("new contents"))
+	if _, err := actor.state.readLibraryDigest(ctx, epoch, ref); !errors.Is(err, errFilesChanged) {
+		t.Fatalf("changed file: %v", err)
+	}
+}
+
 func TestScanPagesEntriesAndCursor(t *testing.T) {
 	actor, ctx, epoch, token, path := scanTestGrant(t)
 	for n := range scanQueueSize + 10 {

@@ -224,6 +224,12 @@ afterEach(async () => {
 
 it("the real local library template manages grants, scans transient rows and clears them on revoke", async () => {
   vi.useFakeTimers();
+  const copy: ScanEntry = {
+    ...entry,
+    ref: { ...entry.ref, fileId: "copy", relativePath: "Nested/copy.mp3" },
+    relativePath: "Nested/copy.mp3",
+    filename: "copy.mp3",
+  };
   const provider: PlatformFiles = {
     begin: vi.fn(async () => ({ epoch: 1 })),
     chooseDirectory: vi.fn<PlatformFiles["chooseDirectory"]>(async () => ({
@@ -244,12 +250,13 @@ it("the real local library template manages grants, scans transient rows and cle
     startScan: vi.fn(async () => ({ operationId: "job" })),
     readScanPage: vi.fn(async () => ({
       operationId: "job",
-      entries: [entry],
+      entries: [copy, entry],
       issues: [],
       nextCursor: "1",
       done: true,
     })),
     cancelFileOperation: vi.fn(async () => {}),
+    readLibraryDigest: vi.fn(async (_epoch, ref) => (ref.fileId === "other" ? "other" : "same")),
     readMetadata: vi.fn(),
     saveMetadata: vi.fn(),
     cancelMetadata: vi.fn(),
@@ -284,6 +291,7 @@ it("the real local library template manages grants, scans transient rows and cle
       duration: 42,
     },
   ]);
+  expect(localFilesSession.value?.entries.value).toHaveLength(2);
   expect(JSON.stringify(table?.props.data)).not.toContain("grantToken");
   expect(table?.props.hiddenCover).toBe(false);
   expect(table?.props.hiddenSize).toBe(false);

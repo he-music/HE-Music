@@ -18,6 +18,7 @@ export interface PlatformFiles {
   startScan?: FileMethods["startScan"];
   readScanPage?: FileMethods["readScanPage"];
   cancelFileOperation?: FileMethods["cancelFileOperation"];
+  readLibraryDigest?: FileMethods["readLibraryDigest"];
   readMetadata?: FileMethods["readMetadata"];
   saveMetadata?: FileMethods["saveMetadata"];
   revealLocalFile?: FileMethods["revealLocalFile"];

@@ -172,7 +172,8 @@ const entries = computed(() => {
   );
   return session.value?.entries.value.filter((entry) => tokens.has(entry.ref.grantToken)) ?? [];
 });
-const allSongs = createLibrarySongRows(entries);
+const uniqueEntries = computed(() => session.value?.uniqueLibraryEntries(entries.value) ?? []);
+const allSongs = createLibrarySongRows(uniqueEntries);
 const searchData = useSongSearch(allSongs, query);
 const listData = computed(() => (query.value.trim() ? searchData.value : allSongs.value));
 const selectedKey = shallowRef<string>();
