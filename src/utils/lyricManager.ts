@@ -11,33 +11,38 @@ import { readLocalLyrics, type LocalLyricSource } from "@/platform/localResource
 import { droppedAudioURL } from "@/platform/droppedAudio";
 import type { ScanEntry } from "@/platform/mygo.bindings";
 import type { LyricInfo } from "@/types/main.hemusic";
-import { manualLyricKey } from "./manualLyricRecord";
+import { manualLyricKeys, type ManualLyricKeys } from "./manualLyricRecord";
 import { manualLyrics } from "./manualLyrics";
 
 class LyricManager {
   private lyricRequest = 0;
   private pendingManualWrite = Promise.resolve();
 
-  private writeManual(operation: () => Promise<void>) {
+  private writeManual<T>(operation: () => Promise<T>) {
     const result = this.pendingManualWrite.then(operation);
-    this.pendingManualWrite = result.catch(() => {});
+    this.pendingManualWrite = result.then(
+      () => {},
+      () => {},
+    );
     return result;
   }
 
-  public async saveManualLyric(key: string, lyric: LyricInfo) {
+  public async saveManualLyric({ key, legacyKey }: ManualLyricKeys, lyric: LyricInfo) {
     if (!hasLyricText(parseSongLyric(lyric))) throw new Error("歌词没有可用内容");
     const status = useStatusStore();
     await this.writeManual(async () => {
-      await manualLyrics.save(key, lyric);
+      await manualLyrics.save(key, lyric, legacyKey);
       delete status.manualLyricOffsets[key];
+      if (legacyKey) delete status.manualLyricOffsets[legacyKey];
     });
   }
 
-  public restoreDefaultLyric(key: string) {
+  public restoreDefaultLyric({ key, legacyKey }: ManualLyricKeys) {
     const status = useStatusStore();
     return this.writeManual(async () => {
-      await manualLyrics.remove(key);
+      await manualLyrics.remove(key, legacyKey);
       delete status.manualLyricOffsets[key];
+      if (legacyKey) delete status.manualLyricOffsets[legacyKey];
     });
   }
 
@@ -76,8 +81,8 @@ class LyricManager {
     entry: ScanEntry | undefined,
     signal: AbortSignal,
   ) {
-    const key = manualLyricKey({ id, platform, path });
-    const manual = key ? await this.readManualLyric(key) : undefined;
+    const keys = manualLyricKeys({ id, platform, path });
+    const manual = keys ? await this.readManualLyric(keys) : undefined;
     if (signal.aborted || manual) return manual;
     if (!path && !entry)
       return parseSongLyric(await songLyric(id, platform, { signal, skipErrorMessage: true }));
@@ -94,7 +99,10 @@ class LyricManager {
     return parseSongLyric(await songLyric(id, platform));
   }
 
-  private async readManualLyric(key: string): Promise<SongLyric | undefined> {
+  private async readManualLyric({
+    key,
+    legacyKey,
+  }: ManualLyricKeys): Promise<SongLyric | undefined> {
     try {
       let writes: Promise<void>;
       let saved: LyricInfo | null;
@@ -102,6 +110,16 @@ class LyricManager {
         writes = this.pendingManualWrite;
         await writes;
         saved = await manualLyrics.get(key);
+        if (
+          !saved &&
+          legacyKey &&
+          (await manualLyrics.get(legacyKey)) &&
+          writes === this.pendingManualWrite
+        ) {
+          const migration = this.migrateManualLyric(key, legacyKey);
+          writes = this.pendingManualWrite;
+          saved = await migration;
+        }
       } while (writes !== this.pendingManualWrite);
       if (!saved) return;
       const data = parseSongLyric(saved);
@@ -110,6 +128,26 @@ class LyricManager {
       // 此浏览器的存储不可用时，仍可正常加载默认歌词。
       return undefined;
     }
+  }
+
+  private migrateManualLyric(key: string, legacyKey: string): Promise<LyricInfo | null> {
+    return this.writeManual(async () => {
+      // 排队期间可能已保存新歌词或恢复默认歌词，必须在写入队列内再读一次。
+      const current = await manualLyrics.get(key);
+      if (current) return current;
+      const legacy = await manualLyrics.get(legacyKey);
+      if (!legacy || !hasLyricText(parseSongLyric(legacy))) return null;
+
+      const offsets = useStatusStore().manualLyricOffsets;
+      const offset = offsets[legacyKey];
+      if (offset !== undefined && offsets[key] === undefined) offsets[key] = offset;
+      try {
+        if (await manualLyrics.save(key, legacy, legacyKey)) delete offsets[legacyKey];
+      } catch {
+        // 写入失败时继续使用旧歌词，并保留可供下次重试的旧记录。
+      }
+      return legacy;
+    });
   }
   /**
    * 处理本地歌词
@@ -267,12 +305,12 @@ class LyricManager {
       musicStore.playSong.id === id &&
       musicStore.playSong.platform === platform &&
       (!isSourceCurrent || isSourceCurrent());
-    const manualKey = manualLyricKey({ id, platform, path });
+    const manualKeys = manualLyricKeys({ id, platform, path });
     const isLocal = Boolean(path || downloadedEntry);
     try {
       // 歌词加载状态
       if (showLoading) statusStore.lyricLoading = true;
-      const manualData = manualKey ? await this.readManualLyric(manualKey) : undefined;
+      const manualData = manualKeys ? await this.readManualLyric(manualKeys) : undefined;
       if (!isCurrent()) return;
       let lyricData: SongLyric;
       if (manualData) {
@@ -295,7 +333,7 @@ class LyricManager {
           ? settingStore.enableLocalLyricsExclude
           : settingStore.enableOnlineLyricsExclude;
       if (exclude) lyricData = this.handleLyricExclude(lyricData);
-      statusStore.manualLyricTarget = manualData ? manualKey : null;
+      statusStore.manualLyricTarget = manualData ? (manualKeys?.key ?? null) : null;
       this.setFinalLyric(lyricData);
       statusStore.lyricIndex = this.calculateLyricIndex(statusStore.currentTime);
     } catch (error) {

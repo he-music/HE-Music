@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-func TestSHA256MatchesSourceAndPreservesOffset(t *testing.T) {
+func TestSHA256PreservesOffset(t *testing.T) {
 	file, err := os.CreateTemp(t.TempDir(), "baseline")
 	if err != nil {
 		t.Fatal(err)
@@ -28,17 +28,9 @@ func TestSHA256MatchesSourceAndPreservesOffset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	both, err := Source(t.Context(), file)
-	if err != nil {
-		t.Fatal(err)
-	}
 	expected := sha256.Sum256(data)
-	if baseline != hex.EncodeToString(expected[:]) || baseline != both.SHA256 || len(both.MD5) != 32 {
-		t.Fatalf("baseline=%s both=%+v", baseline, both)
-	}
-	only, err := source(t.Context(), file, false)
-	if err != nil || only.MD5 != "" || only.SHA256 != baseline {
-		t.Fatalf("unexpected optional digest: %+v %v", only, err)
+	if baseline != hex.EncodeToString(expected[:]) {
+		t.Fatalf("baseline=%s, want %x", baseline, expected)
 	}
 	if offset, err := file.Seek(0, io.SeekCurrent); err != nil || offset != 7 {
 		t.Fatalf("file offset changed: %d %v", offset, err)

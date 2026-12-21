@@ -171,10 +171,10 @@
                   <template #suffix><n-text depth="3">bit</n-text></template>
                 </n-input-number>
               </n-form-item-gi>
-              <n-form-item-gi :span="24" label="MD5">
+              <n-form-item-gi :span="24" label="SHA-256">
                 <n-input-group>
-                  <n-input :value="baselineMD5" disabled />
-                  <n-button type="primary" ghost @click="copyData(baselineMD5)">
+                  <n-input :value="baselineSha256" disabled />
+                  <n-button type="primary" ghost @click="copyData(baselineSha256)">
                     <template #icon><SvgIcon name="Copy" /></template>
                   </n-button>
                 </n-input-group>
@@ -272,7 +272,6 @@ const platformOptions = computed(() =>
     .filter((platform) => platform.status === 1)
     .map((platform) => ({ label: platform.shortname, value: platform.id })),
 );
-const baselineMD5 = ref("");
 const matching = ref(false);
 let matchScope: LocalMetadataMatch | undefined;
 const loaded = ref(false);
@@ -438,7 +437,6 @@ async function chooseMatch(candidate: MetadataMatchCandidate): Promise<void> {
 }
 async function load(): Promise<void> {
   cancelMatch();
-  baselineMD5.value = "";
   const generation = ++viewGeneration.value;
   finalResultPresented = false;
   fileGeneration.value++;
@@ -462,7 +460,6 @@ async function load(): Promise<void> {
       return;
     }
     applyInfo(result.info, result.sha256);
-    baselineMD5.value = result.md5 ?? "";
     error.value = result.code === "read_ref_conflict" ? t("local_metadata.ref_conflict") : "";
     loaded.value = true;
   } catch {
@@ -539,7 +536,6 @@ function presentResult(result: MetadataSessionResult, final = false): void {
     return;
   }
   cancelMatch();
-  baselineMD5.value = "";
   viewGeneration.value++;
   fileGeneration.value++;
   busy.value = false;

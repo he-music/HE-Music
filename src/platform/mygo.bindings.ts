@@ -378,8 +378,6 @@ export interface MetadataResult {
   ref?: LocalFileRef;
   info?: Info;
   sha256?: string;
-  /** MD5 is only the legacy online-match key, never an authorization baseline. */
-  md5?: string;
   residualNames?: string[];
   recoveryName?: string;
   committed: boolean;

@@ -90,7 +90,7 @@ import type { SongLyric } from "@/types/lyric";
 import { secondsToTime } from "@/utils/time";
 import { hasLyricText, parseSongLyric } from "@/utils/lyric";
 import lyricManager from "@/utils/lyricManager";
-import { manualLyricKey } from "@/utils/manualLyricRecord";
+import { manualLyricKey, manualLyricKeys } from "@/utils/manualLyricRecord";
 import { usePlayer } from "@/utils/player";
 import LyricTimingPreview from "./LyricTimingPreview.vue";
 
@@ -98,7 +98,8 @@ const { target, onClose } = defineProps<{ target: SongInfo; onClose: () => void 
 const { t } = useI18n();
 const music = useMusicStore();
 const player = usePlayer();
-const targetKey = manualLyricKey(target);
+const targetKeys = manualLyricKeys(target);
+const targetKey = targetKeys?.key;
 const currentKey = computed(() => manualLyricKey(music.playSong));
 const platforms = useLyricSearchPlatforms();
 const platformOptions = computed(() =>
@@ -256,7 +257,7 @@ async function apply() {
   const lyric = selectedLyric.value?.raw;
   if (
     !lyric ||
-    !targetKey ||
+    !targetKeys ||
     currentKey.value !== targetKey ||
     closed ||
     saving.value ||
@@ -265,7 +266,7 @@ async function apply() {
     return;
   saving.value = true;
   try {
-    await lyricManager.saveManualLyric(targetKey, lyric);
+    await lyricManager.saveManualLyric(targetKeys, lyric);
     if (currentKey.value === targetKey) await player.reloadTrackLyrics();
     if (closed) return;
     window.$message.success(t("lyricSearch.applied"));

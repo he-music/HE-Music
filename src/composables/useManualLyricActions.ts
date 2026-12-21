@@ -1,7 +1,7 @@
 import { computed, ref } from "vue";
 import { useMusicStore, usePlatformStore, useStatusStore } from "@/stores";
 import { FeatureSupportFlag } from "@/api/platform";
-import { manualLyricKey } from "@/utils/manualLyricRecord";
+import { manualLyricKeys } from "@/utils/manualLyricRecord";
 import { openLyricSearch } from "@/utils/modal";
 import lyricManager from "@/utils/lyricManager";
 import { usePlayer } from "@/utils/player";
@@ -23,7 +23,8 @@ export function useManualLyricActions() {
   const music = useMusicStore();
   const status = useStatusStore();
   const platforms = useLyricSearchPlatforms();
-  const key = computed(() => manualLyricKey(music.playSong));
+  const keys = computed(() => manualLyricKeys(music.playSong));
+  const key = computed(() => keys.value?.key);
   const canSearch = computed(() => !!key.value && platforms.value.length > 0);
   const hasManual = computed(() => !!key.value && status.manualLyricTarget === key.value);
   const restoring = ref(false);
@@ -33,12 +34,12 @@ export function useManualLyricActions() {
   };
 
   const restore = async () => {
-    const target = key.value;
+    const target = keys.value;
     if (!target || !hasManual.value || restoring.value) return;
     restoring.value = true;
     try {
       await lyricManager.restoreDefaultLyric(target);
-      if (target === key.value) await usePlayer().reloadTrackLyrics();
+      if (target.key === key.value) await usePlayer().reloadTrackLyrics();
     } catch {
       window.$message.error(t("lyricSearch.restoreFailed"));
     } finally {

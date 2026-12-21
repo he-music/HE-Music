@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { manualLyricKey } from "@/utils/manualLyricRecord";
+import { manualLyricKeys } from "@/utils/manualLyricRecord";
 import { parseApplicationBackup } from "./applicationBackup";
 import { encodeApplicationValue } from "./applicationStorage";
 
@@ -22,15 +22,18 @@ it("保留在线和本地歌曲的手动歌词来源及原始内容，拒绝无�
       records: [{ ...record, key }],
     });
   expect(parseApplicationBackup(wrap(record.key)).records).toEqual([record]);
-  const localKey = manualLyricKey({
+  const keys = manualLyricKeys({
     platform: "local",
     id: "mygo-local:path:" + "目录/".repeat(400) + "song.flac",
     path: "song.flac",
   });
-  if (!localKey) throw new Error("本地歌曲缺少手动歌词键");
-  expect(localKey.length).toBeLessThan(1024);
-  expect(parseApplicationBackup(wrap(localKey)).records).toEqual([{ ...record, key: localKey }]);
+  if (!keys?.legacyKey) throw new Error("本地歌曲缺少手动歌词键");
+  for (const key of [keys.key, keys.legacyKey]) {
+    expect(key.length).toBeLessThan(1024);
+    expect(parseApplicationBackup(wrap(key)).records).toEqual([{ ...record, key }]);
+  }
   expect(() => parseApplicationBackup(wrap(JSON.stringify(["local", "song"])))).toThrow();
+  expect(() => parseApplicationBackup(wrap(JSON.stringify(["local", "sha256:123"])))).toThrow();
   expect(() => parseApplicationBackup(wrap(JSON.stringify(["qq", ""])))).toThrow();
 });
 

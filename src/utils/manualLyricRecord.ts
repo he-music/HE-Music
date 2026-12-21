@@ -1,14 +1,29 @@
 import type { LyricInfo, SongInfo } from "@/types/main.hemusic";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex } from "@noble/hashes/utils.js";
 import md5 from "md5";
 
-export function manualLyricKey({
-  platform,
-  id,
-  path,
-}: Pick<SongInfo, "id" | "platform" | "path">): string | null {
+type ManualLyricSong = Pick<SongInfo, "id" | "platform" | "path">;
+export interface ManualLyricKeys {
+  key: string;
+  legacyKey?: string;
+}
+
+const encoder = new TextEncoder();
+
+export function manualLyricKey({ platform, id, path }: ManualLyricSong): string | null {
   if (!id || !platform || (platform === "local" ? !path : !!path)) return null;
   // 本地曲目 ID 可能包含很长的目录路径，原样存入会超出桌面存储键的上限。
-  return JSON.stringify([platform, platform === "local" ? md5(id) : id]);
+  const value = platform === "local" ? `sha256:${bytesToHex(sha256(encoder.encode(id)))}` : id;
+  return JSON.stringify([platform, value]);
+}
+
+export function manualLyricKeys(song: ManualLyricSong): ManualLyricKeys | null {
+  const key = manualLyricKey(song);
+  if (!key) return null;
+  return song.platform === "local"
+    ? { key, legacyKey: JSON.stringify(["local", md5(song.id)]) }
+    : { key };
 }
 
 export function isManualLyricKey(key: string): boolean {
@@ -25,7 +40,8 @@ export function isManualLyricKey(key: string): boolean {
       return false;
     }
     return (
-      (value[0] !== "local" || /^[0-9a-f]{32}$/.test(value[1])) && key === JSON.stringify(value)
+      (value[0] !== "local" || /^(?:[0-9a-f]{32}|sha256:[0-9a-f]{64})$/.test(value[1])) &&
+      key === JSON.stringify(value)
     );
   } catch {
     return false;

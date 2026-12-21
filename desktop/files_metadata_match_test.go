@@ -4,7 +4,6 @@ package main
 
 import (
 	"context"
-	"crypto/md5"
 	"crypto/sha256"
 	"encoding/hex"
 	"os"
@@ -25,8 +24,8 @@ func TestMetadataMatchReadDigestAndAuthority(t *testing.T) {
 	}
 	f, ctx, epoch, ref := metadataTestService(t, dir)
 	result := f.ReadMetadata(ctx, epoch, ref)
-	sha, match := sha256.Sum256(data), md5.Sum(data)
-	if result.Code != "ok" || result.MD5 != hex.EncodeToString(match[:]) || result.SHA256 != hex.EncodeToString(sha[:]) || result.Ref == nil || *result.Ref != ref || result.Info == nil {
+	sha := sha256.Sum256(data)
+	if result.Code != "ok" || result.SHA256 != hex.EncodeToString(sha[:]) || result.Ref == nil || *result.Ref != ref || result.Info == nil {
 		t.Fatalf("bad native digest result: %+v", result)
 	}
 	checks := []struct {
@@ -65,7 +64,7 @@ func TestMetadataMatchReadDigestAndAuthority(t *testing.T) {
 	for _, check := range checks {
 		t.Run(check.name, func(t *testing.T) {
 			got := f.ReadMetadata(check.ctx, check.epoch, check.ref)
-			if got.Code == "ok" || got.MD5 != "" || got.SHA256 != "" || got.Info != nil {
+			if got.Code == "ok" || got.SHA256 != "" || got.Info != nil {
 				t.Fatalf("authority failure leaked metadata: %+v", got)
 			}
 		})
@@ -77,7 +76,7 @@ func TestMetadataMatchReadDigestAndAuthority(t *testing.T) {
 	if err := os.Rename(replacement, file); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.ReadMetadata(ctx, epoch, ref); got.Code != "conflict" || got.MD5 != "" {
+	if got := f.ReadMetadata(ctx, epoch, ref); got.Code != "conflict" || got.SHA256 != "" {
 		t.Fatalf("replacement accepted: %+v", got)
 	}
 }
@@ -104,7 +103,7 @@ func TestMetadataMatchReadRevocationDiscardsPendingDigest(t *testing.T) {
 	close(resume)
 	select {
 	case got := <-done:
-		if got.Code == "ok" || got.MD5 != "" || got.SHA256 != "" || got.Info != nil {
+		if got.Code == "ok" || got.SHA256 != "" || got.Info != nil {
 			t.Fatalf("revocation leaked metadata: %+v", got)
 		}
 	case <-time.After(3 * time.Second):

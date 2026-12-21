@@ -5,7 +5,7 @@ import { useStatusStore } from "@/stores/status";
 import { localEntry } from "@/test/fixtures/localMedia";
 import type { ScanEntry } from "@/platform/mygo.bindings";
 import type { SongInfo } from "@/types/main.hemusic";
-import { manualLyricKey } from "./manualLyricRecord";
+import { manualLyricKey, manualLyricKeys } from "./manualLyricRecord";
 import { manualLyrics } from "./manualLyrics";
 import lyricManager from "./lyricManager";
 
@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => {
   return {
     database: new Map<string, unknown>(),
     save: vi.fn(),
+    remove: vi.fn(),
     online: vi.fn(),
     local: vi.fn(),
     entries: [] as ScanEntry[],
@@ -40,7 +41,10 @@ vi.mock("@/platform/applicationStorage", () => ({
       await mocks.save();
       mocks.database.set(key, structuredClone(value));
     },
-    removeItem: async (key: string) => mocks.database.delete(key),
+    removeItem: async (key: string) => {
+      await mocks.remove(key);
+      mocks.database.delete(key);
+    },
     clear: async () => mocks.database.clear(),
     keys: async () => [...mocks.database.keys()],
   }),
@@ -73,6 +77,7 @@ vi.mock("@/platform/localFilesSession", () => ({ nativeLocalEntry: () => mocks.e
 vi.mock("@/platform/localResource", () => ({ readLocalLyrics: mocks.local }));
 
 const key = JSON.stringify(["netease", "shared-id"]);
+const onlineKeys = { key };
 const manual = {
   platform: "kugou",
   id: "candidate-id",
@@ -85,6 +90,23 @@ const load = (download?: ScanEntry) =>
 const lyricText = (index = 0) =>
   mocks.lyrics.lrcData[index]?.words.map((word) => word.word).join("");
 
+function legacyLocalSong() {
+  mocks.song.platform = "local";
+  mocks.song.id = "本地歌曲共享 ID";
+  mocks.song.path = mocks.entries[0].relativePath;
+  mocks.local.mockResolvedValue("[00:00.00]内嵌歌词");
+  const keys = manualLyricKeys(mocks.song);
+  const legacyKey = '["local","4a3b42971a19b739d5b350fc63561193"]';
+  if (!keys?.legacyKey) throw new Error("本地歌曲缺少兼容键");
+  expect(keys.legacyKey).toBe(legacyKey);
+  expect(keys.key).toBe(
+    '["local","sha256:ae4d3aaa381a3abcabceee7ccdbd46de19f233a235d2fd14a7db85e88cd9caf4"]',
+  );
+  mocks.database.set(legacyKey, manual);
+  useStatusStore().manualLyricOffsets[legacyKey] = -0.37;
+  return { key: keys.key, legacyKey };
+}
+
 beforeEach(() => {
   setActivePinia(createPinia());
   mocks.database.clear();
@@ -94,6 +116,7 @@ beforeEach(() => {
   mocks.lyrics = { lrcData: [], yrcData: [] };
   mocks.entries = [localEntry()];
   mocks.save.mockReset();
+  mocks.remove.mockReset();
   mocks.local.mockReset().mockResolvedValue("[00:00.00]下载歌词");
   mocks.online.mockReset().mockResolvedValue({ lyric: "[00:00.00]默认歌词" });
 });
@@ -103,7 +126,7 @@ it("优先读取保存的原始歌词，在暂停位置计算索引，恢复后�
   const song = mocks.song;
   status.setSongOffset(song, 620);
   status.currentTime = 20_100;
-  await lyricManager.saveManualLyric(key, manual);
+  await lyricManager.saveManualLyric(onlineKeys, manual);
   expect(await manualLyrics.get(key)).toEqual(manual);
   await load(mocks.entries[0]);
   expect(mocks.local).not.toHaveBeenCalled();
@@ -117,7 +140,7 @@ it("优先读取保存的原始歌词，在暂停位置计算索引，恢复后�
   });
   status.incSongOffset(song, -500);
   expect(status.getSongOffset(song)).toBe(-500);
-  await lyricManager.restoreDefaultLyric(key);
+  await lyricManager.restoreDefaultLyric(onlineKeys);
   await load(mocks.entries[0]);
   expect(lyricText()).toBe("下载歌词");
   expect(status.lyricIndex).toBe(0);
@@ -128,9 +151,9 @@ it("优先读取保存的原始歌词，在暂停位置计算索引，恢复后�
 });
 
 it("同 ID 不同音乐平台互不影响；配额失败保留旧选择；全清不改默认偏移", async () => {
-  await lyricManager.saveManualLyric(key, manual);
+  await lyricManager.saveManualLyric(onlineKeys, manual);
   mocks.save.mockRejectedValueOnce(new Error("QuotaExceededError"));
-  await expect(lyricManager.saveManualLyric(key, { ...manual, id: "new" })).rejects.toThrow(
+  await expect(lyricManager.saveManualLyric(onlineKeys, { ...manual, id: "new" })).rejects.toThrow(
     "Quota",
   );
   expect(await manualLyrics.get(key)).toEqual(manual);
@@ -150,7 +173,7 @@ it("同 ID 不同音乐平台互不影响；配额失败保留旧选择；全清
 
 it("不会把预览空内容写入，也不为缺少本地路径的曲目生成替换键", async () => {
   await expect(
-    lyricManager.saveManualLyric(key, { ...manual, lyric: "[00:00.00] " }),
+    lyricManager.saveManualLyric(onlineKeys, { ...manual, lyric: "[00:00.00] " }),
   ).rejects.toThrow();
   expect(await manualLyrics.get(key)).toBeNull();
   expect(manualLyricKey({ ...mocks.song, path: "album/song.mp3" })).toBeNull();
@@ -161,13 +184,14 @@ it("为本地歌曲保存独立的歌词选择，切回时仍生效，恢复后�
   mocks.local.mockResolvedValue("[00:00.00]内嵌歌词");
   mocks.song.platform = "local";
   mocks.song.path = mocks.entries[0].relativePath;
-  const localKey = manualLyricKey(mocks.song);
-  if (!localKey) throw new Error("本地歌曲缺少手动歌词键");
+  const localKeys = manualLyricKeys(mocks.song);
+  if (!localKeys) throw new Error("本地歌曲缺少手动歌词键");
+  const { key: localKey } = localKeys;
   const status = useStatusStore();
   status.setSongOffset(mocks.song, 500);
 
-  await lyricManager.saveManualLyric(key, { ...manual, lyric: "[00:00.00]在线手动歌词" });
-  await lyricManager.saveManualLyric(localKey, manual);
+  await lyricManager.saveManualLyric(onlineKeys, { ...manual, lyric: "[00:00.00]在线手动歌词" });
+  await lyricManager.saveManualLyric(localKeys, manual);
   await load();
   expect(lyricText()).toBe("首句");
   expect(status.manualLyricTarget).toBe(localKey);
@@ -187,7 +211,7 @@ it("为本地歌曲保存独立的歌词选择，切回时仍生效，恢复后�
   expect(mocks.local).toHaveBeenCalledTimes(1);
 
   mocks.local.mockClear().mockResolvedValueOnce("").mockResolvedValueOnce("[00:00.00]同名歌词");
-  await lyricManager.restoreDefaultLyric(localKey);
+  await lyricManager.restoreDefaultLyric(localKeys);
   await load();
   expect(status.manualLyricTarget).toBeNull();
   expect(status.getSongOffset(mocks.song)).toBe(500);
@@ -196,6 +220,102 @@ it("为本地歌曲保存独立的歌词选择，切回时仍生效，恢复后�
   expect(mocks.online).not.toHaveBeenCalled();
   expect(await manualLyrics.get(localKey)).toBeNull();
   expect(await manualLyrics.get(key)).toMatchObject({ lyric: "[00:00.00]在线手动歌词" });
+});
+
+it("只迁移实际读取的旧手动歌词，同时保留歌词偏移", async () => {
+  const { key, legacyKey } = legacyLocalSong();
+  const unrelated = JSON.stringify(["local", "0".repeat(32)]);
+  mocks.database.set(unrelated, manual);
+
+  await load();
+  const status = useStatusStore();
+  expect(lyricText()).toBe("首句");
+  expect(status.manualLyricTarget).toBe(key);
+  expect(status.getSongOffset(mocks.song)).toBe(-370);
+  expect(status.manualLyricOffsets).toEqual({ [key]: -0.37 });
+  expect(await manualLyrics.get(key)).toEqual(manual);
+  expect(await manualLyrics.get(legacyKey)).toBeNull();
+  expect(await manualLyrics.get(unrelated)).toEqual(manual);
+
+  await load();
+  expect(mocks.save).toHaveBeenCalledOnce();
+});
+
+it("迁移写入失败时继续使用旧歌词和偏移，下次加载重试", async () => {
+  const { key, legacyKey } = legacyLocalSong();
+  mocks.save.mockRejectedValueOnce(new Error("quota exceeded"));
+
+  await load();
+  const status = useStatusStore();
+  expect(lyricText()).toBe("首句");
+  expect(status.getSongOffset(mocks.song)).toBe(-370);
+  expect(status.manualLyricOffsets[legacyKey]).toBe(-0.37);
+  expect(await manualLyrics.get(legacyKey)).toEqual(manual);
+  expect(await manualLyrics.get(key)).toBeNull();
+  expect(mocks.remove).not.toHaveBeenCalled();
+
+  await load();
+  expect(await manualLyrics.get(key)).toEqual(manual);
+  expect(await manualLyrics.get(legacyKey)).toBeNull();
+  expect(status.manualLyricOffsets).toEqual({ [key]: -0.37 });
+});
+
+it("迁移失败后主动将偏移调回零，重试时不会恢复旧偏移", async () => {
+  const { key, legacyKey } = legacyLocalSong();
+  mocks.save.mockRejectedValueOnce(new Error("quota exceeded"));
+  await load();
+
+  const status = useStatusStore();
+  status.setSongOffset(mocks.song, 0);
+  await load();
+  expect(status.getSongOffset(mocks.song)).toBe(0);
+  expect(status.manualLyricOffsets).toEqual({});
+  expect(await manualLyrics.get(key)).toEqual(manual);
+  expect(await manualLyrics.get(legacyKey)).toBeNull();
+});
+
+it("旧键清理失败时优先读取新键，恢复默认时同时移除两个键", async () => {
+  const keys = legacyLocalSong();
+  mocks.remove.mockRejectedValueOnce(new Error("storage unavailable"));
+  await load();
+  expect(await manualLyrics.get(keys.legacyKey)).toEqual(manual);
+
+  mocks.database.set(keys.key, { ...manual, lyric: "[00:00.00]新歌词" });
+  await load();
+  expect(lyricText()).toBe("新歌词");
+  expect(mocks.save).toHaveBeenCalledOnce();
+
+  await lyricManager.restoreDefaultLyric(keys);
+  await load();
+  expect(lyricText()).toBe("内嵌歌词");
+  expect(await manualLyrics.get(keys.key)).toBeNull();
+  expect(await manualLyrics.get(keys.legacyKey)).toBeNull();
+  expect(useStatusStore().manualLyricOffsets).toEqual({});
+});
+
+it("迁移期间恢复默认不会重新写回旧歌词", async () => {
+  const keys = legacyLocalSong();
+  let releaseWrite = () => {};
+  let startWrite = () => {};
+  const started = new Promise<void>((resolve) => {
+    startWrite = resolve;
+  });
+  mocks.save.mockImplementationOnce(() => {
+    startWrite();
+    return new Promise<void>((resolve) => {
+      releaseWrite = resolve;
+    });
+  });
+
+  const loading = load();
+  await started;
+  const restoring = lyricManager.restoreDefaultLyric(keys);
+  releaseWrite();
+  await Promise.all([loading, restoring]);
+  expect(lyricText()).toBe("内嵌歌词");
+  expect(await manualLyrics.get(keys.key)).toBeNull();
+  expect(await manualLyrics.get(keys.legacyKey)).toBeNull();
+  expect(useStatusStore().manualLyricOffsets).toEqual({});
 });
 
 it("默认在线词晚到时，不能覆盖同一首歌已经换上的歌词", async () => {
@@ -212,7 +332,7 @@ it("默认在线词晚到时，不能覆盖同一首歌已经换上的歌词", a
   });
   const stale = load();
   await requestStarted;
-  await lyricManager.saveManualLyric(key, manual);
+  await lyricManager.saveManualLyric(onlineKeys, manual);
   await load(mocks.entries[0]);
   resolveOriginal({ lyric: "[00:00.00]迟到的默认歌词" });
   await stale;

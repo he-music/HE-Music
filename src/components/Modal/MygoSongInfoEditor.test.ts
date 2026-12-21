@@ -88,7 +88,6 @@ const readResult = {
   committed: true,
   ref: entry.ref,
   sha256: "sha",
-  md5: "a".repeat(32),
   info: entry.metadata,
 };
 
@@ -115,9 +114,10 @@ function mount(
     featureSupportList: () => platforms.options,
     loadPlatforms: vi.fn(async () => {}),
   });
+  const copyData = vi.fn();
   const modules: Record<string, unknown> = {
     vue: Vue,
-    "@/utils/helper": { copyData: vi.fn() },
+    "@/utils/helper": { copyData },
     "@/utils/rules": {
       useFormRule: () => ({ textRule: { required: true, message: "rule.required" } }),
     },
@@ -269,6 +269,7 @@ function mount(
     platforms,
     onClose,
     validate,
+    copyData,
     root,
     all,
     text,
@@ -283,6 +284,20 @@ function mount(
 }
 
 describe("MygoSongInfoEditor renderer", () => {
+  it("展示并复制歌曲的 SHA-256 基线", async () => {
+    const sha256 = "ab".repeat(32);
+    const ui = mount({ ...matchSession(), read: async () => ({ ...readResult, sha256 }) });
+    await flush();
+
+    const field = ui.all().find((node) => node.props.label === "SHA-256");
+    if (!field) throw new Error("未找到 SHA-256 字段");
+    expect(ui.all(field).find((node) => node.tag === "input")?.value).toBe(sha256);
+    const copy = ui.all(field).find((node) => node.tag === "button")?.props.onClick;
+    if (typeof copy !== "function") throw new Error("未找到复制 SHA-256 按钮");
+    copy();
+    expect(ui.copyData).toHaveBeenCalledWith(sha256);
+  });
+
   it("keeps reconcile available after read failure and routes it through the session operation", async () => {
     const reconcile = vi.fn(async () => ({
       code: "pending",
@@ -818,7 +833,7 @@ function matchSession() {
   return Vue.reactive({
     operation: undefined,
     ownsReference: vi.fn(() => true),
-    read: vi.fn(async () => ({ ...readResult, md5: "" })),
+    read: vi.fn(async () => readResult),
     save: vi.fn(async () => ({ code: "ok", committed: false, refresh: "not_required" })),
     reconcile: vi.fn(),
   });
@@ -995,7 +1010,6 @@ describe("MygoSongInfoEditor online selection", () => {
     const session = matchSession();
     session.read.mockResolvedValueOnce({
       ...readResult,
-      md5: "",
       info: { ...entry.metadata, Comment: "local comment", Lyrics: "local lyrics" },
     });
     const ui = mount(session, {

@@ -11,11 +11,21 @@ export const manualLyrics = {
     const value = await database.getItem(key);
     return isManualLyric(value) ? value : null;
   },
-  async save(key: string, { id, platform, lyric, trans, roma }: LyricInfo) {
+  async save(key: string, { id, platform, lyric, trans, roma }: LyricInfo, legacyKey?: string) {
     await database.setItem(key, { id, platform, lyric, trans, roma });
+    // 新记录已经可读；旧键清理失败时仍保留新记录，并让读取优先使用它。
+    const legacyRemoved = legacyKey
+      ? await database.removeItem(legacyKey).then(
+          () => true,
+          () => false,
+        )
+      : true;
     manualLyricRevision.value++;
+    return legacyRemoved;
   },
-  async remove(key: string) {
+  async remove(key: string, legacyKey?: string) {
+    // 先删除旧键，避免删除新记录后旧歌词再次被读到。
+    if (legacyKey) await database.removeItem(legacyKey);
     await database.removeItem(key);
     manualLyricRevision.value++;
   },

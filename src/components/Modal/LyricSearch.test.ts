@@ -3,7 +3,7 @@ import { ref } from "vue";
 import { flushSfcHost, mountProductionSfc } from "@/test/productionSfc";
 import type { SongInfo } from "@/types/main.hemusic";
 import { hasLyricText, parseSongLyric } from "@/utils/lyric";
-import { manualLyricKey } from "@/utils/manualLyricRecord";
+import { manualLyricKey, manualLyricKeys } from "@/utils/manualLyricRecord";
 
 it("只在本地歌曲主动提交时查询，并在预览后确认应用", async () => {
   const target: SongInfo = {
@@ -39,7 +39,7 @@ it("只在本地歌曲主动提交时查询，并在预览后确认应用", asyn
       "@/utils/time": { secondsToTime: vi.fn() },
       "@/utils/lyric": { hasLyricText, parseSongLyric },
       "@/utils/lyricManager": { default: { saveManualLyric: save } },
-      "@/utils/manualLyricRecord": { manualLyricKey },
+      "@/utils/manualLyricRecord": { manualLyricKey, manualLyricKeys },
       "@/utils/player": { usePlayer: () => ({ reloadTrackLyrics: reload }) },
       "./LyricTimingPreview.vue": { default: { render: () => null } },
     },
@@ -78,7 +78,7 @@ it("只在本地歌曲主动提交时查询，并在预览后确认应用", asyn
     if (typeof applyClick !== "function") throw new Error("未找到应用歌词按钮");
     expect(apply?.props.disabled).toBe(false);
     await applyClick();
-    expect(save).toHaveBeenCalledWith(manualLyricKey(target), lyric);
+    expect(save).toHaveBeenCalledWith(manualLyricKeys(target), lyric);
     expect(reload).toHaveBeenCalledOnce();
     expect(onClose).toHaveBeenCalledOnce();
   } finally {

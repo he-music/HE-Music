@@ -3,7 +3,7 @@ import type { AutoEqProfile } from "@/core/audio-player/autoEq";
 import { clampEqualizerPreamp } from "@/core/audio-player/equalizer";
 import type { ColorScheme, PlayModeType, RGB, SortField, SortOrder } from "@/types/main";
 import { CommentConfig, SongInfo } from "@/types/main.hemusic";
-import { manualLyricKey } from "@/utils/manualLyricRecord";
+import { manualLyricKey, manualLyricKeys } from "@/utils/manualLyricRecord";
 
 export type EqualizerMode = "graphic" | "calibration";
 
@@ -231,10 +231,12 @@ export const useStatusStore = defineStore("status", {
     setSongOffset(song?: SongInfo, offset: number = 0) {
       if (!song) return;
       if (!this.currentTimeOffsetMap) this.currentTimeOffsetMap = {};
-      const target = this.manualLyricTarget && manualLyricKey(song);
-      const manual = !!target && target === this.manualLyricTarget;
+      const keys = this.manualLyricTarget ? manualLyricKeys(song) : null;
+      const manual = keys && keys.key === this.manualLyricTarget;
       const offsets = manual ? this.manualLyricOffsets : this.currentTimeOffsetMap;
-      const key = manual ? target : `${song.platform}-${song.id}`;
+      const key = manual ? keys.key : `${song.platform}-${song.id}`;
+      // 用户调整过的偏移优先，避免歌词迁移重试时恢复旧偏移（包括调回 0）。
+      if (manual && keys.legacyKey) delete offsets[keys.legacyKey];
       const offsetSeconds = offset / 1000;
       const fixed = Number(offsetSeconds.toFixed(2));
       if (fixed === 0) {
