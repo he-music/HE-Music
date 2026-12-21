@@ -15,7 +15,46 @@ function beatSamples(second: (beat: number) => number) {
   return samples;
 }
 
+function drum(time: number, offbeat = 0.36) {
+  const t = (time + 0.5 - phase) % 0.5;
+  const hit = t % 0.25;
+  return (t < 0.25 ? 1 : offbeat) * Math.exp(-hit * 70) * Math.cos(2 * Math.PI * 160 * hit);
+}
+
 describe("AutoMix 音乐分析", () => {
+  it.each([12_000, 44_100])("从带反拍的鼓点恢复周期和相位：%i Hz", (rate) => {
+    const samples = Float32Array.from({ length: rate * 16 }, (_, i) => drum(i / rate));
+    for (const [side, offset] of [
+      ["head", 0],
+      ["tail", -16.13],
+    ] as const) {
+      const beat = measureAutoMixMusic(samples, rate, offset, side).beat;
+      expect(beat?.period).toBeCloseTo(0.5, 2);
+      expect(Math.abs(wrapBeat((beat?.phase ?? NaN) - offset - phase, 0.5))).toBeLessThan(0.06);
+    }
+  });
+
+  it.each([
+    ["等强细分拍", (t: number) => drum(t, 1)],
+    ["中间长停顿", (t: number) => (t >= 2 && t < 14 ? 0 : drum(t))],
+    ["前后拍位错开", (t: number) => drum(t < 8 ? t : t - 0.125)],
+  ] as const)("%s 时不强行锁拍", (_, sample) => {
+    const samples = Float32Array.from({ length: sampleRate * 16 }, (_, i) =>
+      sample(i / sampleRate),
+    );
+    expect(measureAutoMixMusic(samples, sampleRate, 0, "head").beat).toBeUndefined();
+  });
+
+  it("短窗内反拍等强时，较长的本地窗口能补足拍位证据", () => {
+    const samples = Float32Array.from({ length: sampleRate * 30 }, (_, i) =>
+      drum(i / sampleRate, i < 6 * sampleRate ? 1 : 0.36),
+    );
+    expect(
+      measureAutoMixMusic(samples.slice(0, sampleRate * 16), sampleRate, 0, "head").beat,
+    ).toBeUndefined();
+    expect(measureAutoMixMusic(samples, sampleRate, 0, "head").beat?.period).toBeCloseTo(0.5, 2);
+  });
+
   it("找出稳定拍点，报出相对片头和片尾接点的相位", () => {
     const samples = beatSamples((beat) => phase + beat * 0.48);
     for (const [side, offset] of [

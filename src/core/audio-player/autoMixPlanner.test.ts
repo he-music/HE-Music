@@ -96,6 +96,74 @@ describe("跨引擎混音规划", () => {
     expect(dueMix(plan, 4.5, 1)).toEqual({ start: 3.5, seconds: 3.5, tail: 1 });
   });
 
+  describe("弱入首拍", () => {
+    const tail = {
+      duration: 600,
+      trim: 0,
+      power: Array<number>(analysis.OVERLAP_WINDOWS).fill(0.01),
+      music: { beat: { period: 0.5, phase: 0.1 } },
+    };
+    const head = {
+      ...tail,
+      trim: 1,
+      power: [...Array<number>(20).fill(0.0001), ...tail.power.slice(20)],
+      music: { beat: { period: 0.48, phase: -0.18 } },
+    };
+    const evidence = { ...base, head, tail, rate: 1.25, lastVocal: 600, firstVocal: 6 };
+
+    it("以静音边界为相位原点，在首句和恢复原速的时长内对齐负相位", () => {
+      const plan = planMix(evidence);
+      if (!plan.sync || !plan.cue || !plan.start) throw new Error("缺少同步入点");
+      expect(plan.cue).toBeCloseTo(1.3);
+      expect(plan.cue - head.trim).toBeLessThan(plan.sync.incoming.period);
+      expect(plan.sync.rate).toBeCloseTo(0.96);
+      expect(plan.start).toBeCloseTo(plan.seconds * evidence.rate);
+      expect(plan.cue + plan.start).toBeLessThanOrEqual(evidence.firstVocal);
+      expect(analysis.autoMixPhaseError(plan.start, plan.cue - head.trim, plan.sync)).toBeCloseTo(
+        0,
+      );
+      expect(dueMix(plan, plan.start - 0.2, evidence.rate)).toEqual({
+        tail: 0,
+        cue: plan.cue,
+        start: plan.start - 0.2,
+        seconds: (plan.start - 0.2) / evidence.rate,
+      });
+    });
+
+    it("缺拍、强起、平稳前奏、贴近首句或剩余时长不足都不移动入点", () => {
+      const hot = [...Array<number>(8).fill(0.003), ...head.power.slice(8)];
+      for (const patch of [
+        { tail: undefined },
+        { head: { ...head, music: undefined } },
+        { head: { ...head, power: hot }, canBeatCut: false },
+        { head: { ...head, power: tail.power.map(() => 0.001) } },
+        { firstVocal: 5.1 },
+        { head: { ...head, duration: 5.1 } },
+        { head: { ...head, music: { beat: { period: 0.48, phase: 0.08 } } } },
+        { head: { ...head, music: { beat: { period: 0.48, phase: -0.08 } } } },
+      ])
+        expect(planMix({ ...evidence, ...patch }).cue).toBeUndefined();
+    });
+
+    it("自然尾奏要求旧曲渐弱、新曲渐强且不是强起", () => {
+      const fading = { ...tail, power: [...head.power].reverse() };
+      const hot = [...Array<number>(8).fill(0.003), ...head.power.slice(8)];
+      expect(planMix({ ...evidence, tail: fading }).style).toBe("tailRide");
+      expect(planMix({ ...evidence, tail: fading, head: { ...head, power: hot } }).style).toBe(
+        "bassSwap",
+      );
+      expect(planMix(evidence).style).toBe("bassSwap");
+    });
+
+    it("快切按原速相位规划，错过窗口或后端不支持时不快切", () => {
+      const hot = { ...head, power: tail.power };
+      const cut = planMix({ ...base, tail, head: hot });
+      expect(cut).toMatchObject({ style: "beatCut", sync: { rate: 1 } });
+      expect(dueMix(cut, analysis.getAutoMixStart(cut) - 0.08, 1)).toBeUndefined();
+      expect(planMix({ ...base, tail, head: hot, canBeatCut: false }).style).toBe("bassSwap");
+    });
+  });
+
   it("成功的分析按地址和方向复用，失败不污染缓存", async () => {
     const edge = { duration: 600, trim: 1, power: [] };
     const spy = vi

@@ -689,7 +689,6 @@ class Player {
           : [];
       if (signal.aborted || !this.ownsAutoMix(attempt)) return;
       const tail = from && Math.abs(from.duration - duration) <= 0.5 ? from : undefined;
-      const head = to ?? { duration: 0, trim: 0, power: [] };
       const music = useMusicStore();
       const status = useStatusStore();
       const plan = planMix({
@@ -701,12 +700,14 @@ class Player {
         firstVocal: vocalBounds(lyrics, status.getSongOffset(song))?.first,
         canBeatCut: engine === PLAYBACK_ENGINE_ID.WEB_AUDIO,
       });
-      if (audioManager.prepareAutoMix(url, head, source)) {
+      const trim = to?.trim ?? 0;
+      const cue = plan.cue ?? trim;
+      if (audioManager.prepareAutoMix(url, { duration: to?.duration ?? 0, trim, cue }, source)) {
         attempt.prepared = {
           url,
           source,
           downloaded,
-          seek: head.trim * 1000,
+          seek: cue * 1000,
           plan,
         };
         this.updateAutoMix();

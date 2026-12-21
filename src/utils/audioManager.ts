@@ -33,7 +33,7 @@ import { shallowRef } from "vue";
 import type { EqualizerResponse } from "@/core/audio-player/equalizer";
 import type { EqualizerCalibration } from "@/core/audio-player/equalizerCalibration";
 import type { PlaybackAudioInfo } from "@/core/audio-player/playbackAudioInfo";
-import type { AutoMixEdge, AutoMixTransition } from "@/core/audio-player/autoMix";
+import type { AutoMixEntry, AutoMixTransition } from "@/core/audio-player/autoMix";
 import type { AudioSourceInfo } from "./audioCapability";
 
 export type { AudioEventType } from "@/core/audio-player/IPlaybackEngine";
@@ -141,18 +141,12 @@ export class AudioManager {
     return this.engine.pause(options);
   }
 
-  public prepareAutoMix(
-    url: string,
-    head: AutoMixEdge | undefined,
-    source?: AudioSourceInfo,
-  ): boolean {
+  public prepareAutoMix(url: string, head: AutoMixEntry, source?: AudioSourceInfo): boolean {
     if (this.pendingSwitches) return false;
     if (this.engine instanceof MpvAutoMixEngine)
-      return this.engine.prepareAutoMix(url, source, head?.trim);
+      return this.engine.prepareAutoMix(url, head, source);
     return (
-      !!head &&
-      this.engine instanceof BrowserPlaybackEngine &&
-      this.engine.prepareAutoMix(url, head, source)
+      this.engine instanceof BrowserPlaybackEngine && this.engine.prepareAutoMix(url, head, source)
     );
   }
 

@@ -214,7 +214,7 @@ function playbackFixture(
   return { driver, elements, context };
 }
 
-async function autoMixFixture(rate = 1, duration = 120) {
+async function autoMixFixture(rate = 1, duration = 120, cue = 1) {
   const elements: FakeAudio[] = [];
   const context = new FakeAudioContext();
   const driver = new AudioProcessingDriver({
@@ -244,9 +244,7 @@ async function autoMixFixture(rate = 1, duration = 120) {
   const outgoing = elements[1];
   outgoing.currentTime = 114;
   driver.setRate(rate);
-  expect(driver.prepareAutoMix("https://audio.test/b", { trim: 1, duration, power: [] })).toBe(
-    true,
-  );
+  expect(driver.prepareAutoMix("https://audio.test/b", { trim: 1, duration, cue })).toBe(true);
   const incoming = elements[2];
   incoming.duration = duration;
   incoming.dispatchEvent(new Event("loadedmetadata"));
@@ -345,6 +343,34 @@ describe("AutoMix 双路交接", () => {
     );
     expect(commit).toHaveBeenCalledTimes(phase === 0 ? 1 : 0);
     expect(incoming.playbackRate).toBe(phase === 0 ? 0.9 : 1);
+    driver.clearSource();
+  });
+
+  it.each([0.2, 0])("预载微调后的入点，同速时仍以静音边界校验相位 %s", async (phase) => {
+    const { driver, outgoing, incoming, context } = await autoMixFixture(1, 120, 1.2);
+    expect(incoming.currentTime).toBe(1.2);
+    outgoing.currentTime = 116;
+    const sync = { rate: 1, outgoing: { period: 0.5, phase: 0 }, incoming: { period: 0.5, phase } };
+    const plan = { tail: 0, seconds: 4, style: "bassSwap", cue: 1.2, sync } as const;
+    expect(await driver.tryAutoMix(plan, () => true, vi.fn())).toBe(true);
+    const [previousBass] = context.filters.slice(-2);
+    expect(previousBass.gain.linearRampToValueAtTime).toHaveBeenCalledTimes(Number(phase === 0.2));
+    driver.clearSource();
+  });
+
+  it("快切起播后相位不合则放弃，不提升下一音轨", async () => {
+    const { driver, outgoing } = await autoMixFixture();
+    outgoing.currentTime = 119.5;
+    const sync = {
+      rate: 1,
+      outgoing: { period: 0.5, phase: 0 },
+      incoming: { period: 0.5, phase: 0.2 },
+    };
+    const plan = { tail: 0, start: 0.5, seconds: 0.04, style: "beatCut", sync } as const;
+    const commit = vi.fn();
+    expect(await driver.tryAutoMix(plan, () => true, commit)).toBe(false);
+    expect(commit).not.toHaveBeenCalled();
+    expect(driver.element).toBe(outgoing);
     driver.clearSource();
   });
 

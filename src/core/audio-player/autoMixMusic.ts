@@ -30,6 +30,72 @@ export function wrapBeat(time: number, period: number): number {
   return time - Math.round(time / period) * period;
 }
 
+// 反拍会抵消起音的相位投票，但整段节奏仍然重复。周期只能用来提出候选，
+// 前后半段都指向同一拍位时，才允许播放器据此变速。
+function correlatedBeat(
+  flux: readonly number[],
+  step: number,
+  offset: number,
+): AutoMixBeat | undefined {
+  const mean = flux.reduce((sum, value) => sum + value, 0) / flux.length;
+  const pulse = flux.map((value) => Math.max(0, value - mean));
+  const energy = pulse.reduce((sum, value) => sum + value * value, 0);
+  const first = Math.round(60 / (175 * step));
+  const last = Math.round(60 / (75 * step));
+  function peakLag(min: number, max: number) {
+    const scores = new Float64Array(max - min + 3);
+    for (let lag = min - 1; lag <= max + 1; lag++) {
+      let score = 0;
+      for (let i = lag; i < pulse.length; i++) score += pulse[i] * pulse[i - lag];
+      scores[lag - min + 1] = score;
+    }
+    let peak = 1;
+    for (let i = 2; i < scores.length - 1; i++) {
+      if (scores[i] > scores[peak]) peak = i;
+    }
+    const left = scores[peak - 1],
+      center = scores[peak],
+      right = scores[peak + 1];
+    if (center < 0.35 * energy || center <= left || center <= right) return;
+    return min + peak - 1 + (right - left) / (2 * (2 * center - left - right));
+  }
+  const beat = peakLag(first, last);
+  if (beat === undefined) return;
+  // 用四拍间隔细化单拍估计，减小 20 ms 帧间距导致的累积漂移。
+  const bar = Math.round(beat * 4);
+  const period = ((peakLag(bar - 2, bar + 2) ?? beat * 4) * step) / 4;
+  if (period < 60 / 175 || period > 60 / 75 || pulse.length * step < 8 * period) return;
+  function phase(from: number, to: number) {
+    let x = 0,
+      y = 0,
+      weight = 0;
+    for (let i = from; i < to; i++) {
+      const angle = (2 * Math.PI * i * step) / period;
+      x += Math.cos(angle) * pulse[i];
+      y += Math.sin(angle) * pulse[i];
+      weight += pulse[i];
+    }
+    if (Math.hypot(x, y) <= 0.2 * weight) return;
+    return (Math.atan2(y, x) * period) / (2 * Math.PI);
+  }
+  const middle = Math.floor(pulse.length / 2);
+  const a = phase(0, middle),
+    b = phase(middle, pulse.length);
+  if (a === undefined || b === undefined) return;
+  const drift = wrapBeat(b - a, period);
+  if (Math.abs(drift) > 0.055) return;
+  // 两小段鼓点也能给出高相关性，不能据此把中间的长停顿当成稳定拍子。
+  const anchor = a + drift / 2;
+  const occupied = new Set<number>();
+  for (let i = 0; i < pulse.length; i++) {
+    const time = i * step - anchor;
+    if (pulse[i] > 0 && Math.abs(wrapBeat(time, period)) < 0.055)
+      occupied.add(Math.round(time / period));
+  }
+  if (occupied.size * period < 0.65 * pulse.length * step) return;
+  return { period, phase: wrapBeat(offset + anchor, period) };
+}
+
 function estimateBeat(
   flux: readonly number[],
   step: number,
@@ -69,7 +135,7 @@ function estimateBeat(
     const score = concentration * Math.min(1, coverage);
     if (!best || score > best.score) best = { period, phase, score };
   }
-  if (!best) return;
+  if (!best) return correlatedBeat(flux, step, offset);
   return { period: best.period, phase: wrapBeat(best.phase + offset, best.period) };
 }
 
@@ -163,8 +229,15 @@ export function measureAutoMixMusic(
   }
   // 屏蔽分析窗第一帧的边界起音。
   flux[0] = 0;
+  const step = hop / sampleRate;
+  const origin = offset + FFT_SIZE / (2 * sampleRate);
+  const frames = Math.floor((AUTO_MIX_MUSIC_SECONDS * sampleRate - FFT_SIZE) / hop) + 1;
+  const first = side === "head" ? 0 : Math.max(0, flux.length - frames);
+  const near = flux.length > frames ? flux.slice(first, first + frames) : flux;
+  // 接缝附近已有稳定节拍时，不让更远处的速度变化影响入场。
+  const beat = estimateBeat(near, step, origin + first * step);
   return {
-    beat: estimateBeat(flux, hop / sampleRate, offset + FFT_SIZE / (2 * sampleRate)),
+    beat: beat ?? (near !== flux ? correlatedBeat(flux, step, origin) : undefined),
     key: estimateKey(chroma),
   };
 }

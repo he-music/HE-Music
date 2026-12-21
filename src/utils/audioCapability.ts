@@ -1,8 +1,8 @@
 import { createEqualizer, type EqualizerResponse } from "@/core/audio-player/equalizer";
 import {
-  autoMixPhaseError,
+  isAutoMixAligned,
   isPlannedAutoMixStart,
-  type AutoMixEdge,
+  type AutoMixEntry,
   type AutoMixTransition,
 } from "@/core/audio-player/autoMix";
 import type { EqualizerCalibration } from "@/core/audio-player/equalizerCalibration";
@@ -430,7 +430,7 @@ export class AudioProcessingDriver {
     element: HTMLAudioElement;
     url: string;
     source?: AudioSourceInfo;
-    head: AutoMixEdge;
+    head: AutoMixEntry;
     initialize: () => void;
     deck?: AudioMixDeck;
   };
@@ -523,15 +523,15 @@ export class AudioProcessingDriver {
     return !this.disposed && this.generation.isCurrent(generation);
   }
 
-  prepareAutoMix(url: string, head: AutoMixEdge, source?: AudioSourceInfo): boolean {
+  prepareAutoMix(url: string, head: AutoMixEntry, source?: AudioSourceInfo): boolean {
     if (!this.graph?.equalizerAvailable || !this.graph.createMixDeck) return false;
     this.clearMixCandidate();
     const element = this.options.createElement();
     element.crossOrigin = "anonymous";
     element.preload = "auto";
     const initialize = () => {
-      if (head.trim > 0 && Math.abs(element.duration - head.duration) <= 0.5)
-        element.currentTime = head.trim;
+      if (head.cue > 0 && Math.abs(element.duration - head.duration) <= 0.5)
+        element.currentTime = head.cue;
     };
     this.mixCandidate = { element, url, source, head, initialize };
     element.addEventListener("loadedmetadata", initialize, { once: true });
@@ -545,7 +545,8 @@ export class AudioProcessingDriver {
     canCommit: () => boolean,
     commit: () => void,
   ): Promise<boolean> {
-    const { tail, seconds, sync, style } = plan;
+    const { tail, seconds, sync } = plan;
+    let style = plan.style;
     const candidate = this.mixCandidate;
     const graph = this.graph;
     const outgoing = this.activeElement;
@@ -566,16 +567,15 @@ export class AudioProcessingDriver {
     )
       return false;
     const { element, head } = candidate;
-    const rate =
-      this.rate * (style !== "beatCut" && sync && element.preservesPitch ? sync.rate : 1);
+    const rate = this.rate * (sync && element.preservesPitch ? sync.rate : 1);
     if (
       element.error ||
       element.seeking ||
       element.readyState < 3 ||
       !Number.isFinite(element.duration) ||
-      element.duration < head.trim + seconds * rate ||
+      element.duration < head.cue + seconds * rate ||
       (head.duration > 0 && Math.abs(element.duration - head.duration) > 0.5) ||
-      Math.abs(element.currentTime - head.trim) > 0.15 ||
+      Math.abs(element.currentTime - head.cue) > 0.15 ||
       !Array.from({ length: element.buffered.length }, (_, i) => i).some(
         (i) =>
           element.buffered.start(i) <= element.currentTime &&
@@ -586,7 +586,7 @@ export class AudioProcessingDriver {
     try {
       candidate.deck = graph.createMixDeck(element);
       if (!candidate.deck) return false;
-      element.playbackRate = rate;
+      if (element.playbackRate !== rate) element.playbackRate = rate;
       await element.play();
     } catch {
       if (this.mixCandidate === candidate) this.clearMixCandidate();
@@ -608,14 +608,18 @@ export class AudioProcessingDriver {
     }
     const aligned =
       sync &&
-      Math.abs(autoMixPhaseError(remaining(), element.currentTime - head.trim, sync)) <= 0.09;
+      rate === this.rate * sync.rate &&
+      isAutoMixAligned(remaining(), element.currentTime - head.trim, sync);
     if (style === "beatCut" && !aligned) {
       this.clearMixCandidate();
       return false;
     }
-    if (!aligned) element.playbackRate = this.rate;
+    if (sync && !aligned) {
+      style = undefined;
+      if (element.playbackRate !== this.rate) element.playbackRate = this.rate;
+    }
     // 起播偏晚时让增益曲线先走完，避免旧曲目在仍有增益时自然结束。
-    const fadeSeconds = Math.min(seconds, (outgoing.duration - outgoing.currentTime) / this.rate);
+    const fadeSeconds = Math.min(seconds, remaining() / this.rate);
     if (element.duration - element.currentTime < fadeSeconds * element.playbackRate) {
       this.clearMixCandidate();
       return false;
@@ -675,7 +679,7 @@ export class AudioProcessingDriver {
       next.fade.gain.setValueAtTime(1, clock);
       next.bass.gain.cancelScheduledValues(clock);
       next.bass.gain.setValueAtTime(0, clock);
-      element.playbackRate = this.rate;
+      if (element.playbackRate !== this.rate) element.playbackRate = this.rate;
       previous.dispose();
       this.releaseElement(outgoing, session);
     };

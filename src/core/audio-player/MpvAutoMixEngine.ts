@@ -3,12 +3,18 @@ import type { AudioSourceInfo } from "@/utils/audioCapability";
 import type { EqualizerCalibration } from "./equalizerCalibration";
 import type { IPlaybackEngine, PlaybackEvent, PlayOptions } from "./IPlaybackEngine";
 import { MpvPlaybackEngine } from "./MpvPlaybackEngine";
-import { autoMixPhaseError, type AutoMixTransition } from "./autoMix";
+import {
+  isAutoMixAligned,
+  isPlannedAutoMixStart,
+  type AutoMixEntry,
+  type AutoMixTransition,
+} from "./autoMix";
 
 interface MixCandidate {
   deck: MpvPlaybackEngine;
   controller: AbortController;
   loaded: boolean;
+  head: AutoMixEntry;
 }
 
 // 预载和淡出的事件不向上层转发。只有交接成功后才切换时钟和事件来源。
@@ -134,7 +140,7 @@ export class MpvAutoMixEngine implements IPlaybackEngine {
     };
   }
 
-  prepareAutoMix(url: string, source?: AudioSourceInfo, trim = 0): boolean {
+  prepareAutoMix(url: string, head: AutoMixEntry, source?: AudioSourceInfo): boolean {
     if (
       !this.provider.initializeAlternate ||
       !this.provider.setMixMuted ||
@@ -148,6 +154,7 @@ export class MpvAutoMixEngine implements IPlaybackEngine {
       deck: new MpvPlaybackEngine(this.provider, !from.alternate),
       controller: new AbortController(),
       loaded: false,
+      head,
     };
     this.prepared = candidate;
     void (async () => {
@@ -156,9 +163,7 @@ export class MpvAutoMixEngine implements IPlaybackEngine {
       try {
         await from.prepareMixDeck(candidate.deck);
         if (this.prepared !== candidate) return;
-        await candidate.deck.setRate(from.getRate());
-        if (this.prepared !== candidate) return;
-        await candidate.deck.play(url, { autoPlay: false, source, seek: trim });
+        await candidate.deck.play(url, { autoPlay: false, source, seek: head.cue });
         candidate.loaded = true;
       } catch {
         if (this.prepared === candidate) this.cancelAutoMix();
@@ -174,41 +179,47 @@ export class MpvAutoMixEngine implements IPlaybackEngine {
   ): Promise<boolean> {
     const { seconds, sync } = plan;
     const candidate = this.prepared;
-    if (!candidate?.loaded || !owns()) return false;
+    if (!candidate?.loaded || plan.style === "beatCut") return false;
     const from = this.active;
     const to = candidate.deck;
     const isPlaying = () => to.state === "playing";
-    const offset = to.currentTime;
+    const remaining = () => from.duration - from.currentTime - plan.tail;
+    const canStart = () =>
+      this.prepared === candidate && owns() && isPlannedAutoMixStart(remaining(), plan);
+    const { trim, cue } = candidate.head;
     const rate = from.getRate();
-    const incomingRate = sync && plan.style !== "beatCut" ? rate * sync.rate : rate;
-    if (to.state !== "paused" || to.duration - offset < seconds * incomingRate) return false;
+    const incomingRate = rate * (sync?.rate ?? 1);
+    if (
+      to.state !== "paused" ||
+      !canStart() ||
+      Math.abs(to.currentTime - cue) > 0.15 ||
+      to.duration - to.currentTime < seconds * incomingRate
+    )
+      return false;
     const outgoing = from.mixRef;
     const incoming = to.mixRef;
     if (!outgoing || !incoming || !this.provider.startMixFade) return false;
     try {
       if (incomingRate !== to.getRate()) {
         await to.setRate(incomingRate);
-        if (this.prepared !== candidate || !owns()) return false;
+        if (!canStart()) return false;
       }
       const playing = this.waitForPlaying(to, candidate.controller.signal);
       await to.play();
-      if (!(await playing) || this.prepared !== candidate || !owns()) return false;
-      const aligned =
-        sync &&
-        Math.abs(
-          autoMixPhaseError(
-            from.duration - from.currentTime - plan.tail,
-            to.currentTime - offset,
-            sync,
-          ),
-        ) <= 0.09;
+      if (!(await playing) || !canStart()) return false;
+      const aligned = !sync || isAutoMixAligned(remaining(), to.currentTime - trim, sync);
       if (!aligned && to.getRate() !== rate) {
         await to.setRate(rate);
-        if (this.prepared !== candidate || !owns()) return false;
+        if (!canStart()) return false;
       }
-      const fadeSeconds = Math.min(seconds, (from.duration - from.currentTime) / rate);
+      const fadeSeconds = Math.min(seconds, remaining() / rate);
       if (to.duration - to.currentTime < fadeSeconds * to.getRate()) return false;
-      await this.provider.startMixFade(outgoing, incoming, seconds, plan.style === "bassSwap");
+      await this.provider.startMixFade(
+        outgoing,
+        incoming,
+        fadeSeconds,
+        aligned && plan.style === "bassSwap",
+      );
       if (this.prepared !== candidate || !isPlaying() || !owns()) {
         await this.provider.setMixMuted?.(outgoing, false);
         return false;
@@ -221,7 +232,7 @@ export class MpvAutoMixEngine implements IPlaybackEngine {
       this.active = to;
       this.sessionOffset = nextSession - to.sessionId;
       this.detach = this.attach(to);
-      this.finishTimer = setTimeout(() => this.finishFade(), seconds * 1000 + 100);
+      this.finishTimer = setTimeout(() => this.finishFade(), fadeSeconds * 1000 + 100);
       commit();
       return true;
     } catch {

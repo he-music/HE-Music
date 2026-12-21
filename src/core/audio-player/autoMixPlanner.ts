@@ -1,6 +1,8 @@
 import {
+  AUTO_MIX_PHASE_TOLERANCE,
   autoMixPhaseError,
   getAutoMixStart,
+  isPlannedAutoMixStart,
   OVERLAP_WINDOWS,
   type AutoMixSync,
   type AutoMixEdge,
@@ -52,15 +54,14 @@ function dynamics(tail?: AutoMixEdge, head?: AutoMixEdge) {
   const a = tail?.power;
   const b = head?.power;
   if (a?.length !== OVERLAP_WINDOWS || b?.length !== OVERLAP_WINDOWS)
-    return { hot: false, ride: false, scale: 1 };
+    return { hot: false, weak: false, ride: false, scale: 1 };
   const hot = b.slice(0, 8).filter((value) => value >= 10 ** (-26 / 10)).length >= 6;
-  const ride =
-    mean(a.slice(-20)) < mean(a.slice(0, 20)) * 0.25 &&
-    mean(b.slice(0, 20)) < mean(b.slice(20)) * 0.5;
+  const weak = !hot && mean(b.slice(0, 20)) < mean(b.slice(-20)) * 0.25;
+  const ride = weak && mean(a.slice(-20)) < mean(a.slice(0, 20)) * 0.25;
   const from = mean(a),
     to = mean(b);
   const step = from && to ? Math.min(12, Math.abs(10 * Math.log10(from / to))) : 0;
-  return { hot, ride, scale: 1 + (step / 12) * 0.4 };
+  return { hot, weak, ride, scale: 1 + (step / 12) * 0.4 };
 }
 
 // Folia 按 16 拍乐句、4 拍小节、单拍逐级取整，空间不足时退到更小单位。
@@ -92,17 +93,21 @@ export function planMix({
   const outro = lastVocal === undefined ? 0 : end - lastVocal;
   const period = tail?.music?.beat?.period;
   const { sync, scale } = tempo(tail, head);
-  const { hot, ride, scale: level } = dynamics(tail, head);
+  const { hot, weak, ride, scale: level } = dynamics(tail, head);
   if (canBeatCut && sync && hot && head && head.trim >= sync.outgoing.period) {
     const earliest = 0.15 * rate;
-    let start = earliest + autoMixPhaseError(earliest, 0, sync);
+    const cut = { ...sync, rate: 1 };
+    let start = earliest + autoMixPhaseError(earliest, 0, cut);
     if (start < earliest) start += sync.outgoing.period;
     // 快切会迅速静音旧曲，即使新曲有前奏也要等旧曲尾句结束。
     if (start <= end / 4 && (lastVocal === undefined || start <= outro)) {
-      return { tail: trim, seconds: 0.04, style: "beatCut", start, sync };
+      return { tail: trim, seconds: 0.04, style: "beatCut", start, sync: cut };
     }
   }
 
+  // 同时为变速进场和失锁后恢复原速留足空间。
+  const entryRate = Math.max(1, sync?.rate ?? 1);
+  const trimHead = head?.trim ?? 0;
   const target =
     (period ? period * 32 : DEFAULT_OVERLAP * rate) *
     Math.max(
@@ -113,14 +118,14 @@ export function planMix({
         (hot && period ? 0.6 : ride ? 1.4 : 1),
     );
   // 任一侧完整覆盖过渡即可。缺少一侧歌词时不能断定人声冲突。
-  const intro = ((firstVocal ?? 0) - (head?.trim ?? 0)) / (sync?.rate ?? 1);
+  const intro = ((firstVocal ?? 0) - trimHead) / entryRate;
   const room = Math.max(outro, intro);
   const conflict = lastVocal !== undefined && firstVocal !== undefined && room < MIN_OVERLAP * rate;
   const ceiling = Math.min(
     MAX_OVERLAP * rate,
     end / 4,
     room >= MIN_OVERLAP * rate ? room : Infinity,
-    head ? (head.duration - head.trim) / (sync?.rate ?? 1) : Infinity,
+    head ? (head.duration - trimHead) / entryRate : Infinity,
   );
   if (conflict) {
     const seconds = Math.min(MIN_OVERLAP, ceiling / rate);
@@ -128,11 +133,33 @@ export function planMix({
   }
   const span = musicalSpan(target, ceiling, period);
   if (sync) {
-    let start = span + autoMixPhaseError(span, 0, sync);
-    if (start > ceiling) start -= sync.outgoing.period;
+    const alignedStart = (offset: number) => {
+      const start = span + autoMixPhaseError(span, offset, sync);
+      return start > ceiling ? start - sync.outgoing.period : start;
+    };
+    let cue: number | undefined;
+    let start: number | undefined;
+    // 只移动明显偏拍的弱起，不为入点微调缩短原本可用的伴奏窗口。
+    if (head && weak) {
+      const { phase, period } = sync.incoming;
+      const offset = phase < 0 ? phase + period : phase;
+      if (Math.min(offset, period - offset) > AUTO_MIX_PHASE_TOLERANCE) {
+        const adjusted = alignedStart(offset);
+        const requiredEnd = trimHead + offset + adjusted * entryRate;
+        if (
+          adjusted >= MIN_OVERLAP * rate &&
+          requiredEnd <= Math.min(head.duration, firstVocal ?? Infinity)
+        ) {
+          cue = trimHead + offset;
+          start = adjusted;
+        }
+      }
+    }
+    start ??= alignedStart(0);
     if (start >= MIN_OVERLAP * rate)
       return {
         tail: trim,
+        cue,
         start,
         seconds: start / rate,
         style: ride ? "tailRide" : "bassSwap",
@@ -155,9 +182,9 @@ export function dueMix(
   const left = remaining - plan.tail;
   const delta = (left - getAutoMixStart(plan)) / rate;
   if (delta > (plan.sync ? 0.015 : 0.05)) return;
-  if (plan.style === "beatCut") return Math.abs(delta * rate) <= 0.065 ? plan : undefined;
+  if (plan.style === "beatCut") return isPlannedAutoMixStart(left, plan) ? plan : undefined;
   const seconds = Math.min(plan.seconds, left / rate);
   if (seconds < MIN_OVERLAP && !(plan.seconds === MIN_OVERLAP && delta >= -0.05)) return;
-  if ((plan.sync && Math.abs(delta * rate) <= 0.085) || (!plan.sync && delta >= -0.15)) return plan;
-  return { tail: plan.tail, seconds, start: left };
+  if (plan.sync ? isPlannedAutoMixStart(left, plan) : delta >= -0.15) return plan;
+  return { tail: plan.tail, cue: plan.cue, seconds, start: left };
 }

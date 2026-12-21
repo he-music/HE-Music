@@ -1,3 +1,4 @@
+import { mygoGatewayOrigin } from "../../platform/gateway";
 import {
   AUTO_MIX_MUSIC_SECONDS,
   wrapBeat,
@@ -27,7 +28,16 @@ export interface AutoMixSync {
   readonly rate: number;
 }
 
+export interface AutoMixEntry {
+  readonly duration: number;
+  /** 分析拍点的时间原点，不能随预载入点移动。 */
+  readonly trim: number;
+  readonly cue: number;
+}
+
 export interface AutoMixTransition {
+  /** 微调后的入场曲目时间；未微调时从静音边界起播。 */
+  readonly cue?: number;
   readonly tail: number;
   readonly seconds: number;
   readonly style?: "beatCut" | "bassSwap" | "tailRide";
@@ -58,6 +68,12 @@ export function autoMixPhaseError(remaining: number, incomingTime: number, sync:
     -remaining - outgoing.phase - (incomingTime - sync.incoming.phase) / sync.rate,
     outgoing.period,
   );
+}
+
+export const AUTO_MIX_PHASE_TOLERANCE = 0.09;
+
+export function isAutoMixAligned(remaining: number, incomingTime: number, sync: AutoMixSync) {
+  return Math.abs(autoMixPhaseError(remaining, incomingTime, sync)) <= AUTO_MIX_PHASE_TOLERANCE;
 }
 
 type EdgeAudio = Pick<AudioBuffer, "length" | "sampleRate" | "numberOfChannels" | "getChannelData">;
@@ -98,16 +114,21 @@ export function measureAutoMixEdge(
 export async function analyzeAutoMixEdge(url: string, side: AutoMixSide, signal: AbortSignal) {
   const { decodeMixEdge } = await import("./autoMixDecode");
   signal.throwIfAborted();
-  const clip = await decodeMixEdge(url, side, MAX_TRIM_SECONDS + AUTO_MIX_MUSIC_SECONDS, signal);
+  // 只对本地资源扩窗，不增加在线播放的 Range 流量。
+  const gateway = mygoGatewayOrigin();
+  const local = url.startsWith("blob:") || (gateway && url.startsWith(`${gateway}/__local/audio?`));
+  const span = local ? 30 : AUTO_MIX_MUSIC_SECONDS;
+  const clip = await decodeMixEdge(url, side, MAX_TRIM_SECONDS + span, signal);
   if (!clip) return;
   signal.throwIfAborted();
-  return profileAutoMixEdge(clip.buffer, side, clip.duration, signal);
+  return profileAutoMixEdge(clip.buffer, side, clip.duration, span, signal);
 }
 
 async function profileAutoMixEdge(
   buffer: AudioBuffer,
   side: AutoMixSide,
   duration: number,
+  seconds: number,
   signal: AbortSignal,
 ): Promise<AutoMixEdge | undefined> {
   const edge = measureAutoMixEdge(buffer, side, duration);
@@ -115,7 +136,7 @@ async function profileAutoMixEdge(
   const { sampleRate, length } = buffer;
   const trim = Math.round(edge.trim * sampleRate);
   const cue = side === "head" ? trim : length - trim;
-  const span = AUTO_MIX_MUSIC_SECONDS * sampleRate;
+  const span = seconds * sampleRate;
   const from = side === "head" ? cue : Math.max(0, cue - span);
   const to = side === "head" ? Math.min(length, cue + span) : cue;
   const channelPower = (samples: Float32Array) => {

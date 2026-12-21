@@ -186,8 +186,13 @@ describe("播放器已下载优先", () => {
         if (song === mocks.song) return fromDownload ? firstDownload : undefined;
         return toDownload ? downloaded : undefined;
       });
-      const head = { duration: 30, trim: 0, power: [] };
-      mocks.analyze.mockResolvedValue(head);
+      const edge = {
+        duration: 30,
+        trim: 1,
+        power: [...Array<number>(20).fill(0.0001), ...Array<number>(60).fill(0.01)],
+        music: { beat: { period: 0.5, phase: 0.2 } },
+      };
+      mocks.analyze.mockResolvedValue(edge);
       mocks.audio.prepareAutoMix.mockReturnValue(true);
       mocks.audio.tryAutoMix.mockImplementation(async (_plan, _source, owns, commit) => {
         if (!owns()) return false;
@@ -220,7 +225,7 @@ describe("播放器已下载优先", () => {
       }
       expect(mocks.audio.prepareAutoMix).toHaveBeenCalledWith(
         toDownload ? downloaded.url : "https://audio.fixture.invalid/song.mp3",
-        head,
+        { duration: 30, trim: 1, cue: 1.2 },
         expect.objectContaining({ platform: toDownload ? "local" : "test", format: "mp3" }),
       );
       expect(mocks.online).toHaveBeenCalledTimes(Number(!fromDownload) + Number(!toDownload));
@@ -248,6 +253,12 @@ describe("播放器已下载优先", () => {
         return;
       }
       timeupdate();
+      expect(mocks.audio.tryAutoMix.mock.calls[0][0]).toEqual({
+        tail: 1,
+        start: 3,
+        seconds: 3,
+        cue: 1.2,
+      });
       expect(mocks.music.playSong).toBe(mocks.next);
       expect(mocks.lyrics).toHaveBeenLastCalledWith(
         mocks.next.id,

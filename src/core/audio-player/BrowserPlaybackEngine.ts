@@ -4,7 +4,7 @@ import {
   type AudioProcessingDriverOptions,
   type AudioSourceInfo,
 } from "@/utils/audioCapability";
-import type { AutoMixEdge, AutoMixTransition } from "./autoMix";
+import type { AutoMixEntry, AutoMixTransition } from "./autoMix";
 import { AudioOutputRouter } from "@/utils/audioOutput";
 import {
   PLAYBACK_ENGINE_ID,
@@ -224,7 +224,7 @@ export class BrowserPlaybackEngine implements IPlaybackEngine {
     }
   }
 
-  prepareAutoMix(url: string, head: AutoMixEdge, source?: AudioSourceInfo): boolean {
+  prepareAutoMix(url: string, head: AutoMixEntry, source?: AudioSourceInfo): boolean {
     return !this.deviceError && this.driver.prepareAutoMix(url, head, source);
   }
 
