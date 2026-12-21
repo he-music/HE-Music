@@ -38,36 +38,11 @@
         </template>
       </MobileMusicDetailHeader>
       <div v-else-if="playlistDetailData" class="detail">
-        <div class="cover">
-          <n-image
-            :src="gatewayProxyUrl(playlistDetailData.cover || '')"
-            :previewed-img-props="{ style: { borderRadius: '8px' } }"
-            :preview-src="gatewayProxyUrl(playlistDetailData.cover || '')"
-            :render-toolbar="renderToolbar"
-            show-toolbar-tooltip
-            class="cover-img"
-            @load="coverLoaded"
-          >
-            <template #placeholder>
-              <div class="cover-loading">
-                <img src="/images/album.jpg?asset" class="loading-img" alt="loading-img" />
-              </div>
-            </template>
-          </n-image>
-          <!-- 封面背板 -->
-          <n-image
-            class="cover-shadow"
-            preview-disabled
-            :src="gatewayProxyUrl(playlistDetailData.cover || '')"
-          />
-          <!-- 遮罩 -->
-          <div class="cover-mask" />
-          <!-- 播放量 -->
-          <div class="play-count">
-            <SvgIcon name="Play" />
-            <span class="num">{{ n(Number(playlistDetailData.play_count) || 0, "number") }}</span>
-          </div>
-        </div>
+        <DesktopPlaylistCover
+          :src="gatewayProxyUrl(playlistDetailData.cover || '')"
+          :play-count="Number(playlistDetailData.play_count) || 0"
+          :compact="listScrolling"
+        />
         <div class="data">
           <n-h2 class="name text-hidden">
             {{ playlistDetailData.name || t("common.unknown_playlist") }}
@@ -167,7 +142,7 @@
         </div>
       </div>
       <div v-else class="detail">
-        <n-skeleton class="cover" />
+        <DesktopPlaylistCover :compact="listScrolling" loading />
         <div class="data">
           <n-skeleton :repeat="4" text />
         </div>
@@ -205,12 +180,12 @@
 import { gatewayProxyUrl } from "@/platform/gateway";
 import type { DropdownOption } from "naive-ui";
 import { getRanking } from "@/api/playlist";
-import { copyData, coverLoaded, renderIcon } from "@/utils/helper";
+import { copyData, renderIcon } from "@/utils/helper";
 import { getShareUrl } from "@/utils/shareUrl";
 import { useSongSearch } from "@/composables/useSongSearch";
-import { renderToolbar } from "@/utils/meta";
 import { debounce } from "lodash-es";
 import AsyncContent from "@/components/Page/AsyncContent.vue";
+import DesktopPlaylistCover from "@/components/Page/DesktopPlaylistCover.vue";
 import MobileMusicDetailHeader from "@/components/Page/MobileMusicDetailHeader.vue";
 import { useMusicDetailLayout } from "@/composables/useMusicDetailLayout";
 import { useStatusStore } from "@/stores";
@@ -433,79 +408,6 @@ onMounted(() => getTopDetail(playlistId.value, platform.value));
     transition:
       height 0.3s,
       opacity 0.3s;
-    .cover {
-      position: relative;
-      display: flex;
-      width: auto;
-      height: 100%;
-      aspect-ratio: 1/1;
-      margin-right: 20px;
-      border-radius: 8px;
-      transition:
-        opacity 0.3s,
-        margin 0.3s,
-        transform 0.3s;
-      :deep(img) {
-        width: 100%;
-        height: 100%;
-        opacity: 0;
-        transition: opacity 0.35s ease-in-out;
-      }
-      .cover-img {
-        border-radius: 8px;
-        overflow: hidden;
-        z-index: 1;
-        transition:
-          opacity 0.3s,
-          filter 0.3s,
-          transform 0.3s;
-      }
-      .cover-shadow {
-        position: absolute;
-        top: 6px;
-        height: 100%;
-        width: 100%;
-        filter: blur(12px) opacity(0.6);
-        transform: scale(0.92, 0.96);
-        z-index: 0;
-        background-size: cover;
-        aspect-ratio: 1/1;
-        :deep(img) {
-          opacity: 1;
-        }
-      }
-      .cover-mask {
-        position: absolute;
-        top: 0;
-        left: 0;
-        height: 30%;
-        width: 100%;
-        border-radius: 8px;
-        overflow: hidden;
-        z-index: 1;
-        background: linear-gradient(rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0));
-        transition: opacity 0.3s;
-      }
-      .play-count {
-        position: absolute;
-        display: flex;
-        align-items: center;
-        top: 10px;
-        right: 12px;
-        color: #fff;
-        font-weight: bold;
-        z-index: 2;
-        transition: opacity 0.3s;
-        .n-icon {
-          color: #fff;
-          font-size: 16px;
-          margin-right: 4px;
-        }
-      }
-      &:active {
-        transform: scale(0.98);
-      }
-    }
     .data {
       position: relative;
       display: flex;
@@ -604,13 +506,6 @@ onMounted(() => getTopDetail(playlistId.value, platform.value));
   &.small {
     .detail {
       height: 120px;
-      .cover {
-        margin-right: 12px;
-        .cover-mask,
-        .play-count {
-          opacity: 0;
-        }
-      }
       .data {
         .name {
           font-size: 22px;

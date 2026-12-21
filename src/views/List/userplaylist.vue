@@ -39,31 +39,10 @@
           </template>
         </MobileMusicDetailHeader>
         <div v-else-if="playlistDetailData" class="detail">
-          <div class="cover">
-            <n-image
-              :src="gatewayProxyUrl(playlistDetailData.cover || '')"
-              :previewed-img-props="{ style: { borderRadius: '8px' } }"
-              :preview-src="gatewayProxyUrl(playlistDetailData.cover || '')"
-              :render-toolbar="renderToolbar"
-              show-toolbar-tooltip
-              class="cover-img"
-              @load="coverLoaded"
-            >
-              <template #placeholder>
-                <div class="cover-loading">
-                  <img src="/images/album.jpg?asset" class="loading-img" alt="loading-img" />
-                </div>
-              </template>
-            </n-image>
-            <!-- 封面背板 -->
-            <n-image
-              class="cover-shadow"
-              preview-disabled
-              :src="gatewayProxyUrl(playlistDetailData.cover || '')"
-            />
-            <!-- 遮罩 -->
-            <div class="cover-mask" />
-          </div>
+          <DesktopPlaylistCover
+            :src="gatewayProxyUrl(playlistDetailData.cover || '')"
+            :compact="listScrolling"
+          />
           <div class="data">
             <n-h2 class="name text-hidden">
               {{
@@ -165,7 +144,7 @@
           </div>
         </div>
         <div v-else class="detail">
-          <n-skeleton class="cover" />
+          <DesktopPlaylistCover :compact="listScrolling" loading />
           <div class="data">
             <n-skeleton :repeat="4" text />
           </div>
@@ -218,13 +197,13 @@
 <script setup lang="ts">
 import { gatewayProxyUrl } from "@/platform/gateway";
 import AsyncContent from "@/components/Page/AsyncContent.vue";
+import DesktopPlaylistCover from "@/components/Page/DesktopPlaylistCover.vue";
 import MobileMusicDetailHeader from "@/components/Page/MobileMusicDetailHeader.vue";
 import { useMusicDetailLayout } from "@/composables/useMusicDetailLayout";
 import type { DropdownOption } from "naive-ui";
 
-import { coverLoaded, renderIcon } from "@/utils/helper";
+import { renderIcon } from "@/utils/helper";
 import { useSongSearch } from "@/composables/useSongSearch";
-import { renderToolbar } from "@/utils/meta";
 import { updateUserCreatedPlaylist } from "@/utils/auth";
 import { debounce } from "lodash-es";
 import { useDataStore, useStatusStore } from "@/stores";

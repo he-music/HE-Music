@@ -36,34 +36,13 @@
           </template>
         </MobileMusicDetailHeader>
         <div v-else class="detail">
-          <div class="cover">
-            <n-image
-              :src="cover"
-              :fallback-src="fallbackCover"
-              :preview-src="cover"
-              :previewed-img-props="{ style: { borderRadius: '8px' } }"
-              :render-toolbar="renderToolbar"
-              :alt="playlist.name"
-              show-toolbar-tooltip
-              class="cover-img"
-              object-fit="cover"
-              @load="coverLoaded"
-            >
-              <template #placeholder>
-                <div class="cover-loading">
-                  <img :src="fallbackCover" class="loading-img" alt="" />
-                </div>
-              </template>
-            </n-image>
-            <n-image
-              class="cover-shadow"
-              object-fit="cover"
-              :src="cover"
-              :fallback-src="fallbackCover"
-              preview-disabled
-            />
-            <div class="cover-mask" />
-          </div>
+          <DesktopPlaylistCover
+            :src="cover"
+            :fallback-src="fallbackCover"
+            :alt="playlist.name"
+            object-fit="cover"
+            :compact="listScrolling"
+          />
           <div class="data">
             <n-h2 class="name text-hidden">{{ playlist.name }}</n-h2>
             <n-collapse-transition :show="!listScrolling" class="collapse">
@@ -122,7 +101,7 @@
         </div>
       </template>
       <div v-else-if="!store.ready" class="detail">
-        <n-skeleton class="cover" />
+        <DesktopPlaylistCover :compact="listScrolling" loading />
         <div class="data"><n-skeleton :repeat="4" text /></div>
       </div>
     </AsyncContent>
@@ -184,6 +163,7 @@ import { useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { NSelect, type DropdownOption, type ModalReactive } from "naive-ui";
 import AsyncContent from "@/components/Page/AsyncContent.vue";
+import DesktopPlaylistCover from "@/components/Page/DesktopPlaylistCover.vue";
 import MobileMusicDetailHeader from "@/components/Page/MobileMusicDetailHeader.vue";
 import SongList from "@/components/List/SongList.vue";
 import { useMusicDetailLayout } from "@/composables/useMusicDetailLayout";
@@ -194,9 +174,8 @@ import { useStatusStore } from "@/stores/status";
 import { localFilesSession } from "@/platform/localFilesSession";
 import { createLibrarySongRows } from "@/platform/librarySongRows";
 import { gatewayProxyUrl } from "@/platform/gateway";
-import { coverLoaded, renderIcon } from "@/utils/helper";
+import { renderIcon } from "@/utils/helper";
 import { openBatchList, openDescModal, openUpdateLocalPlaylist } from "@/utils/modal";
-import { renderToolbar } from "@/utils/meta";
 import { formatTimestamp } from "@/utils/time";
 import { usePlayer } from "@/utils/player";
 import type { SongInfo } from "@/types/main.hemusic";

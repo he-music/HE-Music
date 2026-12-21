@@ -63,6 +63,7 @@ function mount() {
       "vue-router": { useRouter: () => ({ currentRoute: route, push: vi.fn(), replace: vi.fn() }) },
       "naive-ui": { NSelect: Stub },
       "@/components/Page/AsyncContent.vue": { default: Stub },
+      "@/components/Page/DesktopPlaylistCover.vue": { default: Stub },
       "@/components/Page/MobileMusicDetailHeader.vue": { default: Stub },
       "@/components/List/SongList.vue": { default: SongList },
       "@/composables/useMusicDetailLayout": {
@@ -75,19 +76,17 @@ function mount() {
       "@/platform/localFilesSession": { localFilesSession: shallowRef(undefined) },
       "@/platform/librarySongRows": { createLibrarySongRows: () => currentSongs },
       "@/platform/gateway": { gatewayProxyUrl: (url: string) => url },
-      "@/utils/helper": { coverLoaded: () => {}, renderIcon: () => () => null },
+      "@/utils/helper": { renderIcon: () => () => null },
       "@/utils/modal": {
         openBatchList: vi.fn(),
         openDescModal: vi.fn(),
         openUpdateLocalPlaylist: edit,
       },
-      "@/utils/meta": { renderToolbar: () => null },
       "@/utils/time": { formatTimestamp: () => "2026" },
       "@/utils/player": { usePlayer: () => ({ updatePlayList }) },
     },
     [
       "NH2",
-      "NImage",
       "NSkeleton",
       "NCollapseTransition",
       "NText",
@@ -142,6 +141,11 @@ it("侧栏切换到另一本地歌单时，详情、播放范围和编辑对象�
   route.value = { name: "local-playlist", query: { id: "second" } };
   await flushSfcHost();
   expect(host.all().some((node) => node.text === "另一歌单")).toBe(true);
+  expect(host.all().find((node) => node.props.alt === "另一歌单")?.props).toMatchObject({
+    src: "/images/album.jpg?asset",
+    "fallback-src": "/images/album.jpg?asset",
+    "object-fit": "cover",
+  });
   const list = host.all().find((node) => node.tag === "SongList")!;
   expect(list.props.data).toEqual([missing]);
   expect(list.props.playlist).toMatchObject({ id: "second", type: "local-playlist" });
