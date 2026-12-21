@@ -2,7 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { shallowRef } from "vue";
 import { localEntry, localSong } from "@/test/fixtures/localMedia";
 import type { LocalDownloadTask } from "./localDownloadSession";
-import { resolveDownloadedPlayback, type DownloadedPlaybackOwner } from "./downloadedPlayback";
+import {
+  downloadedPlaybackCandidates,
+  resolveDownloadedPlayback,
+  type DownloadedPlaybackOwner,
+} from "./downloadedPlayback";
 
 beforeEach(() => {
   vi.stubGlobal("window", { __HE_MUSIC_GATEWAY_ORIGIN__: "http://127.0.0.1:1234/session" });
@@ -43,6 +47,22 @@ function fixture() {
 }
 
 describe("已下载文件取源", () => {
+  it("备曲与播放共享已授权、同音质、未失败的候选文件和版本地址", async () => {
+    const f = fixture();
+    const candidate = (excluded = new Set<string>()) =>
+      downloadedPlaybackCandidates(f.song, "320mp3", "web-audio", f.owner, excluded).next().value;
+    const first = candidate();
+    expect(first).toBeDefined();
+    expect(f.request).not.toHaveBeenCalled();
+    const playback = await f.resolve();
+    expect(first?.url).toBe(playback?.url);
+    expect(candidate(new Set([first!.key]))).toBeUndefined();
+    f.owner.libraryEntries[0] = localEntry();
+    expect(candidate()?.url).not.toBe(first?.url);
+    f.owner.ready.value = false;
+    expect(candidate()).toBeUndefined();
+  });
+
   it("只读取同歌曲同音质的有效文件，并保留在线身份", async () => {
     const f = fixture();
     f.entry.metadata.replayGain = { track_gain_db: -8, track_peak: 1 };

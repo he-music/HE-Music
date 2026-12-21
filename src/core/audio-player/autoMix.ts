@@ -1,4 +1,3 @@
-import { mygoGatewayOrigin } from "../../platform/gateway";
 import {
   AUTO_MIX_MUSIC_SECONDS,
   wrapBeat,
@@ -6,21 +5,21 @@ import {
   type AutoMixMusic,
 } from "./autoMixMusic";
 
-const POWER_SAMPLE_SECONDS = 4;
-const WINDOW_SECONDS = 0.05;
-const MAX_TRIM_SECONDS = 5;
-const QUIET_POWER = 10 ** (-55 / 10);
-export const OVERLAP_WINDOWS = POWER_SAMPLE_SECONDS / WINDOW_SECONDS;
-
-export type AutoMixSide = "head" | "tail";
-
-export interface AutoMixEdge {
-  readonly duration: number;
-  readonly trim: number;
-  /** 每个窗口内最响声道的均方功率，按播放顺序排列。 */
-  readonly power: readonly number[];
-  readonly music?: AutoMixMusic;
-}
+import {
+  isLocalMixSource,
+  LOCAL_MUSIC_SECONDS,
+  MAX_TRIM_SECONDS,
+  measureAutoMixEdge,
+  mixMusicWindow,
+  type AutoMixEdge,
+  type AutoMixSide,
+} from "./autoMixEdge";
+export {
+  measureAutoMixEdge,
+  OVERLAP_WINDOWS,
+  type AutoMixEdge,
+  type AutoMixSide,
+} from "./autoMixEdge";
 
 export interface AutoMixSync {
   readonly outgoing: AutoMixBeat;
@@ -76,48 +75,11 @@ export function isAutoMixAligned(remaining: number, incomingTime: number, sync: 
   return Math.abs(autoMixPhaseError(remaining, incomingTime, sync)) <= AUTO_MIX_PHASE_TOLERANCE;
 }
 
-type EdgeAudio = Pick<AudioBuffer, "length" | "sampleRate" | "numberOfChannels" | "getChannelData">;
-
-export function measureAutoMixEdge(
-  buffer: EdgeAudio,
-  side: AutoMixSide,
-  duration: number,
-): AutoMixEdge | undefined {
-  if (!Number.isFinite(duration) || duration <= 0) return;
-  const { length, sampleRate, numberOfChannels } = buffer;
-  if (!numberOfChannels) return;
-  const channels = Array.from({ length: numberOfChannels }, (_, i) => buffer.getChannelData(i));
-  const windowSize = Math.round(WINDOW_SECONDS * sampleRate);
-  if (!windowSize) return;
-  const maxTrimWindows = Math.floor((MAX_TRIM_SECONDS * sampleRate) / windowSize);
-  const available = Math.min(Math.floor(length / windowSize), maxTrimWindows + OVERLAP_WINDOWS);
-  const power: number[] = [];
-  for (let i = 0; i < available; i++) {
-    const from = side === "tail" ? length - (i + 1) * windowSize : i * windowSize;
-    let peak = 0;
-    for (const channel of channels) {
-      let sum = 0;
-      for (let j = from; j < from + windowSize; j++) sum += channel[j] ** 2;
-      peak = Math.max(peak, sum / windowSize);
-    }
-    power.push(peak);
-  }
-  const firstActive = power.findIndex((value) => value > QUIET_POWER);
-  if (firstActive < 0 || firstActive >= maxTrimWindows) return;
-  // 只跳过至少连续 200 ms 的静音，并保留一个窗口。
-  const trimWindows = firstActive >= 4 ? firstActive - 1 : 0;
-  const overlap = power.slice(trimWindows, trimWindows + OVERLAP_WINDOWS);
-  if (side === "tail") overlap.reverse();
-  return { duration, trim: (trimWindows * windowSize) / sampleRate, power: overlap };
-}
-
 export async function analyzeAutoMixEdge(url: string, side: AutoMixSide, signal: AbortSignal) {
   const { decodeMixEdge } = await import("./autoMixDecode");
   signal.throwIfAborted();
   // 只对本地资源扩窗，不增加在线播放的 Range 流量。
-  const gateway = mygoGatewayOrigin();
-  const local = url.startsWith("blob:") || (gateway && url.startsWith(`${gateway}/__local/audio?`));
-  const span = local ? 30 : AUTO_MIX_MUSIC_SECONDS;
+  const span = isLocalMixSource(url) ? LOCAL_MUSIC_SECONDS : AUTO_MIX_MUSIC_SECONDS;
   const clip = await decodeMixEdge(url, side, MAX_TRIM_SECONDS + span, signal);
   if (!clip) return;
   signal.throwIfAborted();
@@ -133,27 +95,7 @@ async function profileAutoMixEdge(
 ): Promise<AutoMixEdge | undefined> {
   const edge = measureAutoMixEdge(buffer, side, duration);
   if (!edge || typeof Worker === "undefined") return edge;
-  const { sampleRate, length } = buffer;
-  const trim = Math.round(edge.trim * sampleRate);
-  const cue = side === "head" ? trim : length - trim;
-  const span = seconds * sampleRate;
-  const from = side === "head" ? cue : Math.max(0, cue - span);
-  const to = side === "head" ? Math.min(length, cue + span) : cue;
-  const channelPower = (samples: Float32Array) => {
-    let power = 0;
-    for (let i = from; i < to; i += 19) power += samples[i] ** 2;
-    return power;
-  };
-  let analysisChannel = buffer.getChannelData(0);
-  let power = channelPower(analysisChannel);
-  for (let i = 1; i < buffer.numberOfChannels; i++) {
-    const channel = buffer.getChannelData(i);
-    const energy = channelPower(channel);
-    if (energy <= power) continue;
-    analysisChannel = channel;
-    power = energy;
-  }
-  const samples = analysisChannel.slice(from, to);
+  const { samples, offset } = mixMusicWindow(buffer, edge, side, seconds);
   let worker: Worker;
   try {
     worker = new Worker(new URL("./autoMixMusic.worker.ts", import.meta.url), { type: "module" });
@@ -174,7 +116,7 @@ async function profileAutoMixEdge(
     worker.onmessage = (event: MessageEvent<AutoMixMusic>) => finish(event.data);
     worker.onerror = abort;
     try {
-      worker.postMessage([samples, sampleRate, (from - cue) / sampleRate, side], [samples.buffer]);
+      worker.postMessage([samples, buffer.sampleRate, offset, side], [samples.buffer]);
     } catch {
       finish();
     }

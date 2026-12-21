@@ -3,6 +3,7 @@ import type { DownloadedPlayback } from "@/platform/downloadedPlayback";
 import { localEntry } from "@/test/fixtures/localMedia";
 
 const mocks = vi.hoisted(() => ({
+  candidates: new Array<{ url: string }>(),
   song: { id: "online", platform: "test", name: "Online", links: [], path: undefined },
   next: { id: "next", platform: "test", name: "Next", links: [], path: undefined },
   music: {
@@ -62,7 +63,10 @@ vi.mock("@/core/audio-player/autoMix", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/core/audio-player/autoMix")>()),
   analyzeAutoMixEdge: mocks.analyze,
 }));
-vi.mock("@/platform/downloadedPlayback", () => ({ resolveDownloadedPlayback: mocks.resolve }));
+vi.mock("@/platform/downloadedPlayback", () => ({
+  resolveDownloadedPlayback: mocks.resolve,
+  downloadedPlaybackCandidates: () => mocks.candidates.values(),
+}));
 vi.mock("@/platform/filesSession", () => ({
   filesSession: {
     get value() {
@@ -108,6 +112,7 @@ let downloaded: DownloadedPlayback;
 beforeEach(() => {
   vi.resetModules();
   vi.clearAllMocks();
+  mocks.candidates.length = 0;
   mocks.setting.preferDownloaded = true;
   mocks.setting.autoMixEnabled = false;
   mocks.setting.playbackEngine = "web-audio";
@@ -136,6 +141,75 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("播放器已下载优先", () => {
+  it.each(["完成", "未完成", "版本已变"])(
+    "已下载备曲画像%s：只复用匹配结果，不阻塞规划或随进度重复",
+    async (state) => {
+      mocks.setting.autoMixEnabled = true;
+      mocks.audio.duration = 180;
+      mocks.audio.prepareAutoMix.mockReturnValue(true);
+      const current = "blob:current";
+      const next = "blob:next";
+      const candidate = state === "版本已变" ? "blob:old" : next;
+      mocks.candidates.push({ url: candidate });
+      mocks.resolve.mockImplementation(async (song) => ({
+        ...downloaded,
+        url: song === mocks.song ? current : next,
+      }));
+      const edge = { duration: 180, trim: 0, power: Array<number>(80).fill(0.01) };
+      const profile = { intro: 16, outro: 24, period: 0.5 };
+      mocks.analyze.mockResolvedValue(edge);
+      const terminate = vi.fn();
+      const post = vi.fn();
+      vi.stubGlobal(
+        "Worker",
+        class {
+          onmessage!: (event: { data: unknown }) => void;
+          terminate = terminate;
+          postMessage(url: string) {
+            post(url);
+            if (url === current) this.onmessage({ data: { tail: edge, profile } });
+            if (url === candidate && state !== "未完成")
+              this.onmessage({ data: { head: edge, profile } });
+          }
+        },
+      );
+      const planner = vi.spyOn(await import("@/core/audio-player/autoMixPlanner"), "planMix");
+      const player = (await import("./player")).usePlayer();
+      (await import("@/core/audio-player/playbackCapabilities")).audioProcessingAvailable.value =
+        true;
+      Object.assign(mocks.audio, { engineId: "web-audio" });
+      await player.initPlayer(true);
+      mocks.audio.src = current;
+      mocks.audio.on.mock.calls.find(([event]) => event === "playing")?.[1]();
+      const tick = mocks.audio.on.mock.calls.find(([event]) => event === "timeupdate")?.[1];
+      tick();
+      tick();
+      await vi.waitFor(() => expect(post.mock.calls).toEqual([[current], [candidate]]));
+      expect(mocks.audio.prepareAutoMix).not.toHaveBeenCalled();
+      mocks.audio.currentTime = 165;
+      tick();
+      await vi.waitFor(() => expect(mocks.audio.prepareAutoMix).toHaveBeenCalledOnce());
+      expect(post).toHaveBeenLastCalledWith(next);
+      if (state === "完成") expect(mocks.analyze).not.toHaveBeenCalled();
+      else
+        expect(mocks.analyze).toHaveBeenCalledExactlyOnceWith(
+          next,
+          "head",
+          expect.any(AbortSignal),
+        );
+      expect(planner).toHaveBeenCalledWith(
+        expect.objectContaining({
+          outgoingProfile: profile,
+          incomingProfile: state === "完成" ? profile : undefined,
+          tail: edge,
+        }),
+      );
+      player.cancelAutoMix();
+      await vi.waitFor(() => expect(terminate).toHaveBeenCalledTimes(state === "版本已变" ? 3 : 2));
+      planner.mockRestore();
+    },
+  );
+
   it.each([26, 3])(
     "同专辑长曲在 1.5 倍速下剩余 %s 秒，分析失败或晚入也可交接",
     async (remaining) => {

@@ -9,6 +9,7 @@ import {
   type AutoMixTransition,
 } from "./autoMix";
 import { compatibleAutoMixKeys, type AutoMixKey } from "./autoMixMusic";
+import type { MixTrackProfile } from "./autoMixTrack";
 
 export const MAX_OVERLAP = 25;
 export const MIN_OVERLAP = 0.8;
@@ -21,6 +22,8 @@ interface MixEvidence {
   head?: AutoMixEdge;
   lastVocal?: number;
   firstVocal?: number;
+  outgoingProfile?: MixTrackProfile;
+  incomingProfile?: MixTrackProfile;
   canBeatCut: boolean;
 }
 
@@ -86,12 +89,15 @@ export function planMix({
   head,
   lastVocal,
   firstVocal,
+  outgoingProfile,
+  incomingProfile,
   canBeatCut,
 }: MixEvidence): AutoMixTransition {
   const trim = tail?.trim ?? 0;
   const end = duration - trim;
   const outro = lastVocal === undefined ? 0 : end - lastVocal;
-  const period = tail?.music?.beat?.period;
+  const localPeriod = tail?.music?.beat?.period;
+  const period = localPeriod ?? outgoingProfile?.period ?? undefined;
   const { sync, scale } = tempo(tail, head);
   const { hot, weak, ride, scale: level } = dynamics(tail, head);
   if (canBeatCut && sync && hot && head && head.trim >= sync.outgoing.period) {
@@ -109,17 +115,24 @@ export function planMix({
   const entryRate = Math.max(1, sync?.rate ?? 1);
   const trimHead = head?.trim ?? 0;
   const target =
-    (period ? period * 32 : DEFAULT_OVERLAP * rate) *
+    (period ? period * (localPeriod ? 32 : 16) : DEFAULT_OVERLAP * rate) *
     Math.max(
       0.25,
       keyScale(tail?.music?.key, head?.music?.key) *
         scale *
         level *
-        (hot && period ? 0.6 : ride ? 1.4 : 1),
+        (hot && localPeriod ? 0.6 : ride ? 1.4 : 1),
     );
   // 任一侧完整覆盖过渡即可。缺少一侧歌词时不能断定人声冲突。
   const intro = ((firstVocal ?? 0) - trimHead) / entryRate;
-  const room = Math.max(outro, intro);
+  // 段落变化不等于人声边界。只有缺少歌词证据时才用它保守收短过渡。
+  const room =
+    firstVocal === undefined && lastVocal === undefined
+      ? Math.min(
+          (outgoingProfile?.outro ?? Infinity) - trim,
+          ((incomingProfile?.intro ?? Infinity) - trimHead) / entryRate,
+        )
+      : Math.max(outro, intro);
   const conflict = lastVocal !== undefined && firstVocal !== undefined && room < MIN_OVERLAP * rate;
   const ceiling = Math.min(
     MAX_OVERLAP * rate,
@@ -131,7 +144,12 @@ export function planMix({
     const seconds = Math.min(MIN_OVERLAP, ceiling / rate);
     return { tail: trim, seconds, start: seconds * rate };
   }
-  const span = musicalSpan(target, ceiling, period);
+  // 全曲周期没有入场相位，只用于选择乐句长度，不参与同步和变速。
+  const span = musicalSpan(
+    period && !localPeriod ? Math.min(target, period * 16) : target,
+    ceiling,
+    period,
+  );
   if (sync) {
     const alignedStart = (offset: number) => {
       const start = span + autoMixPhaseError(span, offset, sync);

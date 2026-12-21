@@ -20,17 +20,15 @@ export interface DownloadedPlayback {
   readonly source: AudioSourceInfo;
 }
 
-/** 在线歌曲保持原身份，仅从当前授权曲库中选择同音质的已下载文件。 */
-export async function resolveDownloadedPlayback(
+/** 只从授权曲库筛选候选；播放前仍由 resolveDownloadedPlayback 验证可读性和授权。 */
+export function* downloadedPlaybackCandidates(
   song: SongInfo,
   quality: string,
   engine: PlaybackEngineId,
-  owner: DownloadedPlaybackOwner | undefined,
-  current: () => boolean,
+  owner: DownloadedPlaybackOwner,
   excluded: ReadonlySet<string>,
-  request: typeof fetch = fetch,
-): Promise<DownloadedPlayback | undefined> {
-  if (!owner?.ready.value || !current() || !quality) return;
+) {
+  if (!owner.ready.value || !quality) return;
   const tasks =
     owner.downloads?.tasks.value.filter(
       (task) =>
@@ -42,9 +40,8 @@ export async function resolveDownloadedPlayback(
         task.quality === quality,
     ) ?? [];
   tasks.sort((a, b) => (b.completedAt ?? 0) - (a.completedAt ?? 0));
-  const deadline = Date.now() + 2000;
   for (const task of tasks) {
-    if (!task.target || !current()) continue;
+    if (!task.target) continue;
     const target = task.target;
     const grant = owner.directories.value.find((item) => item.displayPath === target.directory);
     if (!grant) continue;
@@ -62,6 +59,25 @@ export async function resolveDownloadedPlayback(
       continue;
     const url = localResourceURL("audio", entry);
     if (!url) continue;
+    yield { task, grant, entry, key, format, url };
+  }
+}
+
+/** 在线歌曲保持原身份，仅从当前授权曲库中选择同音质的已下载文件。 */
+export async function resolveDownloadedPlayback(
+  song: SongInfo,
+  quality: string,
+  engine: PlaybackEngineId,
+  owner: DownloadedPlaybackOwner | undefined,
+  current: () => boolean,
+  excluded: ReadonlySet<string>,
+  request: typeof fetch = fetch,
+): Promise<DownloadedPlayback | undefined> {
+  if (!owner || !current()) return;
+  const deadline = Date.now() + 2000;
+  for (const candidate of downloadedPlaybackCandidates(song, quality, engine, owner, excluded)) {
+    if (!current()) return;
+    const { task, grant, entry, key, format, url } = candidate;
     const remaining = deadline - Date.now();
     if (remaining <= 0) break;
     const stillCurrent = () =>

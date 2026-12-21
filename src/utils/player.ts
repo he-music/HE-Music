@@ -31,6 +31,7 @@ import {
   MAX_OVERLAP,
   MIN_OVERLAP,
 } from "@/core/audio-player/autoMixPlanner";
+import { MixTrackQueue } from "@/core/audio-player/autoMixTrackQueue";
 import { mixProfile, untilMixAbort, vocalBounds } from "@/core/audio-player/autoMixProfile";
 import { audioProcessingAvailable } from "@/core/audio-player/playbackCapabilities";
 import type { AudioSourceInfo } from "./audioCapability";
@@ -50,7 +51,11 @@ import { createNativePlayModeCoordinator } from "./nativePlayMode";
 
 import { PlaybackRecovery } from "./playbackRecovery";
 import { BrowserMediaSession } from "./browserMediaSession";
-import { resolveDownloadedPlayback, type DownloadedPlayback } from "@/platform/downloadedPlayback";
+import {
+  downloadedPlaybackCandidates,
+  resolveDownloadedPlayback,
+  type DownloadedPlayback,
+} from "@/platform/downloadedPlayback";
 
 import { gatewayProxyUrl } from "@/platform/gateway";
 
@@ -128,6 +133,7 @@ function mpvLocalSource(info: AudioSourceInfo, id: string, entry?: ScanEntry): A
  */
 class Player {
   private autoMixAttempt?: AutoMixAttempt;
+  private mixTracks?: { session: number; target: AutoMixTarget; queue: MixTrackQueue };
   private readonly mediaSession = new BrowserMediaSession();
   private downloadedPlayback?: DownloadedPlayback;
   private cuePlayback?: CuePlayback;
@@ -465,7 +471,47 @@ class Player {
     this.mediaSession.updatePosition(duration, currentTime);
   }
 
+  private cancelMixTracks(): void {
+    this.mixTracks?.queue.cancel();
+    this.mixTracks = undefined;
+  }
+
+  private analyzeMixTracks(target: AutoMixTarget): void {
+    const session = audioManager.sessionId;
+    const { song: next, quality, downloadOwner } = target;
+    const previous = this.mixTracks;
+    if (
+      previous &&
+      previous.session === session &&
+      previous.target.song === next &&
+      previous.target.quality === quality &&
+      previous.target.downloadOwner === downloadOwner
+    )
+      return;
+    this.cancelMixTracks();
+    const queue = new MixTrackQueue();
+    this.mixTracks = { session, target, queue };
+    queue.enqueue(audioManager.src);
+    if (downloadOwner && quality) {
+      const candidate = downloadedPlaybackCandidates(
+        next,
+        quality,
+        audioManager.engineId,
+        downloadOwner,
+        this.failedDownloads,
+      ).next().value;
+      if (candidate) queue.enqueue(candidate.url);
+      return;
+    }
+    if (!next.path) return;
+    const entry = nativeLocalEntry(next.id);
+    if (entry && cueRangeFor(entry, next.id)) return;
+    const url = droppedAudioURL("audio", next.id) ?? localResourceURL("audio", entry);
+    if (url) queue.enqueue(url);
+  }
+
   public cancelAutoMix(): void {
+    this.cancelMixTracks();
     if (this.autoMixAttempt) {
       clearTimeout(this.autoMixAttempt.startTimer);
       this.autoMixAttempt.controller.abort();
@@ -551,14 +597,15 @@ class Player {
   }
 
   private updateAutoMix(): void {
-    if (!useSettingStore().autoMixEnabled && !this.autoMixAttempt) return;
+    if (!useSettingStore().autoMixEnabled && !this.autoMixAttempt && !this.mixTracks) return;
     const target = this.getAutoMixTarget();
     let attempt = this.autoMixAttempt;
     if (attempt && (!target || !this.ownsAutoMix(attempt, target))) {
       this.cancelAutoMix();
       attempt = undefined;
     }
-    if (!target) return;
+    if (!target) return this.cancelMixTracks();
+    this.analyzeMixTracks(target);
     const duration = audioManager.duration;
     const remaining = duration - audioManager.currentTime;
     if (!Number.isFinite(duration) || duration <= 0) return;
@@ -664,17 +711,21 @@ class Player {
         }
       }
       if (!url || url === outgoing || !this.ownsAutoMix(attempt)) return;
+      const queue = this.mixTracks?.queue;
+      queue?.enqueue(url);
       const rate = attempt.target.rate;
       const budget = Math.min(
         6000,
         Math.floor(((duration - audioManager.currentTime) / rate - DEFAULT_OVERLAP) * 1000),
       );
       const deadline = AbortSignal.any([signal, AbortSignal.timeout(Math.max(0, budget))]);
+      const current = queue?.get(outgoing);
+      const next = queue?.get(url);
       const [from, to, lyrics] =
         budget > 0
           ? await Promise.all([
-              mixProfile(outgoing, "tail", deadline),
-              mixProfile(url, "head", deadline),
+              current ? current.tail : mixProfile(outgoing, "tail", deadline),
+              next ? next.head : mixProfile(url, "head", deadline),
               untilMixAbort(
                 lyricManager.previewLyric(
                   song.id,
@@ -696,6 +747,8 @@ class Player {
         duration,
         tail,
         head: to,
+        outgoingProfile: queue?.get(outgoing)?.profile,
+        incomingProfile: queue?.get(url)?.profile,
         lastVocal: vocalBounds(music.songLyric, status.getSongOffset(music.playSong))?.last,
         firstVocal: vocalBounds(lyrics, status.getSongOffset(song))?.first,
         canBeatCut: engine === PLAYBACK_ENGINE_ID.WEB_AUDIO,
@@ -722,6 +775,7 @@ class Player {
     prepared: NonNullable<AutoMixAttempt["prepared"]>,
   ) {
     clearTimeout(attempt.startTimer);
+    this.cancelMixTracks();
     this.autoMixAttempt = undefined;
     const requestId = ++this.playRequestId;
     const status = useStatusStore();

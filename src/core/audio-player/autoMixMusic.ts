@@ -1,3 +1,5 @@
+import { pulsePeriod } from "./autoMixTrack";
+
 export const AUTO_MIX_MUSIC_SECONDS = 16;
 
 export interface AutoMixBeat {
@@ -39,33 +41,9 @@ function correlatedBeat(
 ): AutoMixBeat | undefined {
   const mean = flux.reduce((sum, value) => sum + value, 0) / flux.length;
   const pulse = flux.map((value) => Math.max(0, value - mean));
-  const energy = pulse.reduce((sum, value) => sum + value * value, 0);
-  const first = Math.round(60 / (175 * step));
-  const last = Math.round(60 / (75 * step));
-  function peakLag(min: number, max: number) {
-    const scores = new Float64Array(max - min + 3);
-    for (let lag = min - 1; lag <= max + 1; lag++) {
-      let score = 0;
-      for (let i = lag; i < pulse.length; i++) score += pulse[i] * pulse[i - lag];
-      scores[lag - min + 1] = score;
-    }
-    let peak = 1;
-    for (let i = 2; i < scores.length - 1; i++) {
-      if (scores[i] > scores[peak]) peak = i;
-    }
-    const left = scores[peak - 1],
-      center = scores[peak],
-      right = scores[peak + 1];
-    if (center < 0.35 * energy || center <= left || center <= right) return;
-    return min + peak - 1 + (right - left) / (2 * (2 * center - left - right));
-  }
-  const beat = peakLag(first, last);
-  if (beat === undefined) return;
-  // 用四拍间隔细化单拍估计，减小 20 ms 帧间距导致的累积漂移。
-  const bar = Math.round(beat * 4);
-  const period = ((peakLag(bar - 2, bar + 2) ?? beat * 4) * step) / 4;
-  if (period < 60 / 175 || period > 60 / 75 || pulse.length * step < 8 * period) return;
-  function phase(from: number, to: number) {
+  const period = pulsePeriod(pulse, step);
+  if (period === undefined) return;
+  const phase = (from: number, to: number) => {
     let x = 0,
       y = 0,
       weight = 0;
@@ -77,7 +55,7 @@ function correlatedBeat(
     }
     if (Math.hypot(x, y) <= 0.2 * weight) return;
     return (Math.atan2(y, x) * period) / (2 * Math.PI);
-  }
+  };
   const middle = Math.floor(pulse.length / 2);
   const a = phase(0, middle),
     b = phase(middle, pulse.length);

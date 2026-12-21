@@ -1,5 +1,6 @@
+import { EncodedPacketSink } from "mediabunny";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { decodeMixEdge } from "./autoMixDecode";
+import { decodeMixEdge, openMixInput } from "./autoMixDecode";
 
 // 48 kHz、双声道、每帧 4608 个采样。复用静音帧构造按需响应，测试不分配整曲。
 // ffmpeg 生成的 6 个连续静音帧。
@@ -37,6 +38,57 @@ function flacSource(frames: number) {
 
 afterEach(() => vi.unstubAllGlobals());
 describe("decodeMixEdge", () => {
+  it("在线音源忽略 Range 时立即取消响应，不为片尾读取整首", async () => {
+    const cancel = vi.fn();
+    const body = new ReadableStream({ cancel });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(body)));
+    const result = await decodeMixEdge(
+      "https://example.org/audio",
+      "tail",
+      21,
+      new AbortController().signal,
+    );
+    expect(result).toBeUndefined();
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it.each([2, 40])("在线 WAV 顺序扫描受文件比例和固定预算约束：%s MiB", async (mb) => {
+    const size = mb * 1024 * 1024;
+    let read = 0;
+    vi.stubGlobal("fetch", (_url: string, { headers }: RequestInit) => {
+      const [start, last] = new Headers(headers).get("range")!.slice(6).split("-").map(Number);
+      const end = Math.min(size, last + 1);
+      const bytes = new Uint8Array(end - start);
+      if (!start) {
+        bytes.set(
+          Buffer.from(
+            "524946460000000057415645666d7420100000000100020080bb000000ee0200040010006461746100000000",
+            "hex",
+          ),
+        );
+        const view = new DataView(bytes.buffer);
+        view.setUint32(4, size - 8, true);
+        view.setUint32(40, size - 44, true);
+      }
+      read += bytes.length;
+      return new Response(bytes, {
+        status: 206,
+        headers: { "Content-Range": `bytes ${start}-${end - 1}/${size}` },
+      });
+    });
+    const input = await openMixInput("https://example.org/audio", new AbortController().signal);
+    try {
+      const track = await input!.getPrimaryAudioTrack();
+      const scan = async () => {
+        for await (const packet of new EncodedPacketSink(track!).packets()) void packet;
+      };
+      await expect(scan()).rejects.toThrow("超出首尾分析读取范围");
+      expect(read).toBeLessThanOrEqual(Math.min(size / 2, 16 * 1024 * 1024));
+    } finally {
+      input?.dispose();
+    }
+  });
+
   it.each(["head", "tail"] as const)("无 WebCodecs 时只解码大 FLAC 的 %s 窗口", async (side) => {
     const { size, ranges } = flacSource(1_300_000);
     const decode = vi

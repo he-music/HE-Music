@@ -14,40 +14,64 @@ import {
   WAVE,
   type InputAudioTrack,
 } from "mediabunny";
-import type { AutoMixSide } from "./autoMix";
+import { isLocalMixSource, type AutoMixSide } from "./autoMixEdge";
 import { readAutoMixBytes, readAutoMixWaveEdge } from "./autoMixWave";
 
-const analysisRate = 12_000;
+export const analysisRate = 12_000;
+const PAGE_SIZE = 512 * 1024;
 const credentials = "same-origin";
 
-async function mixSource(url: string, signal: AbortSignal) {
-  const response = await fetch(url, { signal, credentials, headers: { Range: "bytes=0-524287" } });
-  if (!response.ok || !response.body) {
+// 无索引时，定位一端也可能从头扫描。在线测量最多读取半首，且按 21 秒
+// 96 kHz / 24 bit 双声道 PCM 留出容器和预读余量。
+function edgeByteLimit(url: string, size: number) {
+  return isLocalMixSource(url) ? Infinity : Math.min(size / 2, 16 * 1024 * 1024);
+}
+
+async function mixSource(url: string, mode: AbortSignal | "localTrack") {
+  const options: RequestInit =
+    mode === "localTrack" ? { credentials, redirect: "error" } : { credentials, signal: mode };
+  const response = await fetch(url, { ...options, headers: { Range: `bytes=0-${PAGE_SIZE - 1}` } });
+  if (!response.ok || !response.body || (response.status !== 206 && !isLocalMixSource(url))) {
     await response.body?.cancel();
     return;
   }
   const size = Number(response.headers.get("content-range")?.split("/")[1]);
   if (response.status !== 206)
     return new ReadableStreamSource(response.body, { maxCacheSize: 2 * 1024 * 1024 });
-  const header = new Uint8Array(await response.arrayBuffer());
+  const header = await readAutoMixBytes(response, PAGE_SIZE);
+  if (!header) return;
   if (header.length === size) return new BufferSource(header);
   if (!size) return;
+  let remaining = mode === "localTrack" ? Infinity : edgeByteLimit(url, size) - header.length;
+  let page = header;
+  let offset = 0;
   return new CustomSource({
     getSize: () => size,
-    prefetchProfile: "network",
+    prefetchProfile: mode === "localTrack" ? "fileSystem" : "network",
     maxCacheSize: 2 * 1024 * 1024,
+    // 预读可能先于解码器触及预算。只有实际请求该区间时才让测量失败。
+    handleUnhandledError: () => undefined,
     async read(start, end) {
-      if (end <= header.length) return header.subarray(start, end);
+      if (start >= offset && end <= offset + page.length)
+        return page.subarray(start - offset, end - offset);
+      // 本地网关顺序解码时合并小范围读取，在线首尾不额外预取。
+      const limit = mode === "localTrack" ? Math.min(size, Math.max(start + PAGE_SIZE, end)) : end;
+      if (limit - start > remaining) throw new Error("超出首尾分析读取范围");
+      remaining -= limit - start;
       const part = await fetch(url, {
-        signal,
-        credentials,
-        headers: { Range: `bytes=${start}-${end - 1}` },
+        ...options,
+        headers: { Range: `bytes=${start}-${limit - 1}` },
       });
       if (part.status !== 206 || !part.body) {
         await part.body?.cancel();
         throw new Error("无法读取音频片段");
       }
-      return part.body;
+      if (limit === end) return part.body;
+      const bytes = await readAutoMixBytes(part, limit - start);
+      if (!bytes) throw new Error("无法读取音频片段");
+      page = bytes;
+      offset = start;
+      return page.subarray(0, end - start);
     },
   });
 }
@@ -89,7 +113,7 @@ async function flacTail(
   const frame = view.getUint32(14) & 0xffffff;
   if (!block || !frame) return;
   const bytes = (Math.ceil((seconds * config.sampleRate) / block) + 2) * frame;
-  if (bytes >= size) return;
+  if (bytes >= size || bytes > edgeByteLimit(url, size)) return;
   const response = await fetch(url, {
     signal,
     credentials,
@@ -160,16 +184,22 @@ async function samples(track: InputAudioTrack, start: number, end: number, signa
   return output;
 }
 
+export async function openMixInput(url: string, mode: AbortSignal | "localTrack") {
+  const source = await mixSource(url, mode);
+  if (!source) return;
+  if (mode !== "localTrack") mode.throwIfAborted();
+  return new Input({ source, formats: [FLAC, MP3, MP4, OGG, WAVE, ADTS, MATROSKA] });
+}
+
 export async function decodeMixEdge(
   url: string,
   side: AutoMixSide,
   seconds: number,
   signal: AbortSignal,
 ) {
-  const source = await mixSource(url, signal);
-  if (!source) return;
-  signal.throwIfAborted();
-  const input = new Input({ source, formats: [FLAC, MP3, MP4, OGG, WAVE, ADTS, MATROSKA] });
+  const input = await openMixInput(url, signal);
+  if (!input) return;
+  const source = input.source;
   let tail: Input | undefined;
   const dispose = () => {
     input.dispose();
