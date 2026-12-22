@@ -57,7 +57,7 @@
     "build:linux": "pnpm run build:desktop:linux"
   },
   "dependencies": {
-    "@applemusic-like-lyrics/core": "^0.6.0",
+    "@applemusic-like-lyrics/core": "0.7.2",
     "@applemusic-like-lyrics/lyric": "^1.1.0",
     "@cap.js/widget": "0.1.63",
     "@chenglou/pretext": "1.0.0",
@@ -131,7 +131,7 @@
       "vue-demi"
     ],
     "patchedDependencies": {
-      "@applemusic-like-lyrics/core@0.6.0": "patches/@applemusic-like-lyrics__core@0.6.0.patch"
+      "@applemusic-like-lyrics/core@0.7.2": "patches/@applemusic-like-lyrics__core@0.7.2.patch"
     }
   }
 }
