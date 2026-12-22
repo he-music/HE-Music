@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GetSongDetailResponse } from "@/types/main.hemusic";
 
 const { requestHemusicMock } = vi.hoisted(() => ({ requestHemusicMock: vi.fn() }));
-vi.mock("@/utils/request", () => ({
+vi.mock("@/core/http/request", () => ({
   default: vi.fn(),
   API_URL: "http://localhost",
   requestHemusic: requestHemusicMock,

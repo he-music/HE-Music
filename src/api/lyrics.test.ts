@@ -3,7 +3,7 @@ import { expect, it, vi } from "vitest";
 import { getLyricCandidate, searchLyricCandidates } from "./lyrics";
 
 const request = vi.hoisted(() => vi.fn());
-vi.mock("@/utils/request", () => ({ requestHemusic: request }));
+vi.mock("@/core/http/request", () => ({ requestHemusic: request }));
 
 it("搜索歌词以独立参数传每位歌手，不使用搜歌端点", async () => {
   const signal = new AbortController().signal;

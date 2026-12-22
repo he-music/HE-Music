@@ -4,7 +4,7 @@ import { romaSeparator, transSeparator } from "@/utils/lyric";
 import { createMetadataMatchResourceLoader } from "./localMetadataMatchResources";
 
 const mocks = vi.hoisted(() => ({ request: vi.fn(), artwork: vi.fn() }));
-vi.mock("@/utils/request", () => ({
+vi.mock("@/core/http/request", () => ({
   API_URL: "http://localhost:9090/api",
   requestHemusic: mocks.request,
 }));

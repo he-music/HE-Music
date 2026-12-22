@@ -2,7 +2,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { platformsMock } = vi.hoisted(() => ({ platformsMock: vi.fn() }));
-vi.mock("@/utils/request", () => ({ requestHemusic: platformsMock }));
+vi.mock("@/core/http/request", () => ({ requestHemusic: platformsMock }));
 import { FeatureSupportFlag } from "@/api/platform";
 import { usePlatformStore } from "./platform";
 

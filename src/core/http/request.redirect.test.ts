@@ -1,14 +1,24 @@
 import { createServer, type Server } from "node:http";
-import { afterEach, expect, it, vi } from "vitest";
+import { createPinia } from "pinia";
+import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 
 vi.mock("@/utils/env", () => ({ isDev: false }));
-vi.mock("@/stores", () => ({
+vi.mock("@/stores/data", () => ({
   useDataStore: () => ({ token: "", refreshToken: "", userLoginStatus: false }),
-  useSettingStore: () => ({ language: "zh-CN", proxyProtocol: "off" }),
+}));
+vi.mock("@/stores/setting", () => ({
+  useSettingStore: vi.fn(() => ({ language: "zh-CN", proxyProtocol: "off" })),
 }));
 vi.mock("@/utils/authModals", () => ({ openCaptcha: vi.fn(), openUserLogin: vi.fn() }));
 vi.mock("@/utils/device", () => ({ getDeviceInfo: vi.fn() }));
 vi.mock("@/i18n", () => ({ t: (key: string) => key }));
+
+async function setupHttp(backend: string) {
+  vi.stubEnv("VITE_API_URL", backend);
+  vi.resetModules();
+  const { installHttpInterceptors } = await import("./interceptors");
+  onTestFinished(installHttpInterceptors(createPinia()));
+}
 
 const servers: Server[] = [];
 async function listen(server: Server): Promise<string> {
@@ -53,9 +63,8 @@ it("真实fetch传输仅向后端发送实例Header，拒绝跟随跨域redirect
       }
     }),
   );
-  vi.stubEnv("VITE_API_URL", backend);
   vi.stubGlobal("window", { $message: { error: vi.fn() } });
-  vi.resetModules();
+  await setupHttp(backend);
   const { requestHemusic } = await import("./request");
   await expect(requestHemusic({ url: "/v1/platforms" })).resolves.toEqual({ list: [] });
   await expect(requestHemusic({ url: "/redirect" })).rejects.toBeDefined();
@@ -63,6 +72,33 @@ it("真实fetch传输仅向后端发送实例Header，拒绝跟随跨域redirect
   expect(received[0]).toMatch(/^[!-~]{1,128}$/);
   expect(received[1]).toBe(received[0]);
   expect(externalCalls).toBe(0);
+});
+
+it("卸载后重新安装只读取新窗口的设置，失败只提示一次", async () => {
+  const backend = await listen(
+    createServer((_, response) => {
+      response.writeHead(502, { "Content-Type": "application/json" });
+      response.end(JSON.stringify({ message: "服务暂不可用" }));
+    }),
+  );
+  const toast = vi.fn();
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.stubGlobal("window", { $message: { error: toast } });
+  vi.stubEnv("VITE_API_URL", backend);
+  vi.resetModules();
+  const { requestHemusic } = await import("./request");
+  const { installHttpInterceptors } = await import("./interceptors");
+  const { useSettingStore } = await import("@/stores/setting");
+  const uninstall = installHttpInterceptors(createPinia());
+  uninstall();
+  const pinia = createPinia();
+  onTestFinished(installHttpInterceptors(pinia));
+
+  await expect(requestHemusic({ url: "/v1/platforms" })).rejects.toMatchObject({
+    response: { status: 502 },
+  });
+  expect(useSettingStore).toHaveBeenCalledExactlyOnceWith(pinia);
+  expect(toast).toHaveBeenCalledExactlyOnceWith("服务暂不可用");
 });
 
 it("取址由播放器提示时，真实 fetch 失败不重复弹窗或记录原始响应", async () => {
@@ -74,9 +110,8 @@ it("取址由播放器提示时，真实 fetch 失败不重复弹窗或记录原
   );
   const toast = vi.fn();
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
-  vi.stubEnv("VITE_API_URL", backend);
   vi.stubGlobal("window", { $message: { error: toast } });
-  vi.resetModules();
+  await setupHttp(backend);
   const { songUrl } = await import("@/api/song");
   await expect(songUrl("A", "test", 128, "mp3", { skipErrorMessage: true })).rejects.toMatchObject({
     response: { status: 502 },

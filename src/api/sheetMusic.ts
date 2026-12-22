@@ -1,5 +1,5 @@
 import axios from "axios";
-import { requestHemusic } from "@/utils/request";
+import { requestHemusic } from "@/core/http/request";
 import type { ListSongSheetMusicResponse, SheetMusicInfo } from "@/types/main.hemusic";
 
 // 不分页，歌曲 ID 原样传递。

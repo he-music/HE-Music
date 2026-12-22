@@ -1,4 +1,4 @@
-import { requestHemusic } from "@/utils/request";
+import { requestHemusic } from "@/core/http/request";
 
 export const CAPTCHA_METHOD_IMAGE = 1;
 export const CAPTCHA_METHOD_CAP = 2;

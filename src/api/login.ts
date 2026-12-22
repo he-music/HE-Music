@@ -1,4 +1,4 @@
-import { requestHemusic } from "@/utils/request";
+import { requestHemusic } from "@/core/http/request";
 import type { DeviceInfo } from "@/types/main.hemusic";
 
 export const accountLogin = (username: string, password: string, device_info?: DeviceInfo) => {

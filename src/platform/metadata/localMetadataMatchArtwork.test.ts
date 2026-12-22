@@ -5,7 +5,7 @@ import { loadMetadataMatchArtwork } from "./localMetadataMatchArtwork";
 import { initializeGateway } from "@/platform/gateway";
 import { loadSystemMediaArtwork } from "@/platform/systemMedia/systemMediaArtwork";
 
-vi.mock("@/utils/request", () => ({
+vi.mock("@/core/http/request", () => ({
   default: vi.fn(),
   API_URL: "http://localhost:9090/api",
   requestHemusic: vi.fn(),

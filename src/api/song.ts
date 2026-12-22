@@ -1,4 +1,4 @@
-import { API_URL, requestHemusic, type HemusicRequestConfig } from "@/utils/request";
+import { API_URL, requestHemusic, type HemusicRequestConfig } from "@/core/http/request";
 import { mygoGatewayOrigin } from "@/platform/gateway";
 import { resolveSongAudioSource, type SongAudioSource } from "@/platform/audioSource";
 import type { GetSongDetailResponse, LyricInfo } from "@/types/main.hemusic";

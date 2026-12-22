@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createPinia } from "pinia";
 import { AxiosHeaders } from "axios";
 import type { HemusicRequestConfig } from "./request";
 
 const mocks = vi.hoisted(() => {
   const createServer = () => ({
     interceptors: {
-      request: { use: vi.fn() },
-      response: { use: vi.fn() },
+      request: { use: vi.fn(), eject: vi.fn() },
+      response: { use: vi.fn(), eject: vi.fn() },
     },
     request: vi.fn(),
   });
@@ -40,8 +41,10 @@ vi.mock("axios", async (importOriginal) => ({
 }));
 
 vi.mock("@/utils/env", () => ({ isDev: false }));
-vi.mock("@/stores", () => ({
+vi.mock("@/stores/data", () => ({
   useDataStore: () => Object.assign(mocks.dataStore, { clearUserData: mocks.clearUserData }),
+}));
+vi.mock("@/stores/setting", () => ({
   useSettingStore: () => ({ language: "zh-CN", proxyProtocol: "off" }),
 }));
 vi.mock("@/utils/auth", () => ({ isLogin: () => mocks.dataStore.userLoginStatus }));
@@ -87,8 +90,10 @@ describe("HE Music Token 刷新", () => {
     mocks.dataStore.refreshToken = "refresh-token";
     mocks.dataStore.expiresAt = 1;
 
-    await import("@/utils/request");
+    const { installHttpInterceptors } = await import("./interceptors");
+    const uninstall = installHttpInterceptors(createPinia());
     handleResponseError = mocks.hemusicServer.interceptors.response.use.mock.calls[0][1];
+    return uninstall;
   });
 
   afterEach(() => {
@@ -239,7 +244,7 @@ describe("HE Music Token 刷新", () => {
       return handleResponseError(error);
     });
     const { songUrl } = await import("@/api/song");
-    const { createMygoDownloadResolver } = await import("./mygoFileModals");
+    const { createMygoDownloadResolver } = await import("@/utils/mygoFileModals");
     const resolve = createMygoDownloadResolver((id, platform, quality, format) =>
       songUrl(id, platform, quality, format, { skipErrorMessage: true }),
     );

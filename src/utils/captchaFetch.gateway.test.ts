@@ -26,7 +26,7 @@ it("Cap 验证码通过固定 API 路由发送 session 和正文，并保留取�
 
 it("mygo 更新日志使用无身份的通用网关，Web 保留原请求实例", async () => {
   const request = vi.fn().mockResolvedValue([]);
-  vi.doMock("@/utils/request", () => ({ default: request }));
+  vi.doMock("@/core/http/request", () => ({ default: request }));
   const { updateLog } = await import("@/api/other");
   vi.stubGlobal("window", {});
   await updateLog();

@@ -1,4 +1,4 @@
-import { requestHemusic } from "@/utils/request";
+import { requestHemusic } from "@/core/http/request";
 
 // 获取专辑详情
 export const albumDetail = (id: string, platform: string) => {

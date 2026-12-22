@@ -5,7 +5,7 @@ const { requestHemusicMock } = vi.hoisted(() => ({
   requestHemusicMock: vi.fn(),
 }));
 
-vi.mock("@/utils/request", () => ({
+vi.mock("@/core/http/request", () => ({
   requestHemusic: requestHemusicMock,
 }));
 

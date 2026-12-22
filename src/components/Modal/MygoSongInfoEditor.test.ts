@@ -16,7 +16,7 @@ import { FeatureSupportFlag } from "@/api/platform";
 import type { MetadataResult, ScanEntry } from "@/platform/mygo.bindings";
 
 const matchRequests = vi.hoisted(() => vi.fn());
-vi.mock("@/utils/request", () => ({
+vi.mock("@/core/http/request", () => ({
   default: vi.fn(() => {
     throw new Error("Legacy API must not be used");
   }),

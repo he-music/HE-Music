@@ -3,7 +3,7 @@ import { createMetadataMatchAPI } from "./localMetadataMatchAPI";
 import type { SongInfo } from "@/types/main.hemusic";
 
 const request = vi.hoisted(() => vi.fn());
-vi.mock("@/utils/request", () => ({ requestHemusic: request }));
+vi.mock("@/core/http/request", () => ({ requestHemusic: request }));
 const query = { title: "local", artist: "one / two", platform: "a" };
 const signal = () => new AbortController().signal;
 const song = (overrides: Partial<SongInfo> = {}): SongInfo => ({

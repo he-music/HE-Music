@@ -1,5 +1,5 @@
 // 取消收藏歌单
-import { requestHemusic } from "@/utils/request";
+import { requestHemusic } from "@/core/http/request";
 import type { DeviceInfo, Device, UserInfo } from "@/types/main.hemusic";
 
 // ==================== QR 登录 ====================
@@ -103,7 +103,22 @@ export const exchangeQrLoginResult = (data: ExchangeQrLoginResultParams) => {
   }) as Promise<ExchangeQrLoginResultResponse>;
 };
 
-export { refreshTokenApi, type RefreshTokenResponse } from "@/utils/request";
+export const REFRESH_TOKEN_URL = "/v1/auth/token/refresh";
+
+export interface RefreshTokenResponse {
+  access_token: string;
+  refresh_token: string;
+  expires_at: number;
+}
+
+/** 刷新 Token，可选携带设备信息更新版本 */
+export const refreshTokenApi = (refresh_token: string, device_info?: DeviceInfo) => {
+  return requestHemusic<RefreshTokenResponse>({
+    url: REFRESH_TOKEN_URL,
+    method: "post",
+    data: { refresh_token, device_info },
+  });
+};
 
 /** 登出当前设备 */
 export const logoutApi = () => {
