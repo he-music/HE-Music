@@ -1,4 +1,4 @@
-import request from "@/core/http/request";
+import { requestExternal } from "@/core/http/request";
 import { gatewayProxyUrl, mygoGatewayOrigin } from "@/platform/gateway";
 
 interface ReleaseInfo {
@@ -19,7 +19,7 @@ export const updateLog = async (): Promise<ReleaseInfo[]> => {
     if (!response.ok) throw new Error("Could not load release notes");
     return response.json();
   }
-  return request({
+  return requestExternal({
     baseURL: "https://api.github.com",
     withCredentials: false,
     url: "/repos/he-music/HE-Music/releases",

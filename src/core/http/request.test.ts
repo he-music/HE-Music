@@ -4,7 +4,7 @@ import { AxiosHeaders } from "axios";
 import type { HemusicRequestConfig } from "./request";
 
 const mocks = vi.hoisted(() => {
-  const createServer = () => ({
+  const createClient = () => ({
     interceptors: {
       request: { use: vi.fn(), eject: vi.fn() },
       response: { use: vi.fn(), eject: vi.fn() },
@@ -13,8 +13,8 @@ const mocks = vi.hoisted(() => {
   });
 
   return {
-    externalServer: createServer(),
-    hemusicServer: createServer(),
+    externalClient: createClient(),
+    hemusicClient: createClient(),
     axiosCreate: vi.fn(),
     clearUserData: vi.fn(),
     openUserLogin: vi.fn(),
@@ -71,16 +71,16 @@ describe("HE Music Token 刷新", () => {
     vi.resetModules();
     vi.clearAllMocks();
     mocks.refreshTokenApi.mockReset();
-    mocks.hemusicServer.request.mockReset();
+    mocks.hemusicClient.request.mockReset();
     vi.stubEnv("VITE_API_URL", "https://api.fixture.invalid");
     vi.stubGlobal("window", { $message: { error: mocks.messageError } });
-    mocks.axiosCreate.mockReturnValueOnce(mocks.externalServer).mockReturnValueOnce({
-      ...mocks.hemusicServer,
+    mocks.axiosCreate.mockReturnValueOnce(mocks.externalClient).mockReturnValueOnce({
+      ...mocks.hemusicClient,
       request: async (config: HemusicRequestConfig) => {
         if (config.url === "/v1/auth/token/refresh") {
           return { data: await mocks.refreshTokenApi(config) };
         }
-        return mocks.hemusicServer.request(config);
+        return mocks.hemusicClient.request(config);
       },
     });
     mocks.clearUserData.mockResolvedValue(undefined);
@@ -92,7 +92,7 @@ describe("HE Music Token 刷新", () => {
 
     const { installHttpInterceptors } = await import("./interceptors");
     const uninstall = installHttpInterceptors(createPinia());
-    handleResponseError = mocks.hemusicServer.interceptors.response.use.mock.calls[0][1];
+    handleResponseError = mocks.hemusicClient.interceptors.response.use.mock.calls[0][1];
     return uninstall;
   });
 
@@ -107,7 +107,7 @@ describe("HE Music Token 刷新", () => {
     await expect(handleResponseError(error)).rejects.toBe(error);
     expect(mocks.refreshTokenApi).not.toHaveBeenCalled();
     expect(mocks.openUserLogin).not.toHaveBeenCalled();
-    expect(mocks.hemusicServer.request).not.toHaveBeenCalled();
+    expect(mocks.hemusicClient.request).not.toHaveBeenCalled();
   });
 
   it("旧匿名401在登录后返回时不影响新身份", async () => {
@@ -123,11 +123,11 @@ describe("HE Music Token 刷新", () => {
 
   it("登录标记失效但仍有凭据时不能降级匿名", () => {
     mocks.dataStore.userLoginStatus = false;
-    const intercept = mocks.hemusicServer.interceptors.request.use.mock.calls[0][0];
+    const intercept = mocks.hemusicClient.interceptors.request.use.mock.calls[0][0];
     const config = intercept({ headers: new AxiosHeaders(), url: "/v1/platforms" });
     expect(config.headers.get("Authorization")).toBe("Bearer access-token");
     expect(mocks.axiosCreate.mock.calls[0][0]).not.toHaveProperty("baseURL");
-    const external = mocks.externalServer.interceptors.request.use.mock.calls[0][0];
+    const external = mocks.externalClient.interceptors.request.use.mock.calls[0][0];
     const thirdParty = external({
       headers: new AxiosHeaders({ "X-Client-Instance-ID": "private" }),
       url: "/song",
@@ -141,7 +141,7 @@ describe("HE Music Token 刷新", () => {
       refresh_token: "refresh2",
       expires_at: 2,
     });
-    mocks.hemusicServer.request.mockImplementationOnce((config) =>
+    mocks.hemusicClient.request.mockImplementationOnce((config) =>
       handleResponseError({ ...error, config }),
     );
     await expect(handleResponseError(error)).rejects.toBeDefined();
@@ -150,7 +150,7 @@ describe("HE Music Token 刷新", () => {
       method: "post",
       data: { refresh_token: "refresh-token", device_info: {} },
     });
-    expect(mocks.hemusicServer.request).toHaveBeenCalledOnce();
+    expect(mocks.hemusicClient.request).toHaveBeenCalledOnce();
     expect(mocks.clearUserData).toHaveBeenCalledOnce();
   });
 
@@ -168,11 +168,11 @@ describe("HE Music Token 刷新", () => {
     finish({ access_token: "stale", refresh_token: "stale", expires_at: 2 });
     await expect(run).rejects.toBe(error);
     expect(mocks.dataStore.token).toBe("");
-    expect(mocks.hemusicServer.request).not.toHaveBeenCalled();
+    expect(mocks.hemusicClient.request).not.toHaveBeenCalled();
   });
 
   it("实例Header仅进入本站API，外部请求主动删除且Web禁止自动redirect", () => {
-    const intercept = mocks.hemusicServer.interceptors.request.use.mock.calls[0][0];
+    const intercept = mocks.hemusicClient.interceptors.request.use.mock.calls[0][0];
     const local = intercept({ headers: new AxiosHeaders(), url: "/v1/platforms" });
     expect(local.headers.get("X-Client-Instance-ID")).toMatch(/^[!-~]{1,128}$/);
     const external = intercept({
@@ -194,16 +194,16 @@ describe("HE Music Token 刷新", () => {
     expect(mocks.messageError).not.toHaveBeenCalled();
   });
   it("推荐标识重置复用当前鉴权且只发送一次空请求体", async () => {
-    const intercept = mocks.hemusicServer.interceptors.request.use.mock.calls[0][0];
+    const intercept = mocks.hemusicClient.interceptors.request.use.mock.calls[0][0];
     const config = intercept({
       headers: new AxiosHeaders(),
       url: "/v1/user/provider-identity/reset",
     });
     expect(config.headers.get("Authorization")).toBe("Bearer access-token");
-    mocks.hemusicServer.request.mockResolvedValueOnce({ data: {} });
+    mocks.hemusicClient.request.mockResolvedValueOnce({ data: {} });
     const { resetProviderIdentity } = await import("@/api/providerIdentity");
     await expect(resetProviderIdentity()).resolves.toBeUndefined();
-    expect(mocks.hemusicServer.request).toHaveBeenCalledExactlyOnceWith({
+    expect(mocks.hemusicClient.request).toHaveBeenCalledExactlyOnceWith({
       url: "/v1/user/provider-identity/reset",
       method: "post",
       data: {},
@@ -214,7 +214,7 @@ describe("HE Music Token 刷新", () => {
   });
 
   it.each([401, undefined])("推荐重置遇到 %s 不刷新重放、不清登录也不重复提示", async (status) => {
-    mocks.hemusicServer.request.mockImplementationOnce((config: HemusicRequestConfig) => {
+    mocks.hemusicClient.request.mockImplementationOnce((config: HemusicRequestConfig) => {
       const original = createHttpError(status ?? 0);
       return handleResponseError({
         ...original,
@@ -224,7 +224,7 @@ describe("HE Music Token 刷新", () => {
     });
     const { resetProviderIdentity } = await import("@/api/providerIdentity");
     await expect(resetProviderIdentity()).rejects.toBeDefined();
-    expect(mocks.hemusicServer.request).toHaveBeenCalledOnce();
+    expect(mocks.hemusicClient.request).toHaveBeenCalledOnce();
     expect(mocks.refreshTokenApi).not.toHaveBeenCalled();
     expect(mocks.clearUserData).not.toHaveBeenCalled();
     expect(mocks.openUserLogin).not.toHaveBeenCalled();
@@ -235,7 +235,7 @@ describe("HE Music Token 刷新", () => {
   it("mygo 下载通过真实请求拦截器失败时不提前显示原始响应文本", async () => {
     const privateMessage =
       "https://fixture.invalid/song.mp3?signature=private INTERNAL_CODE /fixture/private.mp3";
-    mocks.hemusicServer.request.mockImplementationOnce((config: HemusicRequestConfig) => {
+    mocks.hemusicClient.request.mockImplementationOnce((config: HemusicRequestConfig) => {
       const error = {
         ...createHttpError(500),
         config,
@@ -257,7 +257,7 @@ describe("HE Music Token 刷新", () => {
       }),
     ).rejects.toThrow("Download source unavailable");
     expect(mocks.messageError).not.toHaveBeenCalled();
-    expect(mocks.hemusicServer.request).toHaveBeenCalledWith(
+    expect(mocks.hemusicClient.request).toHaveBeenCalledWith(
       expect.objectContaining({ skipErrorMessage: true }),
     );
   });
@@ -284,7 +284,7 @@ describe("HE Music Token 刷新", () => {
       expires_at: 1000,
     });
     const response = { data: { ok: true } };
-    mocks.hemusicServer.request.mockImplementationOnce(async (retry) => {
+    mocks.hemusicClient.request.mockImplementationOnce(async (retry) => {
       expect(gateway.rewriteRequestToGateway(retry).url).toBe(config.url);
       return response;
     });
@@ -307,7 +307,7 @@ describe("HE Music Token 刷新", () => {
     });
     mocks.openCaptcha.mockResolvedValueOnce("ticket");
     const response = { data: { ok: true } };
-    mocks.hemusicServer.request.mockResolvedValueOnce(response);
+    mocks.hemusicClient.request.mockResolvedValueOnce(response);
     await expect(
       handleResponseError({
         config,
@@ -317,7 +317,7 @@ describe("HE Music Token 刷新", () => {
         },
       }),
     ).resolves.toBe(response);
-    expect(mocks.hemusicServer.request).toHaveBeenCalledWith(
+    expect(mocks.hemusicClient.request).toHaveBeenCalledWith(
       expect.objectContaining({
         url: config.url,
         data: { username: "fixture", captcha_ticket: "ticket" },
@@ -327,13 +327,13 @@ describe("HE Music Token 刷新", () => {
   });
 
   it("歌曲URL旧四参调用继续沿用默认请求提示行为", async () => {
-    mocks.hemusicServer.request.mockResolvedValueOnce({
+    mocks.hemusicClient.request.mockResolvedValueOnce({
       url: "https://fixture.invalid/song.mp3",
       format: "mp3",
     });
     const { songUrl } = await import("@/api/song");
     await songUrl("fixture", "fixture", 320, "mp3");
-    expect(mocks.hemusicServer.request).toHaveBeenCalledWith({
+    expect(mocks.hemusicClient.request).toHaveBeenCalledWith({
       url: "/v1/song/url",
       params: { id: "fixture", platform: "fixture", quality: 320, format: "mp3" },
     });
@@ -405,7 +405,7 @@ describe("HE Music Token 刷新", () => {
         resolveRefresh = resolve;
       }),
     );
-    mocks.hemusicServer.request.mockImplementation(async (config) =>
+    mocks.hemusicClient.request.mockImplementation(async (config) =>
       config === first.config ? firstResponse : secondResponse,
     );
     const firstRun = handleResponseError(first);
@@ -418,9 +418,9 @@ describe("HE Music Token 刷新", () => {
     });
     expect(await Promise.all([firstRun, secondRun])).toEqual([firstResponse, secondResponse]);
     expect(mocks.refreshTokenApi).toHaveBeenCalledOnce();
-    expect(mocks.hemusicServer.request).toHaveBeenCalledTimes(2);
-    expect(mocks.hemusicServer.request).toHaveBeenCalledWith(first.config);
-    expect(mocks.hemusicServer.request).toHaveBeenCalledWith(second.config);
+    expect(mocks.hemusicClient.request).toHaveBeenCalledTimes(2);
+    expect(mocks.hemusicClient.request).toHaveBeenCalledWith(first.config);
+    expect(mocks.hemusicClient.request).toHaveBeenCalledWith(second.config);
     for (const error of [first, second]) {
       expect(error.config.headers.set).toHaveBeenCalledExactlyOnceWith(
         "Authorization",
@@ -433,7 +433,7 @@ describe("HE Music Token 刷新", () => {
   });
 
   it("平台请求先完成刷新时，迟到的歌曲地址 401 使用新令牌重试一次", async () => {
-    const intercept = mocks.hemusicServer.interceptors.request.use.mock.calls[0][0];
+    const intercept = mocks.hemusicClient.interceptors.request.use.mock.calls[0][0];
     const songError = {
       ...createHttpError(401),
       config: intercept({ url: "/v1/song/url", headers: new AxiosHeaders() }),
@@ -448,7 +448,7 @@ describe("HE Music Token 刷新", () => {
       refresh_token: "renewed-refresh",
       expires_at: 2,
     });
-    mocks.hemusicServer.request
+    mocks.hemusicClient.request
       .mockResolvedValueOnce({ data: { list: [] } })
       .mockResolvedValueOnce(songResponse);
 
@@ -456,14 +456,14 @@ describe("HE Music Token 刷新", () => {
     expect(songError.config.headers.get("Authorization")).toBe("Bearer access-token");
     await expect(handleResponseError(songError)).resolves.toBe(songResponse);
     expect(mocks.refreshTokenApi).toHaveBeenCalledOnce();
-    expect(mocks.hemusicServer.request).toHaveBeenCalledTimes(2);
+    expect(mocks.hemusicClient.request).toHaveBeenCalledTimes(2);
     expect(songError.config.headers.get("Authorization")).toBe("Bearer renewed-access");
     expect(songError.config._authRetried).toBe(true);
     expect(mocks.openUserLogin).not.toHaveBeenCalled();
   });
 
   it("重新登录后的迟到 401 不使用新身份重试", async () => {
-    const intercept = mocks.hemusicServer.interceptors.request.use.mock.calls[0][0];
+    const intercept = mocks.hemusicClient.interceptors.request.use.mock.calls[0][0];
     const error = {
       ...createHttpError(401),
       config: intercept({ url: "/v1/song/url", headers: new AxiosHeaders() }),
@@ -471,7 +471,7 @@ describe("HE Music Token 刷新", () => {
     mocks.dataStore.identityRevision++;
     await expect(handleResponseError(error)).rejects.toBe(error);
     expect(mocks.refreshTokenApi).not.toHaveBeenCalled();
-    expect(mocks.hemusicServer.request).not.toHaveBeenCalled();
+    expect(mocks.hemusicClient.request).not.toHaveBeenCalled();
     expect(mocks.clearUserData).not.toHaveBeenCalled();
   });
 
@@ -491,16 +491,16 @@ describe("HE Music Token 刷新", () => {
     };
     const response = { data: { access_token: "synthetic-access" } };
     mocks.openCaptcha.mockResolvedValueOnce("synthetic-ticket");
-    mocks.hemusicServer.request.mockResolvedValueOnce(response);
+    mocks.hemusicClient.request.mockResolvedValueOnce(response);
     expect(await handleResponseError(error)).toBe(response);
     expect(mocks.openCaptcha).toHaveBeenCalledExactlyOnceWith(1, "synthetic-captcha-meta");
-    expect(mocks.hemusicServer.request).toHaveBeenCalledExactlyOnceWith(error.config);
+    expect(mocks.hemusicClient.request).toHaveBeenCalledExactlyOnceWith(error.config);
     expect(error.config.data).toEqual({ ...credentials, captcha_ticket: "synthetic-ticket" });
     expect(mocks.refreshTokenApi).not.toHaveBeenCalled();
     expect(mocks.clearUserData).not.toHaveBeenCalled();
     expect(mocks.openUserLogin).not.toHaveBeenCalled();
     await expect(handleResponseError(error)).rejects.toBe(error);
     expect(mocks.openCaptcha).toHaveBeenCalledOnce();
-    expect(mocks.hemusicServer.request).toHaveBeenCalledOnce();
+    expect(mocks.hemusicClient.request).toHaveBeenCalledOnce();
   });
 });

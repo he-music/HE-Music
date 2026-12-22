@@ -16,7 +16,7 @@ import {
   isHemusicRequest,
 } from "@/utils/clientInstance";
 import { getDeviceInfo } from "@/utils/device";
-import { API_URL, serverHemusic, type HemusicRequestConfig } from "./request";
+import { API_URL, hemusicClient, type HemusicRequestConfig } from "./request";
 
 type CaptchaRetryConfig = AxiosRequestConfig & { _captchaRetried?: boolean };
 
@@ -58,7 +58,7 @@ export function installHttpInterceptors(pinia: Pinia) {
   }
 
   // 请求拦截器
-  const requestId = serverHemusic.interceptors.request.use(
+  const requestId = hemusicClient.interceptors.request.use(
     (request) => {
       const settingStore = useSettingStore(pinia);
       const dataStore = useDataStore(pinia);
@@ -106,7 +106,7 @@ export function installHttpInterceptors(pinia: Pinia) {
   );
 
   // 响应拦截器
-  const responseId = serverHemusic.interceptors.response.use(
+  const responseId = hemusicClient.interceptors.response.use(
     (response: AxiosResponse) => response,
     async (error: AxiosError) => {
       if (error instanceof CanceledError) return Promise.reject(error);
@@ -134,7 +134,7 @@ export function installHttpInterceptors(pinia: Pinia) {
             if (canRetry && requestRevision !== undefined && dataStore.token && config && options) {
               options._authRetried = true;
               config.headers.set("Authorization", "Bearer " + dataStore.token);
-              return serverHemusic.request(config);
+              return hemusicClient.request(config);
             }
             return Promise.reject(error);
           }
@@ -162,7 +162,7 @@ export function installHttpInterceptors(pinia: Pinia) {
                 }
                 if (config) {
                   config.headers.set("Authorization", "Bearer " + token);
-                  return serverHemusic.request(config);
+                  return hemusicClient.request(config);
                 }
                 return Promise.reject(error);
               });
@@ -188,7 +188,7 @@ export function installHttpInterceptors(pinia: Pinia) {
               // 重试原始请求
               if (config) {
                 config.headers.set("Authorization", "Bearer " + res.access_token);
-                return serverHemusic.request(config);
+                return hemusicClient.request(config);
               }
             } catch (refreshError) {
               // 刷新失败时拒绝所有等待请求，只有 refresh token 明确失效才强制退出
@@ -242,7 +242,7 @@ export function installHttpInterceptors(pinia: Pinia) {
                     : { ...(captchaConfig.data as Record<string, unknown>) };
                 captchaConfig.data = { ...loginData, captcha_ticket: captchaTicket };
                 try {
-                  return await serverHemusic.request(captchaConfig);
+                  return await hemusicClient.request(captchaConfig);
                 } catch (retryError) {
                   return Promise.reject(retryError);
                 }
@@ -276,7 +276,7 @@ export function installHttpInterceptors(pinia: Pinia) {
   );
 
   return () => {
-    serverHemusic.interceptors.request.eject(requestId);
-    serverHemusic.interceptors.response.eject(responseId);
+    hemusicClient.interceptors.request.eject(requestId);
+    hemusicClient.interceptors.response.eject(responseId);
   };
 }
