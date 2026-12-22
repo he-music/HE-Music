@@ -1,7 +1,7 @@
 import type { SongInfo } from "@/types/main.hemusic";
 import { localPlaybackAudioInfo } from "@/core/audio-player/playbackAudioInfo";
 import { mygoGatewayOrigin } from "./gateway";
-import { localSongQuality } from "./librarySongRows";
+import { localSongQuality } from "./library/librarySongRows";
 import type { DroppedAudio } from "./mygo.bindings";
 
 const prefix = "mygo-local:drop:";

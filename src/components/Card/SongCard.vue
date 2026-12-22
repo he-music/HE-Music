@@ -172,7 +172,7 @@ import { openJumpArtist } from "@/utils/modal";
 import { toLikeSong } from "@/utils/auth";
 import { isObject } from "lodash-es";
 import { secondsToTime } from "@/utils/time";
-import { usePlayer } from "@/utils/player";
+import { usePlayer } from "@/core/playback/player";
 import type { SongInfo } from "@/types/main.hemusic";
 import { getSizeCover } from "@/utils/songCover";
 import type { EllipsisProps, TagProps } from "naive-ui";

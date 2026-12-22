@@ -57,7 +57,7 @@ import {
   switchCaptchaMethod,
   verifyCaptcha,
 } from "@/api/captcha";
-import { API_URL } from "@/utils/request";
+import { API_URL } from "@/core/http/request";
 import { useSettingStore } from "@/stores";
 import { createCaptchaFetch } from "@/utils/captchaFetch";
 import { debounce } from "lodash-es";

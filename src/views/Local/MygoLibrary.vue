@@ -107,12 +107,12 @@ import PageTabs from "@/components/Page/PageTabs.vue";
 import { useSongSearch } from "@/composables/useSongSearch";
 import { useLibrarySync } from "@/composables/useLibrarySync";
 import { filesSession } from "@/platform/filesSession";
-import { localFilesSession } from "@/platform/localFilesSession";
-import { createLibrarySongRows } from "@/platform/librarySongRows";
+import { localFilesSession } from "@/platform/library/localFilesSession";
+import { createLibrarySongRows } from "@/platform/library/librarySongRows";
 import { openBatchList, openLocalMusicDirectoryModal } from "@/utils/modal";
 import { renderIcon } from "@/utils/helper";
 import { openAudioFiles } from "@/utils/openAudioFiles";
-import { usePlayer } from "@/utils/player";
+import { usePlayer } from "@/core/playback/player";
 import { useSettingStore } from "@/stores";
 import { groupLibraryFolders } from "./libraryFolders";
 

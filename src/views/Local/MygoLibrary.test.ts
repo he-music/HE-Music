@@ -4,11 +4,11 @@ import * as Vue from "vue";
 import { compileScript, parse } from "vue/compiler-sfc";
 import ts from "typescript";
 import { FilesSession, filesSession } from "@/platform/filesSession";
-import { localFilesSession } from "@/platform/localFilesSession";
+import { localFilesSession } from "@/platform/library/localFilesSession";
 import type { PlatformFiles } from "@/platform/files";
 import type { ScanEntry } from "@/platform/mygo.bindings";
-import * as recoveryModule from "@/platform/libraryDirectoryRecovery";
-import * as songRowsModule from "@/platform/librarySongRows";
+import * as recoveryModule from "@/platform/library/libraryDirectoryRecovery";
+import * as songRowsModule from "@/platform/library/librarySongRows";
 import { groupLibraryFolders } from "./libraryFolders";
 import * as VueRouter from "vue-router";
 import { useSongSearch } from "@/composables/useSongSearch";
@@ -68,17 +68,17 @@ async function mount() {
     "@/utils/helper": { renderIcon: () => () => null },
     "vue-i18n": { useI18n: () => ({ t: (key: string) => key }) },
     "@/platform/filesSession": { filesSession },
-    "@/platform/localFilesSession": { localFilesSession },
+    "@/platform/library/localFilesSession": { localFilesSession },
     "@/components/Local/LocalScanIssues.vue": {
       default: Vue.defineComponent({ render: () => Vue.h("scan-issues") }),
     },
-    "@/platform/libraryDirectoryRecovery": recoveryModule,
-    "@/platform/librarySongRows": songRowsModule,
+    "@/platform/library/libraryDirectoryRecovery": recoveryModule,
+    "@/platform/library/librarySongRows": songRowsModule,
     "./libraryFolders": { groupLibraryFolders },
     "@/stores": { useSettingStore: () => settings },
     "@/utils/modal": { openLocalMusicDirectoryModal: manage, openBatchList: batch },
     "@/utils/openAudioFiles": { openAudioFiles: open },
-    "@/utils/player": { usePlayer: () => ({ updatePlayList: play }) },
+    "@/core/playback/player": { usePlayer: () => ({ updatePlayList: play }) },
   };
   const compile = (path: string) => {
     const { descriptor } = parse(readFileSync(new URL(path, import.meta.url), "utf8"));

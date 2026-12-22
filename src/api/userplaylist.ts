@@ -1,5 +1,5 @@
 // 获取用户喜欢的歌单
-import { requestHemusic } from "@/utils/request";
+import { requestHemusic } from "@/core/http/request";
 import type { IDPlatformInfo } from "@/types/main.hemusic";
 
 export const createUserPlaylist = (name: string, cover: string, description: string) => {

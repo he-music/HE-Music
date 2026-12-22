@@ -3,7 +3,7 @@ import { FeatureSupportFlag } from "@/api/platform";
 import { PageEntryTargetType, type PageEntry } from "@/types/page";
 import { resolvePageEntryAction } from "@/utils/pageEntry";
 
-vi.mock("@/utils/request", () => ({
+vi.mock("@/core/http/request", () => ({
   requestHemusic: vi.fn(),
 }));
 

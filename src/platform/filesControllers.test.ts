@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { FilesSession } from "./filesSession";
 import type { LocalAudioBlockTarget } from "./localAudioSession";
-import { localFilesSession } from "./localFilesSession";
+import { localFilesSession } from "./library/localFilesSession";
 import type { PlatformFiles } from "./files";
 import type { MetadataResult, Patch, ScanEntry, ScanPage } from "./mygo.bindings";
 

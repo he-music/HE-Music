@@ -20,7 +20,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
-import { localFilesSession } from "@/platform/localFilesSession";
+import { localFilesSession } from "@/platform/library/localFilesSession";
 
 const { t } = useI18n();
 const session = localFilesSession;

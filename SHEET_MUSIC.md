@@ -36,7 +36,7 @@
 针对性测试：
 
 ```sh
-pnpm exec vitest run src/api/sheetMusic.test.ts src/composables/useSheetMusic.test.ts src/stores/platform.test.ts src/utils/request.test.ts
+pnpm exec vitest run src/api/sheetMusic.test.ts src/composables/useSheetMusic.test.ts src/stores/platform.test.ts src/core/http/request.test.ts
 pnpm typecheck:web
 ```
 

@@ -13,7 +13,7 @@
 
 <script setup lang="ts">
 import { usePlatformStore } from "@/stores/platform";
-import { openUserLogin } from "@/utils/modal";
+import { openUserLogin } from "@/utils/authModals";
 import { useI18n } from "vue-i18n";
 
 const platformStore = usePlatformStore();

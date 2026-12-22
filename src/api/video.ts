@@ -1,4 +1,4 @@
-import { API_URL, requestHemusic } from "@/utils/request";
+import { API_URL, requestHemusic } from "@/core/http/request";
 
 // 视频详情
 export const videoDetail = (id: string, platform: string) => {

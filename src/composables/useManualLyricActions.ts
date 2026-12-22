@@ -3,8 +3,8 @@ import { useMusicStore, usePlatformStore, useStatusStore } from "@/stores";
 import { FeatureSupportFlag } from "@/api/platform";
 import { manualLyricKeys } from "@/utils/manualLyricRecord";
 import { openLyricSearch } from "@/utils/modal";
-import lyricManager from "@/utils/lyricManager";
-import { usePlayer } from "@/utils/player";
+import lyricManager from "@/core/playback/lyricManager";
+import { usePlayer } from "@/core/playback/player";
 import { t } from "@/i18n";
 
 export const useLyricSearchPlatforms = () => {

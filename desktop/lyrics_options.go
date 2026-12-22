@@ -36,7 +36,7 @@ func defaultLyricsOptions() LyricsOptions {
 	}
 }
 
-// 与 src/platform/desktopLyricOptions.ts 一致：单一字体名，UTF-8 至多 256 字节。
+// 与 src/platform/desktopLyrics/desktopLyricOptions.ts 一致：单一字体名，UTF-8 至多 256 字节。
 func validLyricsFontName(value string) bool {
 	if len(value) == 0 || len(value) > 256 || !utf8.ValidString(value) ||
 		strings.HasPrefix(value, " ") || strings.HasSuffix(value, " ") {

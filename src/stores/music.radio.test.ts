@@ -7,7 +7,7 @@ import { useMusicStore } from "./music";
 import { useStatusStore } from "./status";
 import { useSettingStore } from "./setting";
 import { persistStatus } from "./persistStatus";
-import songManager from "@/utils/songManager";
+import songManager from "@/core/playback/songManager";
 
 vi.mock("@/utils/songCover", () => ({ getSizeCover: (song: SongInfo) => song.cover }));
 vi.mock("@/utils/blob", () => ({ default: { revokeBlobURL: vi.fn() } }));

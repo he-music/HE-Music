@@ -223,7 +223,7 @@ import type {
 } from "@/types/main.hemusic";
 import { useI18n } from "vue-i18n";
 import { useMobile } from "@/composables/useMobile";
-import { usePlayer } from "@/utils/player";
+import { usePlayer } from "@/core/playback/player";
 const { t } = useI18n();
 const { isSmall } = useMobile();
 

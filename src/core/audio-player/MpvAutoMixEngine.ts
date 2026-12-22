@@ -1,5 +1,5 @@
 import type { PlatformMpvPlayback } from "@/platform/mpvPlayback";
-import type { AudioSourceInfo } from "@/utils/audioCapability";
+import type { AudioSourceInfo } from "@/core/audio-player/audioCapability";
 import type { EqualizerCalibration } from "./equalizerCalibration";
 import type { IPlaybackEngine, PlaybackEvent, PlayOptions } from "./IPlaybackEngine";
 import { MpvPlaybackEngine } from "./MpvPlaybackEngine";

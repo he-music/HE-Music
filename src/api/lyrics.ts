@@ -1,5 +1,5 @@
 import type { LyricInfo } from "@/types/main.hemusic";
-import { requestHemusic } from "@/utils/request";
+import { requestHemusic } from "@/core/http/request";
 
 export interface LyricCandidate {
   platform: string;

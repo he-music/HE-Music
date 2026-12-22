@@ -1,4 +1,4 @@
-import { requestHemusic } from "@/utils/request";
+import { requestHemusic } from "@/core/http/request";
 
 /**
  * 获取用户账号信息

@@ -44,8 +44,9 @@
     <div v-else-if="visibleTasks.length" class="download-list">
       <div class="list-header">
         <n-text class="num">#</n-text><n-text class="task-title">{{ t("common.title") }}</n-text>
-        <n-text class="status">{{ t("common.status") }}</n-text
-        ><n-text class="actions">{{ t("common.operation") }}</n-text>
+        <n-text class="status">{{ t("common.status") }}</n-text><n-text class="actions">{{
+          t("common.operation")
+        }}</n-text>
       </div>
       <n-scrollbar class="virtual-list">
         <div
@@ -185,11 +186,11 @@ import { useRoute, useRouter } from "vue-router";
 import { filesSession } from "@/platform/filesSession";
 import { useMygoDownloadTasks } from "@/composables/mygoDownloadTasks";
 import { useMygoDownloadedSongs } from "@/composables/mygoDownloadedSongs";
-import { localFilesSession, nativeLocalEntry } from "@/platform/localFilesSession";
+import { localFilesSession, nativeLocalEntry } from "@/platform/library/localFilesSession";
 import { LocalFileActions } from "@/platform/localFileActions";
-import type { LocalDownloadTask } from "@/platform/localDownloadSession";
+import type { LocalDownloadTask } from "@/platform/download/localDownloadSession";
 import { useMusicStore } from "@/stores/music";
-import { usePlayer } from "@/utils/player";
+import { usePlayer } from "@/core/playback/player";
 import { isWin } from "@/utils/env";
 
 const { t } = useI18n();

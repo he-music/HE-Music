@@ -34,7 +34,7 @@
 
 <script setup lang="ts">
 import { useStatusStore } from "@/stores";
-import { usePlayer } from "@/utils/player";
+import { usePlayer } from "@/core/playback/player";
 import { useI18n } from "vue-i18n";
 const { t } = useI18n();
 

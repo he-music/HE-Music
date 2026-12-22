@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMygoPlatform } from "./mygo";
-import type { LyricsClock, LyricsSnapshot, LyricsWindowState } from "./desktopLyrics";
+import type { LyricsClock, LyricsSnapshot, LyricsWindowState } from "./desktopLyrics/desktopLyrics";
 import type { TrayPlaybackState, TrayRequest } from "./mygo.bindings";
-import { DesktopLyricsSession } from "./desktopLyricsSession";
+import { DesktopLyricsSession } from "./desktopLyrics/desktopLyricsSession";
 
 const bridge = { call: vi.fn(), on: vi.fn(), platform: "darwin" };
 

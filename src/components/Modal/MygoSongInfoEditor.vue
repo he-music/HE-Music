@@ -238,7 +238,7 @@ import type {
   Info,
   LocalMetadataSession,
   MetadataSessionResult,
-} from "@/platform/localMetadataSession";
+} from "@/platform/metadata/localMetadataSession";
 import type { LocalFileRef, Patch, Picture, ScanEntry } from "@/platform/mygo.bindings";
 import { useDataStore, useSettingStore } from "@/stores";
 import { usePlatformStore } from "@/stores/platform";
@@ -247,9 +247,9 @@ import {
   LocalMetadataMatch,
   type MetadataMatchCandidate,
   type MetadataMatchDraft,
-} from "@/platform/localMetadataMatch";
-import { createMetadataMatchAPI } from "@/platform/localMetadataMatchAPI";
-import { createMetadataMatchResourceLoader } from "@/platform/localMetadataMatchResources";
+} from "@/platform/metadata/localMetadataMatch";
+import { createMetadataMatchAPI } from "@/platform/metadata/localMetadataMatchAPI";
+import { createMetadataMatchResourceLoader } from "@/platform/metadata/localMetadataMatchResources";
 
 const MAX_PICTURE_BYTES = 4 * 1024 * 1024;
 const MAX_PICTURE_TOTAL = 8 * 1024 * 1024;

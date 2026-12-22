@@ -190,7 +190,7 @@ import MobileMusicDetailHeader from "@/components/Page/MobileMusicDetailHeader.v
 import { useMusicDetailLayout } from "@/composables/useMusicDetailLayout";
 import { useStatusStore } from "@/stores";
 import { openBatchList } from "@/utils/modal";
-import { usePlayer } from "@/utils/player";
+import { usePlayer } from "@/core/playback/player";
 import type { SongInfo, RankingInfo } from "@/types/main.hemusic";
 import { computed } from "vue";
 import SongList from "@/components/List/SongList.vue";

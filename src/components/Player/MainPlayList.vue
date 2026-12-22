@@ -159,7 +159,7 @@
 import { useStatusStore, useDataStore } from "@/stores";
 import { NVirtualList } from "naive-ui";
 import type { ComponentPublicInstance } from "vue";
-import { usePlayer } from "@/utils/player";
+import { usePlayer } from "@/core/playback/player";
 import { useI18n } from "vue-i18n";
 import { useMobile } from "@/composables/useMobile";
 import { useOverlayBack } from "@/composables/useOverlayBack";

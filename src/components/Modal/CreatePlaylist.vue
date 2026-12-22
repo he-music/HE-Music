@@ -61,7 +61,7 @@ import { useI18n } from "vue-i18n";
 import type { FormInst, FormRules } from "naive-ui";
 import { useFormRule } from "@/utils/rules";
 import { isLogin, updateUserCreatedPlaylist } from "@/utils/auth";
-import { openUserLogin } from "@/utils/modal";
+import { openUserLogin } from "@/utils/authModals";
 import { useLocalPlaylistStore } from "@/stores/localPlaylists";
 import { useSettingStore } from "@/stores/setting";
 import { platform } from "@/platform";

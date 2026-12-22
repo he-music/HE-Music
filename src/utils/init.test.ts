@@ -22,8 +22,10 @@ vi.mock("@/stores", () => ({
 vi.mock("vue-i18n", () => ({ useI18n: () => ({ locale: {}, t: (key: string) => key }) }));
 vi.mock("@/platform/shortcutSession", () => ({ shortcutSession: () => null }));
 vi.mock("@/platform/droppedAudio", () => ({ toDroppedSong: vi.fn() }));
-vi.mock("@/utils/player", () => ({ usePlayer: () => ({ initPlayer: vi.fn() }) }));
-vi.mock("./audioManager", () => ({ default: { setReplayGainEnabled: async () => {} } }));
+vi.mock("@/core/playback/player", () => ({ usePlayer: () => ({ initPlayer: vi.fn() }) }));
+vi.mock("@/core/playback/audioManager", () => ({
+  default: { setReplayGainEnabled: async () => {} },
+}));
 vi.mock("./log", () => ({ default: { success: vi.fn(), info: vi.fn() } }));
 
 const messageError = vi.fn();

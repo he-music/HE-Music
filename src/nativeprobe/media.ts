@@ -2,10 +2,10 @@
 import { nextTick } from "vue";
 import { cloneDeep } from "lodash-es";
 import { useDataStore, useMusicStore, useSettingStore, useStatusStore } from "@/stores";
-import { usePlayer } from "@/utils/player";
-import audioManager from "@/utils/audioManager";
-import songManager from "@/utils/songManager";
-import lyricManager from "@/utils/lyricManager";
+import { usePlayer } from "@/core/playback/player";
+import audioManager from "@/core/playback/audioManager";
+import songManager from "@/core/playback/songManager";
+import lyricManager from "@/core/playback/lyricManager";
 import { parseLineLyric } from "@/utils/lyric";
 import type { SongInfo } from "@/types/main.hemusic";
 import {

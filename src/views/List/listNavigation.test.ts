@@ -24,7 +24,7 @@ vi.mock("@/api/userplaylist", () => ({
   getUserPlaylistDetail: mocks.getUserPlaylistDetail,
   listUserPlaylistSongs: mocks.listUserPlaylistSongs,
 }));
-vi.mock("@/utils/player", () => ({ usePlayer: () => mocks }));
+vi.mock("@/core/playback/player", () => ({ usePlayer: () => mocks }));
 vi.mock("@/stores", () => ({
   useDataStore: () => ({ userLikeData: { playlists: [] } }),
   usePlatformStore: () => ({ isFeatureSupport: () => false }),

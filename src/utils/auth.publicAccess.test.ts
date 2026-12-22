@@ -15,7 +15,7 @@ vi.mock("@/platform/applicationStorage", () => ({
   createApplicationDatabase: () => ({ setItem: mocks.setItem }),
 }));
 vi.mock("@/utils/song", () => ({}));
-vi.mock("@/utils/request", () => ({ requestHemusic: mocks.request }));
+vi.mock("@/core/http/request", () => ({ requestHemusic: mocks.request }));
 vi.mock("@/api/playlist", () => ({ playlistCategories: mocks.categories }));
 vi.mock("@/api/user", () => ({
   userAccount: mocks.account,

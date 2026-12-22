@@ -102,11 +102,11 @@ import { useDataStore, useMusicStore, useSettingStore, useStatusStore } from "@/
 import { renderIcon } from "@/utils/helper";
 import { openAutoClose, openChangeRate, openEqualizer } from "@/utils/modal";
 import type { DropdownOption } from "naive-ui";
-import { usePlayer } from "@/utils/player";
+import { usePlayer } from "@/core/playback/player";
 import { useI18n } from "vue-i18n";
 import { useSongMenu } from "@/composables/useSongMenu";
 import { platform } from "@/platform";
-import { desktopLyricsSession } from "@/platform/desktopLyricsSession";
+import { desktopLyricsSession } from "@/platform/desktopLyrics/desktopLyricsSession";
 import { useMobile } from "@/composables/useMobile";
 
 const { t } = useI18n();

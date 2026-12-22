@@ -1,7 +1,7 @@
 import { useSettingStore } from "@/stores";
 import { saveAs } from "file-saver";
 import { songUrl } from "@/api/song";
-import songManager from "@/utils/songManager";
+import songManager from "@/core/playback/songManager";
 import type { SongInfo } from "@/types/main.hemusic";
 import { t } from "@/i18n";
 

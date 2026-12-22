@@ -1,4 +1,4 @@
-import type { ReplayGain } from "@/utils/replayGain";
+import type { ReplayGain } from "@/core/audio-player/replayGain";
 import type { PlaybackAudioInfo } from "@/core/audio-player/playbackAudioInfo";
 
 export interface PlatformInfo {

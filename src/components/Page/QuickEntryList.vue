@@ -40,7 +40,7 @@ import { useStatusStore } from "@/stores";
 import { useMusicStore } from "@/stores/music";
 import { PageEntryTargetType, type PageEntry } from "@/types/page";
 import { resolvePageEntryAction } from "@/utils/pageEntry";
-import { usePlayer } from "@/utils/player";
+import { usePlayer } from "@/core/playback/player";
 
 const props = defineProps<{
   entries: PageEntry[];

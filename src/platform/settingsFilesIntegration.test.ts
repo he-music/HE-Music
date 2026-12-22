@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-vi.mock("@/composables/shellProtocols", () => ({ createShellProtocolSession: () => undefined }));
-vi.mock("@/composables/shellTaskbar", () => ({ createShellTaskbarSession: () => undefined }));
+vi.mock("@/composables/desktop/shellProtocols", () => ({
+  createShellProtocolSession: () => undefined,
+}));
+vi.mock("@/composables/desktop/shellTaskbar", () => ({
+  createShellTaskbarSession: () => undefined,
+}));
 import * as Vue from "vue";
 import { createPinia, setActivePinia } from "pinia";
 type DialogCallbacks = {
@@ -37,7 +41,7 @@ vi.mock("@/i18n", () => ({ t: (key: string) => key }));
 vi.mock("vue-i18n", () => ({
   useI18n: () => ({ t: (key: string) => key, locale: Vue.ref("zh-CN") }),
 }));
-vi.mock("@/utils/player", () => ({ usePlayer: () => ({}) }));
+vi.mock("@/core/playback/player", () => ({ usePlayer: () => ({}) }));
 vi.mock("@/utils/auth", () => ({ toLikeSong: vi.fn() }));
 vi.mock("@/utils/modal", () => ({ openSetting: vi.fn() }));
 vi.mock("@/api/song", () => ({ songDetail: vi.fn(), songLyric: vi.fn(), songUrl: vi.fn() }));
@@ -61,7 +65,7 @@ vi.stubGlobal("localStorage", {});
 const { useSettingStore, useShortcutStore, useStatusStore } = await import("@/stores");
 const { useGeneralSettings } = await import("@/components/Setting/config/general");
 const { useGeneralSettingsActions } = await import("@/components/Setting/config/generalActions");
-const { useDesktopLifecycle } = await import("@/composables/useDesktopLifecycle");
+const { useDesktopLifecycle } = await import("@/composables/desktop/useDesktopLifecycle");
 const { FilesSession, filesSession } = await import("./filesSession");
 const scopes: Array<() => void> = [];
 const flush = async () => {

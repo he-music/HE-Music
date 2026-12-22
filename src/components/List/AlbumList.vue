@@ -114,7 +114,7 @@ import { useStatusStore } from "@/stores";
 import { useMusicStore } from "@/stores/music";
 import { debounce } from "lodash-es";
 import CoverMenu from "@/components/Menu/CoverMenu.vue";
-import { usePlayer } from "@/utils/player";
+import { usePlayer } from "@/core/playback/player";
 import { formatTimestamp } from "@/utils/time";
 import type { AlbumInfo, CoverType, UserFavouriteAlbumInfo } from "@/types/main.hemusic";
 import { useI18n } from "vue-i18n";

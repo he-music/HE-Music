@@ -1,7 +1,7 @@
 import { applicationStorage } from "@/platform/applicationStorage";
 import { useDataStore, usePlatformStore } from "@/stores";
 import { updateUserData } from "./auth";
-import { usePlayer } from "./player";
+import { usePlayer } from "@/core/playback/player";
 
 export interface LoginResult {
   access_token?: string;

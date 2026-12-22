@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SheetMusicInfo } from "@/types/main.hemusic";
 
 const { requestMock } = vi.hoisted(() => ({ requestMock: vi.fn() }));
-vi.mock("@/utils/request", () => ({ requestHemusic: requestMock }));
+vi.mock("@/core/http/request", () => ({ requestHemusic: requestMock }));
 import { getSheetMusic, isSheetMusicNotImplemented, listSongSheetMusic } from "./sheetMusic";
 
 beforeEach(() => requestMock.mockReset());

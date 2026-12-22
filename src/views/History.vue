@@ -58,7 +58,7 @@
 
 <script setup lang="ts">
 import { useDataStore } from "@/stores";
-import { usePlayer } from "@/utils/player";
+import { usePlayer } from "@/core/playback/player";
 import SongList from "@/components/List/SongList.vue";
 import { useI18n } from "vue-i18n";
 const { t } = useI18n();

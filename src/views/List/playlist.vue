@@ -265,7 +265,7 @@ import { toLikePlaylist } from "@/utils/auth";
 import { debounce } from "lodash-es";
 import { useDataStore, usePlatformStore, useStatusStore } from "@/stores";
 import { openBatchList, openDescModal } from "@/utils/modal";
-import { usePlayer } from "@/utils/player";
+import { usePlayer } from "@/core/playback/player";
 import type { PlaylistInfo, SongInfo } from "@/types/main.hemusic";
 import { computed } from "vue";
 import SongList from "@/components/List/SongList.vue";

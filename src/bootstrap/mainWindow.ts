@@ -3,6 +3,7 @@ import App from "../App.vue";
 import { createPinia } from "pinia";
 import piniaPluginPersistedstate from "pinia-plugin-persistedstate";
 import { persistStatus } from "@/stores/persistStatus";
+import { installHttpInterceptors } from "@/core/http/interceptors";
 import VueDOMPurifyHTML from "vue-dompurify-html";
 import GoCaptcha from "go-captcha-vue";
 import router from "@/router";
@@ -25,6 +26,7 @@ export async function mountMainWindow(): Promise<void> {
   pinia.use(piniaPluginPersistedstate);
   pinia.use(persistStatus);
   app.use(pinia);
+  app.onUnmount(installHttpInterceptors(pinia));
   app.use(router);
   app.use(VueDOMPurifyHTML);
   app.use(GoCaptcha);

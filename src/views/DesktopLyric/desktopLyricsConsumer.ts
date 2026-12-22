@@ -7,7 +7,7 @@ import type {
   LyricsSnapshot,
   LyricsWindowState,
   PlatformDesktopLyrics,
-} from "@/platform/desktopLyrics";
+} from "@/platform/desktopLyrics/desktopLyrics";
 
 type PageProvider = Pick<
   PlatformDesktopLyrics,

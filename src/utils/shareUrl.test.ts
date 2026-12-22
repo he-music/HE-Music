@@ -7,7 +7,7 @@ vi.mock("@/utils/env", () => ({
     return environment.isMygo;
   },
 }));
-vi.mock("@/utils/request", () => ({ API_URL: "https://desktop.example/app/" }));
+vi.mock("@/core/http/request", () => ({ API_URL: "https://desktop.example/app/" }));
 
 afterEach(() => {
   environment.isMygo = false;

@@ -3,9 +3,9 @@ import { adaptPartitaLines } from "@/components/Partita/model";
 import { adaptPVLines } from "@/components/LyricPV/model";
 import { readSongMapEnergy } from "@/core/audio-player/autoMixTrackQueue";
 import type { TrackEnergy } from "@/core/audio-player/autoMixTrack";
-import { nativeLocalEntry } from "@/platform/localFilesSession";
+import { nativeLocalEntry } from "@/platform/library/localFilesSession";
 import { useMusicStore, useSettingStore, useStatusStore } from "@/stores";
-import { usePlayer } from "@/utils/player";
+import { usePlayer } from "@/core/playback/player";
 import {
   buildSongMapSections,
   buildSongMapTerrain,

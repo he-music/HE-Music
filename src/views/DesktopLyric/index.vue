@@ -178,11 +178,11 @@ import { createDesktopLyricsConsumer } from "./desktopLyricsConsumer";
 import {
   createDefaultDesktopLyricStyle,
   parseDesktopLyricStyle,
-} from "@/platform/desktopLyricStyle";
+} from "@/platform/desktopLyrics/desktopLyricStyle";
 import {
   createDefaultDesktopLyricOptions,
   parseDesktopLyricOptions,
-} from "@/platform/desktopLyricOptions";
+} from "@/platform/desktopLyrics/desktopLyricOptions";
 
 const isNative = platform.kind === "mygo";
 const consumer = createDesktopLyricsConsumer(isNative ? platform.desktopLyrics : undefined);

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const request = vi.hoisted(() => vi.fn());
-vi.mock("@/utils/request", () => ({ requestHemusic: request }));
+vi.mock("@/core/http/request", () => ({ requestHemusic: request }));
 import { createAuthSession, exchangeAuthResult, getAuthStatus } from "./auth";
 
 afterEach(() => vi.clearAllMocks());

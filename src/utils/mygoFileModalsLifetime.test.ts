@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { defineComponent, shallowRef } from "vue";
 import type { ModalOptions } from "naive-ui";
-import { LocalMetadataSession } from "@/platform/localMetadataSession";
+import { LocalMetadataSession } from "@/platform/metadata/localMetadataSession";
 import type { DirectoryGrant, ScanEntry } from "@/platform/mygo.bindings";
 import type { SongInfo } from "@/types/main.hemusic";
 

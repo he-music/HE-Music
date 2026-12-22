@@ -7,9 +7,15 @@ import {
   flushApplicationWrites,
 } from "./applicationStorage";
 import type { ApplicationBackup, ApplicationStorageRecord, StorageValue } from "./mygo.bindings";
-import { parseDesktopLyricStyle, createDefaultDesktopLyricStyle } from "./desktopLyricStyle";
-import { parseDesktopLyricOptions, createDefaultDesktopLyricOptions } from "./desktopLyricOptions";
-import { localDownloadSnapshot } from "./localDownloadPersistence";
+import {
+  parseDesktopLyricStyle,
+  createDefaultDesktopLyricStyle,
+} from "./desktopLyrics/desktopLyricStyle";
+import {
+  parseDesktopLyricOptions,
+  createDefaultDesktopLyricOptions,
+} from "./desktopLyrics/desktopLyricOptions";
+import { localDownloadSnapshot } from "./download/localDownloadPersistence";
 import { isManualLyric, isManualLyricKey } from "@/utils/manualLyricRecord";
 
 export const applicationBackupMaxBytes = 128 * 1024 * 1024;

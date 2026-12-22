@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => ({
   begin: vi.fn(),
 }));
 vi.mock("@/stores/status", () => ({ useStatusStore: mocks.useStatus }));
-vi.mock("@/utils/player", () => ({
+vi.mock("@/core/playback/player", () => ({
   usePlayer: () => ({ setSeek: mocks.seek, beginProgressDrag: mocks.begin }),
 }));
 vi.mock("naive-ui", async () => {

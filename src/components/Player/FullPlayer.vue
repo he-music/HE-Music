@@ -114,7 +114,7 @@ import { useMobile } from "@/composables/useMobile";
 import { platform } from "@/platform";
 import { useStatusStore, useMusicStore, useSettingStore, usePlatformStore } from "@/stores";
 import { FeatureSupportFlag } from "@/api/platform";
-import { playbackCapabilities } from "@/utils/audioManager";
+import { playbackCapabilities } from "@/core/playback/audioManager";
 import { isPVLyricRenderer } from "@/utils/lyric/renderer";
 import { useOverlayBack } from "@/composables/useOverlayBack";
 

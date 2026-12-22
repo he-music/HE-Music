@@ -19,7 +19,7 @@ func defaultLyricsStyle() LyricsStyle {
 	}
 }
 
-// 与 src/platform/desktopLyricStyle.ts 共用有限语法：无外围空格，函数内仅允许 ASCII 空格。
+// 与 src/platform/desktopLyrics/desktopLyricStyle.ts 共用有限语法：无外围空格，函数内仅允许 ASCII 空格。
 var (
 	lyricsHexColor  = regexp.MustCompile(`(?i)^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$`)
 	lyricsRGBColor  = regexp.MustCompile(`(?i)^rgb\( *([0-9]{1,3}) *, *([0-9]{1,3}) *, *([0-9]{1,3}) *\)$`)

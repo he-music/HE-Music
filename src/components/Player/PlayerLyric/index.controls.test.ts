@@ -34,7 +34,7 @@ it.each(["amll", "52hz"])(
           useSettingStore: () => ({ lyricRenderer: renderer, showYrc: true }),
           useStatusStore: () => status,
         },
-        "@/utils/player": { usePlayer: () => ({}) },
+        "@/core/playback/player": { usePlayer: () => ({}) },
         "@/utils/lyric/renderer": { isPVLyricRenderer },
         "vue-i18n": { useI18n: () => ({ t: (key: string) => key }) },
         "./AMLyric.vue": { __esModule: true, default: { render: () => h("am-lyric") } },
@@ -48,7 +48,7 @@ it.each(["amll", "52hz"])(
         "../PlayerComponents/MobilePlayButton.vue": {
           default: { render: () => h("mobile-play-button") },
         },
-        "@/utils/audioManager": { default: { on: vi.fn(), off: vi.fn() } },
+        "@/core/playback/audioManager": { default: { on: vi.fn(), off: vi.fn() } },
         "@/components/LyricStage/useLyricPlaybackClock": { useLyricPlaybackClock: () => time },
         "@vueuse/core": {
           useMediaQuery: () => compact,

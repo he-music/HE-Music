@@ -3,8 +3,11 @@ import { createRenderer, defineComponent, h, nextTick, shallowRef, watch, type V
 import type { ModalOptions } from "naive-ui";
 import type { SongInfo } from "@/types/main.hemusic";
 import type { DirectoryGrant, ScanEntry } from "@/platform/mygo.bindings";
-import { LocalMetadataSession } from "@/platform/localMetadataSession";
-import { LocalDownloadSession, localDownloadSource } from "@/platform/localDownloadSession";
+import { LocalMetadataSession } from "@/platform/metadata/localMetadataSession";
+import {
+  LocalDownloadSession,
+  localDownloadSource,
+} from "@/platform/download/localDownloadSession";
 
 vi.mock("@/api/song", () => ({ songUrl: vi.fn() }));
 vi.mock("@/i18n", () => ({ t: (key: string) => key }));

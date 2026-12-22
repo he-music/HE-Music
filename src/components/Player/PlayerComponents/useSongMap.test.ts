@@ -15,8 +15,10 @@ vi.mock("@/stores", () => ({
   useStatusStore: mocks.status,
   useSettingStore: mocks.settings,
 }));
-vi.mock("@/utils/player", () => ({ usePlayer: () => ({ getSongMapSource: mocks.source }) }));
-vi.mock("@/platform/localFilesSession", () => ({ nativeLocalEntry: vi.fn() }));
+vi.mock("@/core/playback/player", () => ({
+  usePlayer: () => ({ getSongMapSource: mocks.source }),
+}));
+vi.mock("@/platform/library/localFilesSession", () => ({ nativeLocalEntry: vi.fn() }));
 vi.mock("@/core/audio-player/autoMixTrackQueue", () => ({ readSongMapEnergy: mocks.readEnergy }));
 
 const online = { id: "on", platform: "online", path: undefined as string | undefined };

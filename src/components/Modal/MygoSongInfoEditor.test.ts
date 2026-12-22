@@ -4,19 +4,19 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import * as Vue from "vue";
 import { compileScript, parse } from "vue/compiler-sfc";
 import ts from "typescript";
-import { LocalMetadataSession } from "@/platform/localMetadataSession";
+import { LocalMetadataSession } from "@/platform/metadata/localMetadataSession";
 import {
   LocalMetadataMatch,
   type MetadataMatchAPI,
   type MetadataMatchResourceLoader,
-} from "@/platform/localMetadataMatch";
-import { createMetadataMatchAPI } from "@/platform/localMetadataMatchAPI";
-import { createMetadataMatchResourceLoader } from "@/platform/localMetadataMatchResources";
+} from "@/platform/metadata/localMetadataMatch";
+import { createMetadataMatchAPI } from "@/platform/metadata/localMetadataMatchAPI";
+import { createMetadataMatchResourceLoader } from "@/platform/metadata/localMetadataMatchResources";
 import { FeatureSupportFlag } from "@/api/platform";
 import type { MetadataResult, ScanEntry } from "@/platform/mygo.bindings";
 
 const matchRequests = vi.hoisted(() => vi.fn());
-vi.mock("@/utils/request", () => ({
+vi.mock("@/core/http/request", () => ({
   default: vi.fn(() => {
     throw new Error("Legacy API must not be used");
   }),
@@ -122,13 +122,13 @@ function mount(
       useFormRule: () => ({ textRule: { required: true, message: "rule.required" } }),
     },
     "vue-i18n": { useI18n: () => ({ t: (key: string) => key }) },
-    "@/platform/localMetadataSession": {},
+    "@/platform/metadata/localMetadataSession": {},
     "@/stores": { useSettingStore: () => ({}), useDataStore: () => ({ token: "" }) },
     "@/stores/platform": { usePlatformStore: () => platforms },
     "@/api/platform": { FeatureSupportFlag },
-    "@/platform/localMetadataMatch": { LocalMetadataMatch },
-    "@/platform/localMetadataMatchAPI": { createMetadataMatchAPI: () => api },
-    "@/platform/localMetadataMatchResources": {
+    "@/platform/metadata/localMetadataMatch": { LocalMetadataMatch },
+    "@/platform/metadata/localMetadataMatchAPI": { createMetadataMatchAPI: () => api },
+    "@/platform/metadata/localMetadataMatchResources": {
       createMetadataMatchResourceLoader: () => api?.loadResources,
     },
     "@/platform/mygo.bindings": {},

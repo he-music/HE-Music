@@ -23,7 +23,7 @@ vi.mock("@/utils/helper", () => ({
   renderOption: vi.fn(),
   shuffleArray: vi.fn(),
 }));
-vi.mock("@/utils/player", () => ({ usePlayer: () => ({}) }));
+vi.mock("@/core/playback/player", () => ({ usePlayer: () => ({}) }));
 vi.mock("@/components/Setting/components/LyricPreview.vue", () => ({ default: {} }));
 vi.mock("@/components/Setting/components/ShortcutRecorder.vue", () => ({ default: {} }));
 vi.mock("@/stores", async () => ({

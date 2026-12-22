@@ -40,7 +40,7 @@ it.each([
         "@/utils/meta": {},
         "@/utils/song": { songEqual },
         "@/utils/chapterSort": {},
-        "@/utils/player": { usePlayer: () => ({ addNextSong, updatePlayList }) },
+        "@/core/playback/player": { usePlayer: () => ({ addNextSong, updatePlayList }) },
         "@/composables/useMobile": { useMobile: () => ({ isSmallScreen: ref(singleClick) }) },
         "@/components/Menu/SongListMenu.vue": { default: EmptyMenu },
         "@/components/Menu/MobileSongMenu.vue": { default: EmptyMenu },

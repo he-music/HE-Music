@@ -2,9 +2,9 @@ import { h, watch, type Component, type Ref } from "vue";
 import type { ModalOptions, ModalReactive } from "naive-ui";
 import type { SongInfo } from "@/types/main.hemusic";
 import { filesSession, type FilesSession } from "@/platform/filesSession";
-import { nativeLocalEntry, localFilesSession } from "@/platform/localFilesSession";
+import { nativeLocalEntry, localFilesSession } from "@/platform/library/localFilesSession";
 import type { DirectoryGrant, ScanEntry } from "@/platform/mygo.bindings";
-import type { LocalDownloadResolver } from "@/platform/localDownloadSession";
+import type { LocalDownloadResolver } from "@/platform/download/localDownloadSession";
 import { createMygoDownloadResolver } from "./localDownloadResolver";
 import { t } from "@/i18n";
 

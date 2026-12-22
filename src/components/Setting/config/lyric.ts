@@ -7,19 +7,19 @@ import { SettingConfig } from "@/types/settings";
 import LyricPreview from "../components/LyricPreview.vue";
 import { t } from "@/i18n";
 import { resolveKineticJumpGranularity } from "@/utils/lyric/kinetic";
-import { usePlayer } from "@/utils/player";
+import { usePlayer } from "@/core/playback/player";
 import { platform } from "@/platform";
-import { desktopLyricsSession } from "@/platform/desktopLyricsSession";
+import { desktopLyricsSession } from "@/platform/desktopLyrics/desktopLyricsSession";
 import { defineAsyncComponent, watch } from "vue";
 import {
   createDefaultDesktopLyricStyle,
   desktopLyricColorModes,
   parseDesktopLyricStyle,
-} from "@/platform/desktopLyricStyle";
+} from "@/platform/desktopLyrics/desktopLyricStyle";
 import {
   createDefaultDesktopLyricOptions,
   parseDesktopLyricOptions,
-} from "@/platform/desktopLyricOptions";
+} from "@/platform/desktopLyrics/desktopLyricOptions";
 
 const ManualLyricStorage = defineAsyncComponent(
   () => import("../components/ManualLyricStorage.vue"),

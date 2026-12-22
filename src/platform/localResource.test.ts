@@ -57,7 +57,7 @@ it("loads full lyric text over HTTP and handles missing lyrics", async () => {
 it("recognizes only local audio URLs on the active gateway and skips redundant CORS probing", async () => {
   vi.stubGlobal("window", { __HE_MUSIC_GATEWAY_ORIGIN__: "http://127.0.0.1:1234/session" });
   const { isMygoGatewayResourceUrl } = await import("./gateway");
-  const { canUseWebAudioSource } = await import("@/utils/audioCapability");
+  const { canUseWebAudioSource } = await import("@/core/audio-player/audioCapability");
   const fetcher = vi.fn();
   const url = localResourceURL("audio", localEntry())!;
   expect(isMygoGatewayResourceUrl(url)).toBe(true);

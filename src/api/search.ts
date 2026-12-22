@@ -1,4 +1,4 @@
-import { requestHemusic, type HemusicRequestConfig } from "@/utils/request";
+import { requestHemusic, type HemusicRequestConfig } from "@/core/http/request";
 import type {
   ComprehensiveSearchResponse,
   SearchLyricSongRequest,

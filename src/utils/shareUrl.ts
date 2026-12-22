@@ -1,5 +1,5 @@
 import { isMygo } from "@/utils/env";
-import { API_URL } from "@/utils/request";
+import { API_URL } from "@/core/http/request";
 
 const shareRouteNames = ["song", "album", "playlist", "artist", "ranking"] as const;
 type ShareRouteName = (typeof shareRouteNames)[number];

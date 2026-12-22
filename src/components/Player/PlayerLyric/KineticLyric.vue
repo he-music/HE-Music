@@ -26,7 +26,7 @@ import { computed, type Ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { useSettingStore, useStatusStore } from "@/stores";
 import { useMusicStore } from "@/stores/music";
-import { usePlayer } from "@/utils/player";
+import { usePlayer } from "@/core/playback/player";
 import { lyricFontStyle, lyricLangFontStyle } from "@/utils/lyric/lyricFontConfig";
 import { adaptPartitaLines, lyricSeekTime } from "@/components/Partita/model";
 import KineticLyricRail from "@/components/Kinetic/KineticLyricRail.vue";

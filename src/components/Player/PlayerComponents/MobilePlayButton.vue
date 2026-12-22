@@ -24,7 +24,7 @@
 <script setup lang="ts">
 import { useI18n } from "vue-i18n";
 import { useStatusStore } from "@/stores";
-import { usePlayer } from "@/utils/player";
+import { usePlayer } from "@/core/playback/player";
 
 defineProps<{ compact?: boolean }>();
 const statusStore = useStatusStore();

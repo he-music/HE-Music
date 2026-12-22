@@ -53,7 +53,7 @@ function fixture(electron: boolean) {
     "@/utils/auth": { toLikeSong: vi.fn() },
     "lodash-es": { isObject: (value: unknown) => typeof value === "object" },
     "@/utils/time": { secondsToTime: () => "0" },
-    "@/utils/player": { usePlayer: () => ({}) },
+    "@/core/playback/player": { usePlayer: () => ({}) },
     "@/utils/blob": { default: { createBlobURL: () => "blob:electron" } },
     "@/utils/songCover": { getSizeCover: () => "online" },
     "@/utils/song": { songEqual: () => false, IsValidId: () => false },

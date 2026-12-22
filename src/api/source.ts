@@ -1,4 +1,4 @@
-import { requestHemusic } from "@/utils/request";
+import { requestHemusic } from "@/core/http/request";
 
 // 解析来源链接
 export const parseSourceUrl = (url: string) => {

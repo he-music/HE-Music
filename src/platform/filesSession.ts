@@ -1,12 +1,12 @@
 import { capturePreferencesResetFilesOwner } from "./preferencesResetOwner";
 import { computed, shallowRef } from "vue";
 import type { PlatformFiles } from "./files";
-import { LocalFilesSession } from "./localFilesSession";
-import { LocalMetadataSession } from "./localMetadataSession";
-import { LocalDownloadSession } from "./localDownloadSession";
-import { createLocalDownloadPersistence } from "./localDownloadPersistence";
+import { LocalFilesSession } from "./library/localFilesSession";
+import { LocalMetadataSession } from "./metadata/localMetadataSession";
+import { LocalDownloadSession } from "./download/localDownloadSession";
+import { createLocalDownloadPersistence } from "./download/localDownloadPersistence";
 import { joinLocalFilePath } from "./localAudioURL";
-import type { LocalDownloadResolver } from "./localDownloadSession";
+import type { LocalDownloadResolver } from "./download/localDownloadSession";
 import type {
   DefaultDirectoryKind,
   DefaultDirectoryResult,

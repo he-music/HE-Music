@@ -145,7 +145,7 @@ import { useSwipe } from "@vueuse/core";
 import { useI18n } from "vue-i18n";
 import { useMusicStore, useStatusStore, useDataStore } from "@/stores";
 import { toLikeSong } from "@/utils/auth";
-import { usePlayer } from "@/utils/player";
+import { usePlayer } from "@/core/playback/player";
 import PlayerTime from "./PlayerComponents/PlayerTime.vue";
 import FullPlayerProgress from "./PlayerComponents/FullPlayerProgress.vue";
 import MobilePlayButton from "./PlayerComponents/MobilePlayButton.vue";

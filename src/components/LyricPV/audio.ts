@@ -1,4 +1,4 @@
-import audioManager from "@/utils/audioManager";
+import audioManager from "@/core/playback/audioManager";
 import type { AudioBands, MotionValue } from "./vendor/types";
 
 // 复用播放器现有频谱；同一帧只采样一次，不创建 AudioContext、定时器或响应式高频状态。

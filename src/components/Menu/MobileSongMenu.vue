@@ -37,7 +37,7 @@
 import { NMenu, type MenuOption, type DropdownOption } from "naive-ui";
 import SImage from "@/components/UI/s-image.vue";
 import { SongInfo } from "@/types/main.hemusic";
-import songManager from "@/utils/songManager";
+import songManager from "@/core/playback/songManager";
 import { useSongMenu } from "@/composables/useSongMenu";
 import { getSizeCover } from "@/utils/songCover";
 import { useOverlayBack } from "@/composables/useOverlayBack";

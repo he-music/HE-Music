@@ -2,13 +2,13 @@ import {
   validDownloadHTTPURL,
   type LocalDownloadResolver,
   type DownloadMetadata,
-} from "../platform/localDownloadSession";
-import { validLocalDownloadFormat } from "@/platform/localDownloadPersistence";
+} from "@/platform/download/localDownloadSession";
+import { validLocalDownloadFormat } from "@/platform/download/localDownloadPersistence";
 import { audioOutputFormat } from "@/platform/audioSource";
-import { DownloadPreparationError } from "@/platform/localDownloadDiagnostics";
+import { DownloadPreparationError } from "@/platform/download/localDownloadDiagnostics";
 import { toLineDownloadLyrics } from "./downloadLyrics";
 import { songDetail, songLyric, songUrl } from "@/api/song";
-import { parseReplayGain } from "./replayGain";
+import { parseReplayGain } from "@/core/audio-player/replayGain";
 
 export interface MygoDownloadResolution {
   readonly url: string;

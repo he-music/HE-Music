@@ -62,7 +62,7 @@
 import { useStatusStore } from "@/stores";
 import { useMusicStore } from "@/stores/music";
 import { debounce } from "lodash-es";
-import { usePlayer } from "@/utils/player";
+import { usePlayer } from "@/core/playback/player";
 import type { RadioInfo } from "@/types/main.hemusic";
 import { useI18n } from "vue-i18n";
 const { t } = useI18n();

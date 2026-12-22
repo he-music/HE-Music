@@ -8,7 +8,7 @@ vi.mock("@/api/sheetMusic", async (importOriginal) => ({
   listSongSheetMusic: listMock,
   getSheetMusic: detailMock,
 }));
-vi.mock("@/utils/request", () => ({ requestHemusic: vi.fn() }));
+vi.mock("@/core/http/request", () => ({ requestHemusic: vi.fn() }));
 import { useSheetMusicDetail, useSheetMusicList } from "./useSheetMusic";
 
 const scopes: ReturnType<typeof effectScope>[] = [];

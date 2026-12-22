@@ -16,7 +16,7 @@ vi.mock("@/stores", () => ({
   usePlatformStore: () => mocks.platform,
 }));
 vi.mock("./auth", () => ({ updateUserData: mocks.update }));
-vi.mock("./player", () => ({ usePlayer: () => mocks.player }));
+vi.mock("@/core/playback/player", () => ({ usePlayer: () => mocks.player }));
 import { completeLogin, finishWebOAuth } from "./login";
 
 beforeEach(() => {

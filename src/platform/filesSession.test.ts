@@ -124,7 +124,7 @@ describe("FilesSession", () => {
   });
   it("restores saved directories before scanning and keeps local song identity across fresh grants", async () => {
     const { localFilesSession, nativeLocalEntry, localSongID } =
-      await import("./localFilesSession");
+      await import("./library/localFilesSession");
     const stableIDs: string[] = [];
     for (const epoch of [10, 11]) {
       const native = provider();

@@ -19,7 +19,7 @@ vi.mock("@/stores", () => ({ useSettingStore: () => mocks.settings, useStatusSto
 vi.mock("@/utils/env", () => mocks.env);
 vi.mock("@/platform", () => ({ platform: mocks.platform }));
 vi.mock("@/utils/helper", () => ({ renderOption: vi.fn() }));
-vi.mock("@/utils/player", () => ({ usePlayer: () => mocks }));
+vi.mock("@/core/playback/player", () => ({ usePlayer: () => mocks }));
 vi.mock("@/i18n", () => ({ t: (key: string) => key }));
 import { usePlaySettings } from "./play";
 

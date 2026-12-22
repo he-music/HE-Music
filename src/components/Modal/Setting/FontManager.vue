@@ -138,7 +138,7 @@
 import { ref, reactive, onMounted, onBeforeUnmount } from "vue";
 import { platform } from "@/platform";
 import { createSystemFontsSession } from "@/platform/systemFonts";
-import { parseDesktopLyricOptions } from "@/platform/desktopLyricOptions";
+import { parseDesktopLyricOptions } from "@/platform/desktopLyrics/desktopLyricOptions";
 import { useSettingStore } from "@/stores";
 import { isMygo } from "@/utils/env";
 import type { SelectOption } from "naive-ui";
