@@ -1,187 +1,156 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+// @vitest-environment jsdom
+import type { VideoPlayerElement } from "@videojs/html/video";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { gatewayProxyUrl } from "@/platform/gateway";
 import { createVideoPlayback, type VideoSource } from "./videoPlayback";
 
-const doubles = vi.hoisted(() => ({
-  players: [] as Array<{
-    source: { poster?: string; sources: VideoSource[] };
-    pause: ReturnType<typeof vi.fn>;
-    destroy: ReturnType<typeof vi.fn>;
-  }>,
-  streams: [] as Array<{
-    loadSource: ReturnType<typeof vi.fn>;
-    destroy: ReturnType<typeof vi.fn>;
-    handlers: Map<string, (...args: unknown[]) => void>;
-  }>,
-  supported: true,
-}));
-
-vi.mock("plyr", () => ({
-  default: class {
-    source = { poster: "", sources: [] as VideoSource[] };
-    pause = vi.fn();
-    destroy = vi.fn();
-    on = vi.fn();
-    constructor() {
-      doubles.players.push(this);
-    }
-  },
-}));
-
-vi.mock("hls.js", () => ({
-  default: class {
-    static Events = { MANIFEST_PARSED: "manifest", ERROR: "error" };
-    static isSupported = () => doubles.supported;
-    handlers = new Map<string, (...args: unknown[]) => void>();
-    levels = [{ height: 720 }, { height: 1080 }, { height: 720 }];
-    currentLevel = -1;
-    loadSource = vi.fn();
-    attachMedia = vi.fn();
-    destroy = vi.fn();
-    constructor() {
-      doubles.streams.push(this);
-    }
-    on(event: string, handler: (...args: unknown[]) => void) {
-      this.handlers.set(event, handler);
-    }
-  },
-}));
-
 const remotePoster = "https://images.fixture.invalid/cover.jpg";
 const gatewayOrigin = "http://127.0.0.1:45123";
+const mp4 = (size: number): VideoSource => ({
+  src: `https://video.fixture.invalid/movie.mp4?quality=${size}`,
+  type: "video/mp4",
+  size,
+});
+const hls: VideoSource = {
+  src: "https://video.fixture.invalid/v1/mv/url?format=hls",
+  type: "application/x-mpegURL",
+  size: 0,
+};
 const cleanups: Array<() => void> = [];
 
 function mount(autoplay = false) {
-  const media = {
-    play: vi.fn().mockResolvedValue(undefined),
-    addEventListener: vi.fn(),
-  };
-  const host = {
-    replaceChildren: vi.fn(),
-    querySelector: vi.fn(() => media),
-  };
-  vi.stubGlobal("document", { createElement: vi.fn(() => media) });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const onPlaying = vi.fn();
   const onError = vi.fn();
-  const onQualities = vi.fn();
-  const playback = createVideoPlayback(
-    host as unknown as HTMLElement,
-    { autoplay },
-    vi.fn(),
-    onError,
-    onQualities,
-  );
-  cleanups.push(playback.destroy);
-  return { playback, media, host, onError, onQualities };
+  const playback = createVideoPlayback(host, { autoplay, locale: "zh-CN" }, onPlaying, onError);
+  cleanups.push(() => {
+    playback.destroy();
+    host.remove();
+  });
+  return { host, playback, onPlaying, onError };
 }
 
 beforeEach(() => {
-  doubles.players.length = 0;
-  doubles.streams.length = 0;
-  doubles.supported = true;
+  vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+  vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
+  // jsdom 的轨道列表是普通数组；真实浏览器的轨道列表实现 EventTarget。
+  for (const key of ["audioTracks", "videoTracks", "textTracks"]) {
+    const descriptor = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, key);
+    if (!descriptor) continue;
+    const list = Object.assign(new EventTarget(), { [Symbol.iterator]: [][Symbol.iterator] });
+    Object.defineProperty(HTMLMediaElement.prototype, key, { ...descriptor, get: () => list });
+    onTestFinished(() => {
+      Object.defineProperty(HTMLMediaElement.prototype, key, descriptor);
+    });
+  }
 });
 
 afterEach(() => {
   cleanups.splice(0).forEach((close) => close());
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("videoPlayback 资源消费网关", () => {
-  it.each([false, true])("普通视频在 mygo=%s 时派生消费地址并保留原始模型", async (mygo) => {
-    vi.stubGlobal("window", mygo ? { __HE_MUSIC_GATEWAY_ORIGIN__: gatewayOrigin } : {});
-    const { playback } = mount();
-    const sources: VideoSource[] = [
-      { src: "https://video.fixture.invalid/movie.mp4?quality=720", type: "video/mp4", size: 720 },
-      {
-        src: "https://video.fixture.invalid/movie.mp4?quality=1080",
-        type: "video/mp4",
-        size: 1080,
-      },
-    ];
+  it.each([false, true])("MP4 在 mygo=%s 时通过播放器画质选项切换消费地址", async (mygo) => {
+    if (mygo) vi.stubGlobal("__HE_MUSIC_GATEWAY_ORIGIN__", gatewayOrigin);
+    const { playback, host } = mount();
+    const sources = [mp4(720), mp4(1080), mp4(720)];
     const original = structuredClone(sources);
-    await playback.setSource(sources, "电影", remotePoster);
+    await playback.setSource(sources, "MV", remotePoster);
+    const player = host.querySelector<VideoPlayerElement>("video-player");
+    const media = host.querySelector("video");
     expect(sources).toEqual(original);
-    expect(doubles.players[0].source).toMatchObject({
-      poster: gatewayProxyUrl(remotePoster),
-      sources: original.map((source) => ({ ...source, src: gatewayProxyUrl(source.src) })),
+    expect(player?.getAttribute("poster")).toBe(gatewayProxyUrl(remotePoster));
+    expect(media?.src).toBe(gatewayProxyUrl(mp4(1080).src));
+    expect(media?.controls).toBe(false);
+    if (!player || !media) throw new Error("缺少播放器或 MP4 媒体节点");
+    const { store } = player;
+    await vi.waitFor(() => {
+      expect(store.state.videoRenditionList).toMatchObject([
+        { id: "1080", height: 1080, selected: true },
+        { id: "720", height: 720, selected: false },
+      ]);
     });
-    expect(doubles.streams).toHaveLength(0);
-  });
-
-  it.each([false, true])("HLS 在 mygo=%s 时保持源格式识别并使用相同网关", async (mygo) => {
-    vi.stubGlobal("window", mygo ? { __HE_MUSIC_GATEWAY_ORIGIN__: gatewayOrigin } : {});
-    const { playback } = mount();
-    const source = {
-      src: "https://video.fixture.invalid/master.m3u8?token=fixture",
-      type: "application/x-mpegURL",
-      size: 0,
-    };
-    await playback.setSource([source], "直播", remotePoster);
-    expect(doubles.streams).toHaveLength(1);
-    expect(doubles.streams[0].loadSource).toHaveBeenCalledWith(gatewayProxyUrl(source.src));
-    expect(doubles.players[0].source.sources[0].src).toBe("");
-    expect(doubles.players[0].source.poster).toBe(gatewayProxyUrl(remotePoster));
-    expect(source.src).toBe("https://video.fixture.invalid/master.m3u8?token=fixture");
-  });
-
-  it("不支持 Hls.js 时将 HLS 网关地址交给原生媒体节点", async () => {
-    doubles.supported = false;
-    vi.stubGlobal("window", { __HE_MUSIC_GATEWAY_ORIGIN__: gatewayOrigin });
-    const { playback } = mount();
-    const source = {
-      src: "https://video.fixture.invalid/native.m3u8",
-      type: "application/x-mpegURL",
-      size: 0,
-    };
-    await playback.setSource([source], "原生 HLS", remotePoster);
-    expect(doubles.streams).toHaveLength(0);
-    expect(doubles.players[0].source.sources[0].src).toBe(gatewayProxyUrl(source.src));
-  });
-
-  it("加载 Hls.js 期间切换到 MP4 时不挂载旧视频流", async () => {
-    vi.stubGlobal("window", {});
-    const { playback } = mount();
-    const hls = {
-      src: "https://video.fixture.invalid/old.m3u8",
-      type: "application/x-mpegURL",
-      size: 0,
-    };
-    const mp4 = { src: "https://video.fixture.invalid/new.mp4", type: "video/mp4", size: 720 };
-    const pending = playback.setSource([hls], "旧视频", remotePoster);
-    await playback.setSource([mp4], "新视频", remotePoster);
-    await pending;
-    expect(doubles.streams).toHaveLength(0);
-    expect(doubles.players[0].source.sources).toEqual([mp4]);
-  });
-
-  it("换源和卸载后忽略迟到的清单与错误回调", async () => {
-    vi.stubGlobal("window", { __HE_MUSIC_GATEWAY_ORIGIN__: gatewayOrigin });
-    const { playback, media, onError, onQualities } = mount(true);
-    const source = (name: string): VideoSource[] => [
-      { src: `https://video.fixture.invalid/${name}.m3u8`, type: "application/x-mpegURL", size: 0 },
-    ];
-    await playback.setSource(source("old"), "旧视频", remotePoster);
-    const old = doubles.streams[0];
-    await playback.setSource(source("new"), "新视频", remotePoster);
-    expect(old.destroy).toHaveBeenCalledOnce();
-    onQualities.mockClear();
-    old.handlers.get("manifest")?.();
-    old.handlers.get("error")?.("error", { fatal: true });
+    media.currentTime = 8;
+    store.state.selectVideoRendition("720");
+    await vi.waitFor(() => expect(media.src).toBe(gatewayProxyUrl(mp4(720).src)));
+    expect(store.state.videoRenditionList[1].selected).toBe(true);
+    expect(media.currentTime).toBe(8);
     expect(media.play).not.toHaveBeenCalled();
-    expect(onError).not.toHaveBeenCalled();
-    expect(onQualities).not.toHaveBeenCalled();
-    const current = doubles.streams[1];
-    current.handlers.get("manifest")?.();
+
+    vi.spyOn(media, "paused", "get").mockReturnValue(false);
+    store.state.selectVideoRendition("auto");
+    await vi.waitFor(() => expect(media.src).toBe(gatewayProxyUrl(mp4(1080).src)));
+    expect(store.state.videoRenditionList.every((rendition) => !rendition.selected)).toBe(true);
+    expect(media.currentTime).toBe(8);
     expect(media.play).toHaveBeenCalledOnce();
-    expect(onQualities).toHaveBeenCalledWith([720, 1080]);
+  });
+
+  it.each([false, true])("HLS 在 mygo=%s 时显式传递流类型和消费地址", async (mygo) => {
+    if (mygo) vi.stubGlobal("__HE_MUSIC_GATEWAY_ORIGIN__", gatewayOrigin);
+    const { playback, host } = mount();
+    await playback.setSource([hls], "MV", remotePoster);
+    expect(host.querySelector("video-player")?.getAttribute("poster")).toBe(
+      gatewayProxyUrl(remotePoster),
+    );
+    expect(host.querySelector("hlsjs-video")?.source).toMatchObject({
+      src: gatewayProxyUrl(hls.src),
+      type: "application/x-mpegURL",
+    });
+    expect(hls.src).toBe("https://video.fixture.invalid/v1/mv/url?format=hls");
+  });
+
+  it("加载 HLS 组件期间切到 MP4 时只挂载最新的媒体节点", async () => {
+    const { playback, host } = mount();
+    const pending = playback.setSource([hls], "旧视频", remotePoster);
+    await playback.setSource([mp4(720)], "新视频", remotePoster);
+    await pending;
+    expect(host.querySelector("hlsjs-video")).toBeNull();
+    expect(host.querySelector("video")?.src).toBe(mp4(720).src);
+  });
+
+  it("换源后复用控件、保留音量，卸载后忽略迟到的媒体事件", async () => {
+    const { playback, host, onPlaying, onError } = mount(true);
+    await playback.setSource([mp4(720), mp4(1080)], "旧视频", remotePoster);
+    const player = host.querySelector<VideoPlayerElement>("video-player");
+    const previous = host.querySelector("video");
+    if (!player || !previous) throw new Error("缺少播放器或旧视频");
+    await vi.waitFor(() => expect(player.store.state.videoRenditionList).toHaveLength(2));
+    previous.volume = 0.4;
+    previous.muted = true;
+
+    await playback.setSource([mp4(1080)], "新视频", remotePoster);
+    const current = host.querySelector("video");
+    if (!current) throw new Error("缺少新视频");
+    await vi.waitFor(() => expect(player.store.state.videoRenditionList).toHaveLength(0));
+    previous.videoRenditions.selectedIndex = 1;
+    await Promise.resolve();
+    expect(host.querySelector("video-player")).toBe(player);
+    expect(previous.isConnected).toBe(false);
+    expect(previous.hasAttribute("src")).toBe(false);
+    expect(current).toMatchObject({ volume: 0.4, muted: true });
+    expect(current.play).toHaveBeenCalledTimes(2);
+    previous.dispatchEvent(new Event("playing"));
+    previous.dispatchEvent(new Event("error"));
+    expect(onPlaying).not.toHaveBeenCalled();
+    expect(onError).not.toHaveBeenCalled();
+    current.dispatchEvent(new Event("playing"));
+    current.dispatchEvent(new Event("error"));
+    expect(onPlaying).toHaveBeenCalledOnce();
+    expect(onError).toHaveBeenCalledOnce();
+
+    playback.setLocale("en");
+    expect(host.querySelector("media-i18n")?.getAttribute("lang")).toBe("en");
     playback.destroy();
     playback.destroy();
-    current.handlers.get("manifest")?.();
-    current.handlers.get("error")?.("error", { fatal: true });
-    expect(media.play).toHaveBeenCalledOnce();
-    expect(onError).not.toHaveBeenCalled();
-    expect(current.destroy).toHaveBeenCalledOnce();
-    expect(doubles.players[0].destroy).toHaveBeenCalledOnce();
-    await playback.setSource(source("after-unmount"), "已卸载", remotePoster);
-    expect(doubles.streams).toHaveLength(2);
+    current.dispatchEvent(new Event("playing"));
+    current.dispatchEvent(new Event("error"));
+    expect(onPlaying).toHaveBeenCalledOnce();
+    expect(onError).toHaveBeenCalledOnce();
+    await playback.setSource([hls], "已卸载", remotePoster);
+    expect(host.children).toHaveLength(0);
   });
 });

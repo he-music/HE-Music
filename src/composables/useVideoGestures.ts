@@ -18,19 +18,24 @@ export function useVideoGestures(
       let lastWheel = 0;
       let switched = false;
       let dragged = false;
-      const blocked = (target: EventTarget | null) =>
+      const blocked = (event: Event) =>
         !!document.fullscreenElement ||
-        (target instanceof Element &&
-          !!target.closest(
-            "button:not(.plyr__control--overlaid),input,select,[role=slider],.plyr__controls,.plyr__menu,.hls-quality,.player-state",
-          ));
+        event
+          .composedPath()
+          .some(
+            (target) =>
+              target instanceof Element &&
+              target.matches(
+                "button,input,select,[role=slider],[role^=menuitem],media-controls-content,.video-quality,.player-state",
+              ),
+          );
       const reset = () => {
         start = null;
         distance = 0;
         element.style.removeProperty("--swipe-y");
       };
       const down = (e: PointerEvent) => {
-        if (e.pointerType === "mouse" || !e.isPrimary || blocked(e.target)) return;
+        if (e.pointerType === "mouse" || !e.isPrimary || blocked(e)) return;
         dragged = false;
         start = { id: e.pointerId, x: e.clientX, y: e.clientY };
       };
@@ -62,7 +67,7 @@ export function useVideoGestures(
         }
       };
       const scroll = (e: WheelEvent) => {
-        if (blocked(e.target) || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+        if (blocked(e) || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
         e.preventDefault();
         const now = performance.now();
         if (now - lastWheel > 180) {
