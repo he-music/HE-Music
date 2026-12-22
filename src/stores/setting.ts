@@ -6,7 +6,7 @@ import {
   defaultOutputDevices,
   migratePlaybackSettings,
   type PlaybackOutputDevices,
-} from "@/utils/playbackSettings";
+} from "@/core/playback/playbackSettings";
 import { defineStore } from "pinia";
 import { keywords, regexes } from "@/assets/data/exclude";
 import { ThemeColorType } from "@/types/color";
@@ -17,11 +17,11 @@ import {
   createDefaultDesktopLyricStyle,
   type DesktopLyricColorMode,
   type DesktopLyricStyle,
-} from "@/platform/desktopLyricStyle";
+} from "@/platform/desktopLyrics/desktopLyricStyle";
 import {
   createDefaultDesktopLyricOptions,
   type DesktopLyricOptions,
-} from "@/platform/desktopLyricOptions";
+} from "@/platform/desktopLyrics/desktopLyricOptions";
 
 export interface SettingState {
   desktopLyricColorMode: DesktopLyricColorMode;

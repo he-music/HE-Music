@@ -65,7 +65,7 @@ import SongDetailSections from "@/components/Song/SongDetailSections.vue";
 import { useSongDetail } from "@/composables/useSongDetail";
 import { FeatureSupportFlag } from "@/api/platform";
 import { useDataStore, useMusicStore, usePlatformStore, useStatusStore } from "@/stores";
-import { usePlayer } from "@/utils/player";
+import { usePlayer } from "@/core/playback/player";
 import { toLikeSong } from "@/utils/auth";
 import { buildSourceUrl } from "@/api/source";
 import { copyData, renderIcon } from "@/utils/helper";

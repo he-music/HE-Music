@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
 import { computed, effectScope, reactive, markRaw, toValue } from "vue";
-import { createDefaultDesktopLyricStyle } from "@/platform/desktopLyricStyle";
-import { createDefaultDesktopLyricOptions } from "@/platform/desktopLyricOptions";
+import { createDefaultDesktopLyricStyle } from "@/platform/desktopLyrics/desktopLyricStyle";
+import { createDefaultDesktopLyricOptions } from "@/platform/desktopLyrics/desktopLyricOptions";
 import type { SettingConfig } from "@/types/settings";
 import { openFontManager } from "@/utils/modal";
 
@@ -13,10 +13,10 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("@/utils/env", () => ({ isElectron: false }));
 vi.mock("@/platform", () => ({ platform: mocks.platform }));
-vi.mock("@/platform/desktopLyricsSession", () => ({
+vi.mock("@/platform/desktopLyrics/desktopLyricsSession", () => ({
   desktopLyricsSession: { value: mocks.session },
 }));
-vi.mock("@/utils/player", () => ({ usePlayer: () => mocks.player }));
+vi.mock("@/core/playback/player", () => ({ usePlayer: () => mocks.player }));
 vi.mock("@/utils/modal", () => ({ openExcludeLyric: vi.fn(), openFontManager: vi.fn() }));
 vi.mock("@/i18n", () => ({ t: (key: string) => key }));
 vi.mock("@/components/Setting/components/LyricPreview.vue", () => ({ default: {} }));

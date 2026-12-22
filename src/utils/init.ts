@@ -3,11 +3,11 @@ import { useEventListener } from "@vueuse/core";
 import { platform } from "@/platform";
 import { shortcutSession } from "@/platform/shortcutSession";
 import packageJson from "@/../package.json";
-import { usePlayer } from "@/utils/player";
+import { usePlayer } from "@/core/playback/player";
 import log from "./log";
 import { useI18n } from "vue-i18n";
 import { onScopeDispose, watch } from "vue";
-import audioManager from "./audioManager";
+import audioManager from "@/core/playback/audioManager";
 import { toDroppedSong } from "@/platform/droppedAudio";
 import { handleOpenAudioShortcut, openAudioFiles } from "./openAudioFiles";
 

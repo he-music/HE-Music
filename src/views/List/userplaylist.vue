@@ -208,7 +208,7 @@ import { updateUserCreatedPlaylist } from "@/utils/auth";
 import { debounce } from "lodash-es";
 import { useDataStore, useStatusStore } from "@/stores";
 import { openBatchList, openDescModal, openUpdatePlaylist } from "@/utils/modal";
-import { usePlayer } from "@/utils/player";
+import { usePlayer } from "@/core/playback/player";
 import type { SongInfo, UserPlaylistInfo } from "@/types/main.hemusic";
 import { computed } from "vue";
 import SongList from "@/components/List/SongList.vue";

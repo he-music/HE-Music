@@ -6,7 +6,7 @@
 
 <script setup lang="ts">
 import { useStatusStore } from "@/stores/status";
-import { usePlayer } from "@/utils/player";
+import { usePlayer } from "@/core/playback/player";
 import { useDocumentVisibility, useElementSize, useRafFn } from "@vueuse/core";
 import { computed, useTemplateRef, watch } from "vue";
 

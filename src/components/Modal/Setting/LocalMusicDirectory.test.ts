@@ -6,8 +6,8 @@ import ts from "typescript";
 import type { PlatformFiles } from "@/platform/files";
 import type { DirectorySelection } from "@/platform/mygo.bindings";
 import { FilesSession, filesSession } from "@/platform/filesSession";
-import * as directoryModule from "@/platform/localDirectorySession";
-import * as recoveryModule from "@/platform/libraryDirectoryRecovery";
+import * as directoryModule from "@/platform/library/localDirectorySession";
+import * as recoveryModule from "@/platform/library/libraryDirectoryRecovery";
 
 const host = vi.hoisted(() => ({ electron: false, mygo: true }));
 const rawSetting = vi.hoisted(() => ({
@@ -36,7 +36,7 @@ vi.mock("@/utils/env", () => ({
   },
 }));
 vi.mock("@/utils/modal", () => ({ openLocalMusicDirectoryModal: legacy.open }));
-vi.mock("@/utils/player", () => ({ usePlayer: () => ({ reloadLocalLyrics }) }));
+vi.mock("@/core/playback/player", () => ({ usePlayer: () => ({ reloadLocalLyrics }) }));
 vi.mock("@/i18n", () => ({ t: (key: string) => key }));
 import { useLocalSettings } from "@/components/Setting/config/local";
 
@@ -77,8 +77,8 @@ function mountDirectory() {
     "@/components/Global/SvgIcon.vue": { default: Vue.defineComponent(() => () => null) },
     "@/utils/helper": { changeLocalPath: legacy.change },
     "@/utils/env": { isElectron: host.electron, isMygo: host.mygo },
-    "@/platform/localDirectorySession": directoryModule,
-    "@/platform/libraryDirectoryRecovery": recoveryModule,
+    "@/platform/library/localDirectorySession": directoryModule,
+    "@/platform/library/libraryDirectoryRecovery": recoveryModule,
     "@/platform/filesSession": { filesSession },
   };
   const exports: { default?: Vue.Component } = {};

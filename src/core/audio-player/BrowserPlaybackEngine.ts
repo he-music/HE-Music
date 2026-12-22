@@ -3,9 +3,9 @@ import {
   type AudioDriverEvent,
   type AudioProcessingDriverOptions,
   type AudioSourceInfo,
-} from "@/utils/audioCapability";
+} from "@/core/audio-player/audioCapability";
 import type { AutoMixEntry, AutoMixTransition } from "./autoMix";
-import { AudioOutputRouter } from "@/utils/audioOutput";
+import { AudioOutputRouter } from "@/core/audio-player/audioOutput";
 import {
   PLAYBACK_ENGINE_ID,
   audioEventTypes,

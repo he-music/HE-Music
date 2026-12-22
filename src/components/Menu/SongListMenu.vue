@@ -20,7 +20,7 @@ import { useI18n } from "vue-i18n";
 import { useSongMenu } from "@/composables/useSongMenu";
 import { useLocalArtwork } from "@/composables/useLocalArtwork";
 import SImage from "@/components/UI/s-image.vue";
-import songManager from "@/utils/songManager";
+import songManager from "@/core/playback/songManager";
 import { getSizeCover } from "@/utils/songCover";
 import { shouldIgnoreTouchContextMenuOutside } from "@/utils/touchContextMenu";
 const { t } = useI18n();

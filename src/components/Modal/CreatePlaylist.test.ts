@@ -38,7 +38,7 @@ function mount() {
       "vue-i18n": { useI18n: () => ({ t: (key: string) => key }) },
       "@/utils/rules": { useFormRule: () => ({ textRule: {} }) },
       "@/utils/auth": { isLogin: () => signedIn, updateUserCreatedPlaylist: vi.fn() },
-      "@/utils/modal": { openUserLogin: login },
+      "@/utils/authModals": { openUserLogin: login },
       "@/stores/localPlaylists": { useLocalPlaylistStore: () => ({ create: createLocal }) },
       "@/stores/setting": { useSettingStore: () => ({ useOnlineService: true }) },
       "@/platform": { platform: { kind: "mygo", capabilities: { localMusic: true } } },

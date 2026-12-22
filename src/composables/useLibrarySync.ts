@@ -1,8 +1,8 @@
 import { onActivated, onBeforeUnmount, onDeactivated, onMounted, watch } from "vue";
 import { filesSession } from "@/platform/filesSession";
-import { localFilesSession } from "@/platform/localFilesSession";
+import { localFilesSession } from "@/platform/library/localFilesSession";
 import { localAudioBlocked } from "@/platform/localAudioSession";
-import { LibrarySync } from "@/platform/librarySync";
+import { LibrarySync } from "@/platform/library/librarySync";
 
 export function useLibrarySync(): void {
   if (typeof window === "undefined" || typeof document === "undefined") return;

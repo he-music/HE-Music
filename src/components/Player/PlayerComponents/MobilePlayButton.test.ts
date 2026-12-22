@@ -13,7 +13,7 @@ it.each([false, true])("shares playback and loading behavior for compact=%s", as
     {
       "vue-i18n": { useI18n: () => ({ t: (key: string) => key }) },
       "@/stores": { useStatusStore: () => status },
-      "@/utils/player": { usePlayer: () => ({ playOrPause }) },
+      "@/core/playback/player": { usePlayer: () => ({ playOrPause }) },
     },
     ["NButton", "SvgIcon"],
     "",

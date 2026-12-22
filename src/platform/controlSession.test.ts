@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { AudioProcessingDriver } from "@/utils/audioCapability";
+import { AudioProcessingDriver } from "@/core/audio-player/audioCapability";
 import { ControlSession, type ControlCommand, type ControlProvider } from "./controlSession";
 
 const flush = async () => {

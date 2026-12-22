@@ -25,8 +25,8 @@ import { manualLyricRevision, manualLyrics } from "@/utils/manualLyrics";
 import { useMusicStore } from "@/stores/music";
 import { useStatusStore } from "@/stores/status";
 import { manualLyricKey } from "@/utils/manualLyricRecord";
-import lyricManager from "@/utils/lyricManager";
-import { usePlayer } from "@/utils/player";
+import lyricManager from "@/core/playback/lyricManager";
+import { usePlayer } from "@/core/playback/player";
 import { formatFileSize } from "@/utils/helper";
 
 const { t } = useI18n();

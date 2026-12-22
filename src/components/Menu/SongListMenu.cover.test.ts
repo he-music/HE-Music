@@ -17,7 +17,7 @@ vi.mock("@/stores", () => ({ useSettingStore: () => state.settings }));
 vi.mock("@/platform/filesSession", () => ({
   filesSession: { value: { ready: { value: true }, directories: { value: [{ token: "grant" }] } } },
 }));
-vi.mock("@/platform/localFilesSession", () => ({
+vi.mock("@/platform/library/localFilesSession", () => ({
   nativeLocalEntry: (id: string) => state.entries.find((entry) => entry.ref.fileId === id),
 }));
 afterEach(() => vi.unstubAllGlobals());
@@ -38,7 +38,7 @@ function fixture() {
     "@/composables/useSongMenu": { useSongMenu: () => ({ getMenuOptions: () => [] }) },
     "@/composables/useLocalArtwork": { useLocalArtwork },
     "@/components/UI/s-image.vue": { default: "s-image" },
-    "@/utils/songManager": {
+    "@/core/playback/songManager": {
       default: {
         getPlayerInfoObj: (song: SongInfo) => ({ name: song.name, artist: song.artists }),
       },

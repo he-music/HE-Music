@@ -21,12 +21,12 @@ function mount() {
       "@/core/audio-player/equalizer": { ...equalizer, previewEqualizer },
       "@/core/audio-player/equalizerPresets": equalizerPresets,
       "@/platform": { platform: { openExternal: vi.fn() } },
-      "@/utils/audioManager": {
+      "@/core/playback/audioManager": {
         default: { equalizerResponse: shallowRef(), equalizerSampleRate },
         audioProcessingAvailable: processing,
       },
       "@/stores": { useStatusStore: () => state },
-      "@/utils/player": { usePlayer: () => player },
+      "@/core/playback/player": { usePlayer: () => player },
       "vue-i18n": { useI18n: () => ({ t: (key: string) => key }) },
     },
     [

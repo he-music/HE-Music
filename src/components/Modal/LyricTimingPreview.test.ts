@@ -19,8 +19,8 @@ function mount(initial: SongLyric) {
     {
       "@vueuse/core": { useDocumentVisibility: () => ref("visible") },
       "@/stores/status": { useStatusStore: () => status },
-      "@/utils/player": { usePlayer: () => player },
-      "@/utils/audioManager": { default: audio },
+      "@/core/playback/player": { usePlayer: () => player },
+      "@/core/playback/audioManager": { default: audio },
       "@/components/LyricStage/useLyricPlaybackClock": { useLyricPlaybackClock },
       "@/components/Player/PlayerLyric/DefaultLyric.vue": {
         default: { render: () => h("default-lyric") },

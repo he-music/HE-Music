@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
-import { createDefaultDesktopLyricStyle } from "./desktopLyricStyle";
-import { createDefaultDesktopLyricOptions } from "./desktopLyricOptions";
+import { createDefaultDesktopLyricStyle } from "./desktopLyrics/desktopLyricStyle";
+import { createDefaultDesktopLyricOptions } from "./desktopLyrics/desktopLyricOptions";
 vi.stubGlobal("localStorage", {});
 const { createSettingState, useSettingStore } = await import("@/stores/setting");
 const { createShortcutState, useShortcutStore } = await import("@/stores/shortcut");

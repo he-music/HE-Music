@@ -74,7 +74,7 @@ function mount(
         usePreferredReducedMotion: () => ref("no-preference"),
       },
       "@/components/Partita/model": { resolvePartitaFrame },
-      "@/utils/audioManager": { default: audio },
+      "@/core/playback/audioManager": { default: audio },
       "@/components/LyricStage/useStageClock": { useStageClock },
       "@/components/LyricStage/retireCanvasScene": {
         retireCanvasScene: (scene: PVRuntime) => scene.destroy(),

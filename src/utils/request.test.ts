@@ -45,11 +45,10 @@ vi.mock("@/stores", () => ({
   useSettingStore: () => ({ language: "zh-CN", proxyProtocol: "off" }),
 }));
 vi.mock("@/utils/auth", () => ({ isLogin: () => mocks.dataStore.userLoginStatus }));
-vi.mock("@/utils/modal", () => ({
+vi.mock("@/utils/authModals", () => ({
   openCaptcha: mocks.openCaptcha,
   openUserLogin: mocks.openUserLogin,
 }));
-vi.mock("@/api/auth", () => ({ refreshTokenApi: mocks.refreshTokenApi }));
 vi.mock("@/utils/device", () => ({ getDeviceInfo: vi.fn().mockResolvedValue({}) }));
 vi.mock("@/i18n", () => ({ t: (key: string) => key }));
 
@@ -72,9 +71,15 @@ describe("HE Music Token 刷新", () => {
     mocks.hemusicServer.request.mockReset();
     vi.stubEnv("VITE_API_URL", "https://api.fixture.invalid");
     vi.stubGlobal("window", { $message: { error: mocks.messageError } });
-    mocks.axiosCreate
-      .mockReturnValueOnce(mocks.externalServer)
-      .mockReturnValueOnce(mocks.hemusicServer);
+    mocks.axiosCreate.mockReturnValueOnce(mocks.externalServer).mockReturnValueOnce({
+      ...mocks.hemusicServer,
+      request: async (config: HemusicRequestConfig) => {
+        if (config.url === "/v1/auth/token/refresh") {
+          return { data: await mocks.refreshTokenApi(config) };
+        }
+        return mocks.hemusicServer.request(config);
+      },
+    });
     mocks.clearUserData.mockResolvedValue(undefined);
     mocks.dataStore.userLoginStatus = true;
     mocks.dataStore.identityRevision = 0;
@@ -135,7 +140,11 @@ describe("HE Music Token 刷新", () => {
       handleResponseError({ ...error, config }),
     );
     await expect(handleResponseError(error)).rejects.toBeDefined();
-    expect(mocks.refreshTokenApi).toHaveBeenCalledOnce();
+    expect(mocks.refreshTokenApi).toHaveBeenCalledExactlyOnceWith({
+      url: "/v1/auth/token/refresh",
+      method: "post",
+      data: { refresh_token: "refresh-token", device_info: {} },
+    });
     expect(mocks.hemusicServer.request).toHaveBeenCalledOnce();
     expect(mocks.clearUserData).toHaveBeenCalledOnce();
   });

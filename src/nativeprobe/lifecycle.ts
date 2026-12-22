@@ -2,7 +2,7 @@
 import { nextTick } from "vue";
 import { platform } from "@/platform";
 import { useMusicStore, useSettingStore, useStatusStore } from "@/stores";
-import { usePlayer } from "@/utils/player";
+import { usePlayer } from "@/core/playback/player";
 import { t } from "@/i18n";
 
 export async function prepareLifecycleProbe() {

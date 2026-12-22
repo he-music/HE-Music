@@ -1,5 +1,8 @@
 import { computed, onScopeDispose, shallowRef, watch, type Ref } from "vue";
-import type { LocalDownloadSession, LocalDownloadTask } from "@/platform/localDownloadSession";
+import type {
+  LocalDownloadSession,
+  LocalDownloadTask,
+} from "@/platform/download/localDownloadSession";
 
 export interface MygoDownloadQueue extends Pick<
   LocalDownloadSession,

@@ -50,7 +50,7 @@ import { LyricLineMouseEvent, type LyricLine } from "@applemusic-like-lyrics/cor
 import { useSettingStore, useStatusStore } from "@/stores";
 import { useMusicStore } from "@/stores/music";
 import { getLyricLanguage } from "@/utils/lyric/language";
-import { usePlayer } from "@/utils/player";
+import { usePlayer } from "@/core/playback/player";
 import { cloneDeep } from "lodash-es";
 import { lyricFontStyle, lyricLangFontStyle } from "@/utils/lyric/lyricFontConfig";
 

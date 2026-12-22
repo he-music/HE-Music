@@ -26,7 +26,7 @@ vi.mock("@/stores", () => ({
 }));
 vi.mock("@/api/song", () => ({ songUrl: mocks.songUrl, songLyric: vi.fn() }));
 vi.mock("file-saver", () => ({ saveAs: mocks.saveAs }));
-vi.mock("@/utils/songManager", () => ({
+vi.mock("@/core/playback/songManager", () => ({
   default: { getPlayerInfoObj: (song: SongInfo) => ({ name: song.name, artist: "歌手" }) },
 }));
 vi.mock("@/utils/lyric", () => ({

@@ -37,7 +37,7 @@ import { computed, type Ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { useSettingStore, useStatusStore } from "@/stores";
 import { useMusicStore } from "@/stores/music";
-import { usePlayer } from "@/utils/player";
+import { usePlayer } from "@/core/playback/player";
 import { lyricFontStyle, lyricLangFontStyle } from "@/utils/lyric/lyricFontConfig";
 import { adaptClassicLines, lyricSeekTime } from "@/components/Classic/model";
 import ClassicLyricRail from "@/components/Classic/ClassicLyricRail.vue";

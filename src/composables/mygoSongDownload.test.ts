@@ -1,7 +1,7 @@
 import { shallowRef } from "vue";
 import { expect, it, vi } from "vitest";
 import { mygoSongDownload, type MygoSongDownloadOwner } from "./mygoSongDownload";
-import type { LocalDownloadTask } from "@/platform/localDownloadSession";
+import type { LocalDownloadTask } from "@/platform/download/localDownloadSession";
 
 function setup() {
   const task: LocalDownloadTask = {

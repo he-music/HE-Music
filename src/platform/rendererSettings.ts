@@ -1,12 +1,12 @@
 import { PLAYBACK_ENGINE_ID } from "@/core/audio-player/IPlaybackEngine";
 import { createSettingState, type SettingState } from "@/stores/setting";
 import { immersiveSkins } from "@/theme/skins";
-import { migratePlaybackSettings } from "@/utils/playbackSettings";
+import { migratePlaybackSettings } from "@/core/playback/playbackSettings";
 import { createShortcutState, type ShortcutStore, type ShortcutType } from "@/stores/shortcut";
 import type { FontStyleSelection } from "@/types/global";
 import type { RendererSettings } from "./mygo.bindings";
-import { desktopLyricColorModes, parseDesktopLyricStyle } from "./desktopLyricStyle";
-import { parseDesktopLyricOptions } from "./desktopLyricOptions";
+import { desktopLyricColorModes, parseDesktopLyricStyle } from "./desktopLyrics/desktopLyricStyle";
+import { parseDesktopLyricOptions } from "./desktopLyrics/desktopLyricOptions";
 
 type Reader<T> = (value: unknown) => T;
 type Schema<T> = { [K in keyof T]-?: Reader<T[K]> };

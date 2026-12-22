@@ -1,7 +1,7 @@
 import { computed, type Ref } from "vue";
 import type { SongInfo } from "@/types/main.hemusic";
 import { filesSession } from "@/platform/filesSession";
-import { nativeLocalEntry } from "@/platform/localFilesSession";
+import { nativeLocalEntry } from "@/platform/library/localFilesSession";
 import { localResourceURL } from "@/platform/localResource";
 import { droppedAudioURL } from "@/platform/droppedAudio";
 import { useSettingStore } from "@/stores";

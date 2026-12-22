@@ -18,7 +18,7 @@ vi.mock("@/utils/env", () => ({
     return mocks.electron;
   },
 }));
-vi.mock("@/utils/modal", () => ({ openUserLogin: vi.fn() }));
+vi.mock("@/utils/authModals", () => ({ openUserLogin: vi.fn() }));
 vi.mock("@/utils/auth", () => ({ isLogin: () => mocks.loggedIn }));
 vi.mock("@/i18n", () => ({ t: (key: string) => key }));
 vi.mock("@/stores", () => ({

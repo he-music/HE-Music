@@ -31,7 +31,7 @@ function entry(token = "downloads", path = "album/song.flac"): ScanEntry {
 function record(
   id = "download",
   directory = "/Downloads",
-): import("@/platform/localDownloadSession").LocalDownloadTask {
+): import("@/platform/download/localDownloadSession").LocalDownloadTask {
   return {
     id,
     filename: "song.flac",

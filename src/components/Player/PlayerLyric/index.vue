@@ -100,14 +100,14 @@
 <script setup lang="ts">
 import { useMobile } from "@/composables/useMobile";
 import { useMusicStore, useSettingStore, useStatusStore } from "@/stores";
-import { usePlayer } from "@/utils/player";
+import { usePlayer } from "@/core/playback/player";
 import { isPVLyricRenderer } from "@/utils/lyric/renderer";
 import { useI18n } from "vue-i18n";
 import LyricToolbar from "./LyricToolbar.vue";
 import LyricEmptyActions from "./LyricEmptyActions.vue";
 import MobilePlayButton from "../PlayerComponents/MobilePlayButton.vue";
 import PlayerStylePanel from "../PlayerStylePanel.vue";
-import audioManager from "@/utils/audioManager";
+import audioManager from "@/core/playback/audioManager";
 import { useLyricPlaybackClock } from "@/components/LyricStage/useLyricPlaybackClock";
 import { useOverlayBack } from "@/composables/useOverlayBack";
 import { useManualLyricActions } from "@/composables/useManualLyricActions";

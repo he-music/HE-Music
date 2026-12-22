@@ -6,8 +6,8 @@ import axios, {
   CanceledError,
 } from "axios";
 import { useDataStore, useSettingStore } from "@/stores";
-import { openCaptcha, openUserLogin } from "@/utils/modal";
-import { refreshTokenApi } from "@/api/auth";
+import { openCaptcha, openUserLogin } from "@/utils/authModals";
+import type { DeviceInfo } from "@/types/main.hemusic";
 import { getDeviceInfo } from "@/utils/device";
 import { clientInstanceHeader, getClientInstanceID, isHemusicRequest } from "./clientInstance";
 
@@ -316,6 +316,21 @@ const request = async <T = any>(config: AxiosRequestConfig): Promise<T> => {
 export const requestHemusic = async <T = any>(config: HemusicRequestConfig): Promise<T> => {
   const { data } = await serverHemusic.request<T>(config);
   return data;
+};
+
+export interface RefreshTokenResponse {
+  access_token: string;
+  refresh_token: string;
+  expires_at: number;
+}
+
+/** 刷新 Token，可选携带设备信息更新版本 */
+export const refreshTokenApi = (refresh_token: string, device_info?: DeviceInfo) => {
+  return requestHemusic<RefreshTokenResponse>({
+    url: REFRESH_TOKEN_URL,
+    method: "post",
+    data: { refresh_token, device_info },
+  });
 };
 
 export default request;

@@ -1,5 +1,5 @@
 import { mygoGatewayOrigin } from "./gateway";
-import type { ReplayGain } from "@/utils/replayGain";
+import type { ReplayGain } from "@/core/audio-player/replayGain";
 
 export interface SongAudioSource {
   readonly url: string;

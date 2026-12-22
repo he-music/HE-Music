@@ -5,7 +5,10 @@ import {
   type MygoDownloadQueue,
   type MygoDownloadTasksOwner,
 } from "./mygoDownloadTasks";
-import { LocalDownloadSession, type LocalDownloadTask } from "@/platform/localDownloadSession";
+import {
+  LocalDownloadSession,
+  type LocalDownloadTask,
+} from "@/platform/download/localDownloadSession";
 
 const task = (id = "one", changes: Partial<LocalDownloadTask> = {}): LocalDownloadTask => ({
   id,

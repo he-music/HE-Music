@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { computed, shallowRef, watchEffect } from "vue";
 import { FilesSession, filesSession } from "./filesSession";
-import { localFilesSession } from "./localFilesSession";
+import { localFilesSession } from "./library/localFilesSession";
 import type { PlatformFiles } from "./files";
 import type { ScanEntry } from "./mygo.bindings";
 import { useMygoDownloadedSongs } from "@/composables/mygoDownloadedSongs";

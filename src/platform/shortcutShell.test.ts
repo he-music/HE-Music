@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-vi.mock("@/composables/shellProtocols", () => ({ createShellProtocolSession: () => undefined }));
-vi.mock("@/composables/shellTaskbar", () => ({ createShellTaskbarSession: () => undefined }));
+vi.mock("@/composables/desktop/shellProtocols", () => ({
+  createShellProtocolSession: () => undefined,
+}));
+vi.mock("@/composables/desktop/shellTaskbar", () => ({
+  createShellTaskbarSession: () => undefined,
+}));
 import * as Vue from "vue";
 import type { PlatformAdapter } from "./types";
 import type { GlobalShortcutStatus, PlatformShortcuts } from "./shortcuts";
@@ -29,14 +33,14 @@ vi.mock("@/stores", () => ({
   useStatusStore: () => mocks.status,
   useSettingStore: () => mocks.setting,
 }));
-vi.mock("@/utils/player", () => ({ usePlayer: () => mocks.player }));
+vi.mock("@/core/playback/player", () => ({ usePlayer: () => mocks.player }));
 vi.mock("@/utils/auth", () => ({ toLikeSong: vi.fn() }));
 vi.mock("@/utils/modal", () => ({ openSetting: vi.fn() }));
 vi.mock("@/api/song", () => ({ songDetail: vi.fn(), songLyric: vi.fn(), songUrl: vi.fn() }));
 vi.mock("vue-i18n", () => ({
   useI18n: () => ({ locale: { value: "zh-CN" }, t: (key: string) => key }),
 }));
-import { useDesktopLifecycle } from "@/composables/useDesktopLifecycle";
+import { useDesktopLifecycle } from "@/composables/desktop/useDesktopLifecycle";
 const flush = async () => {
   for (let i = 0; i < 40; i++) await Promise.resolve();
   await Vue.nextTick();

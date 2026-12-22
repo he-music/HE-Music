@@ -1,8 +1,8 @@
 import type { ControlProvider } from "./controlSession";
 import type { PlatformShortcuts } from "./shortcuts";
-import type { PlatformSystemMedia } from "./systemMedia";
+import type { PlatformSystemMedia } from "./systemMedia/systemMedia";
 import type { PlatformFiles } from "./files";
-import type { PlatformDesktopLyrics } from "./desktopLyrics";
+import type { PlatformDesktopLyrics } from "./desktopLyrics/desktopLyrics";
 import type { PlatformMiniPlayer } from "./miniPlayer";
 import type { PlatformUpdates } from "./updates";
 import type { PlatformSystemFonts } from "./systemFonts";

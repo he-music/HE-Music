@@ -1,4 +1,4 @@
-import type { LocalFilesSession } from "@/platform/localFilesSession";
+import type { LocalFilesSession } from "@/platform/library/localFilesSession";
 import type { SongInfo } from "@/types/main.hemusic";
 
 interface LibraryFolder {

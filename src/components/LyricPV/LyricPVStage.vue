@@ -50,7 +50,7 @@ import { adaptPVLines, createPVTheme } from "./model";
 import { createPVAudioSignals } from "./audio";
 import { createPVRuntime, type PVMode, type PVRuntime, type PVSong } from "./runtime";
 import { usePVSafeArea } from "./usePVSafeArea";
-import audioManager from "@/utils/audioManager";
+import audioManager from "@/core/playback/audioManager";
 
 // Vue 管理宿主与离散状态，原版 Pixi 引擎只在自己的渲染循环中读取播放时钟。
 const props = withDefaults(

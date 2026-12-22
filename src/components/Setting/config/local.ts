@@ -5,8 +5,8 @@ import { t } from "@/i18n";
 import { openLocalMusicDirectoryModal } from "@/utils/modal";
 import { isMygo } from "@/utils/env";
 import { createMygoDownloadSettings } from "./localDownloadSettings";
-import { localFilesSession } from "@/platform/localFilesSession";
-import { usePlayer } from "@/utils/player";
+import { localFilesSession } from "@/platform/library/localFilesSession";
+import { usePlayer } from "@/core/playback/player";
 
 export const useLocalSettings = (): SettingConfig => {
   const settingStore = useSettingStore();

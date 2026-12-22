@@ -3,8 +3,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import * as Vue from "vue";
 import { compileScript, parse } from "vue/compiler-sfc";
 import ts from "typescript";
-import { DesktopLyricsSession } from "@/platform/desktopLyricsSession";
-import type { LyricsWindowState, PlatformDesktopLyrics } from "@/platform/desktopLyrics";
+import { DesktopLyricsSession } from "@/platform/desktopLyrics/desktopLyricsSession";
+import type {
+  LyricsWindowState,
+  PlatformDesktopLyrics,
+} from "@/platform/desktopLyrics/desktopLyrics";
 import type { TrayAction, TrayRequest, TrayPlaybackState } from "@/platform/mygo.bindings";
 import { WindowAppearanceSession, windowAppearanceSession } from "@/platform/windowAppearance";
 
@@ -31,7 +34,7 @@ vi.mock("@/stores", () => ({
   useMusicStore: () => mocks.music,
   useDataStore: () => ({ userData: { id: "" }, userLoginStatus: false, isLikeSong: () => false }),
 }));
-vi.mock("@/utils/player", () => ({ usePlayer: () => mocks.player }));
+vi.mock("@/core/playback/player", () => ({ usePlayer: () => mocks.player }));
 vi.mock("@/utils/modal", () => ({ openSetting: mocks.openSetting }));
 vi.mock("@/utils/auth", () => ({ toLikeSong: vi.fn() }));
 vi.mock("@/api/song", () => ({ songDetail: vi.fn(), songLyric: vi.fn(), songUrl: vi.fn() }));
@@ -41,20 +44,26 @@ vi.mock("vue-i18n", async () => {
   mocks.locale = locale;
   return { useI18n: () => ({ locale, t: (key: string) => `${locale.value}:${key}` }) };
 });
-vi.mock("@/composables/shellDesktopLyrics", () => ({
+vi.mock("@/composables/desktop/shellDesktopLyrics", () => ({
   createShellDesktopLyricsSession: () => mocks.lyrics,
 }));
-vi.mock("@/composables/shellSystemMedia", () => ({
+vi.mock("@/composables/desktop/shellSystemMedia", () => ({
   createShellSystemMediaSession: () => mocks.media,
 }));
 vi.mock("@/platform/filesSession", () => ({ createFilesSession: () => mocks.files }));
-vi.mock("@/composables/shellUpdates", () => ({ createShellUpdatesSession: () => mocks.updates }));
-vi.mock("@/composables/shellLocalArtwork", () => ({
+vi.mock("@/composables/desktop/shellUpdates", () => ({
+  createShellUpdatesSession: () => mocks.updates,
+}));
+vi.mock("@/composables/desktop/shellLocalArtwork", () => ({
   createShellLocalArtworkSession: () => mocks.artwork,
 }));
-vi.mock("@/composables/shellProtocols", () => ({ createShellProtocolSession: () => undefined }));
-vi.mock("@/composables/shellTaskbar", () => ({ createShellTaskbarSession: () => undefined }));
-import { useDesktopLifecycle } from "@/composables/useDesktopLifecycle";
+vi.mock("@/composables/desktop/shellProtocols", () => ({
+  createShellProtocolSession: () => undefined,
+}));
+vi.mock("@/composables/desktop/shellTaskbar", () => ({
+  createShellTaskbarSession: () => undefined,
+}));
+import { useDesktopLifecycle } from "@/composables/desktop/useDesktopLifecycle";
 
 const flush = async () => {
   for (let i = 0; i < 30; i++) await Promise.resolve();
@@ -141,7 +150,7 @@ function mountNav(
     "@/composables/useMobile": {
       useMobile: () => ({ isDesktopLayout: Vue.ref(true), isSmallScreen: Vue.ref(false) }),
     },
-    "@/composables/useDesktopLifecycle": { useDesktopLifecycle },
+    "@/composables/desktop/useDesktopLifecycle": { useDesktopLifecycle },
     "@/platform/windowAppearance": { windowAppearanceSession },
     "@/components/Layout/Menu.vue": {},
     "@/components/Layout/Logo.vue": {},

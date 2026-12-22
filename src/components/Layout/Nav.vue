@@ -141,7 +141,7 @@ import { useMobile } from "@/composables/useMobile";
 import Menu from "@/components/Layout/Menu.vue";
 import { windowAppearanceSession } from "@/platform/windowAppearance";
 import Logo from "@/components/Layout/Logo.vue";
-import { useDesktopLifecycle } from "@/composables/useDesktopLifecycle";
+import { useDesktopLifecycle } from "@/composables/desktop/useDesktopLifecycle";
 import { useOverlayBack } from "@/composables/useOverlayBack";
 
 const { t } = useI18n();

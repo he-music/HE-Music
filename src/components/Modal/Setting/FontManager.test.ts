@@ -5,7 +5,7 @@ import * as lodash from "lodash-es";
 import defaultLyricConfig from "@/assets/data/lyricConfig";
 import { lyricFontConfigs } from "@/utils/lyric/lyricFontConfig";
 import * as fontSessions from "@/platform/systemFonts";
-import * as optionsModule from "@/platform/desktopLyricOptions";
+import * as optionsModule from "@/platform/desktopLyrics/desktopLyricOptions";
 import { emitHostEvent, flushSfcHost, mountProductionSfc } from "@/test/productionSfc";
 
 const provider = { list: vi.fn<() => Promise<string[]>>() };
@@ -30,7 +30,7 @@ function mount() {
       "@/stores": { useSettingStore: () => settings },
       "@/platform": { platform },
       "@/platform/systemFonts": fontSessions,
-      "@/platform/desktopLyricOptions": optionsModule,
+      "@/platform/desktopLyrics/desktopLyricOptions": optionsModule,
       "@/utils/env": env,
       "@/utils/lyric/lyricFontConfig": { lyricFontConfigs },
       "@/assets/data/lyricConfig": { default: defaultLyricConfig },

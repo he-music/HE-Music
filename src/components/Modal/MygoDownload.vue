@@ -57,10 +57,10 @@ import {
   createLocalDownloadPlan,
   defaultGrantIndex,
   normalizePortableFilename,
-} from "@/platform/localDownloadOptions";
-import { validLocalDownloadFormat } from "@/platform/localDownloadPersistence";
+} from "@/platform/download/localDownloadOptions";
+import { validLocalDownloadFormat } from "@/platform/download/localDownloadPersistence";
 import { audioOutputFormat } from "@/platform/audioSource";
-import { DownloadPreparationError } from "@/platform/localDownloadDiagnostics";
+import { DownloadPreparationError } from "@/platform/download/localDownloadDiagnostics";
 import { useI18n } from "vue-i18n";
 import type { SongInfo } from "@/types/main.hemusic";
 import type { DirectoryGrant } from "@/platform/mygo.bindings";
@@ -69,7 +69,7 @@ import {
   validDownloadFilename,
   localDownloadSource,
   type LocalDownloadResolver,
-} from "@/platform/localDownloadSession";
+} from "@/platform/download/localDownloadSession";
 
 const props = defineProps<{
   song: SongInfo;

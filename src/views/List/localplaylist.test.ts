@@ -73,8 +73,8 @@ function mount() {
       "@/composables/useLibrarySync": { useLibrarySync: () => {} },
       "@/stores/localPlaylists": { useLocalPlaylistStore: () => store },
       "@/stores/status": { useStatusStore: () => ({ mainContentHeight: 700 }) },
-      "@/platform/localFilesSession": { localFilesSession: shallowRef(undefined) },
-      "@/platform/librarySongRows": { createLibrarySongRows: () => currentSongs },
+      "@/platform/library/localFilesSession": { localFilesSession: shallowRef(undefined) },
+      "@/platform/library/librarySongRows": { createLibrarySongRows: () => currentSongs },
       "@/platform/gateway": { gatewayProxyUrl: (url: string) => url },
       "@/utils/helper": { renderIcon: () => () => null },
       "@/utils/modal": {
@@ -83,7 +83,7 @@ function mount() {
         openUpdateLocalPlaylist: edit,
       },
       "@/utils/time": { formatTimestamp: () => "2026" },
-      "@/utils/player": { usePlayer: () => ({ updatePlayList }) },
+      "@/core/playback/player": { usePlayer: () => ({ updatePlayList }) },
     },
     [
       "NH2",

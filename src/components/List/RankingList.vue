@@ -167,7 +167,7 @@ import { useStatusStore } from "@/stores";
 import { useMusicStore } from "@/stores/music";
 import { debounce } from "lodash-es";
 import CoverMenu from "@/components/Menu/CoverMenu.vue";
-import { usePlayer } from "@/utils/player";
+import { usePlayer } from "@/core/playback/player";
 import type { CoverType, RankingInfo } from "@/types/main.hemusic";
 import { getRanking } from "@/api/playlist";
 import { useI18n } from "vue-i18n";

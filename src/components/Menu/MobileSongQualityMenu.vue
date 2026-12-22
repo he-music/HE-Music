@@ -38,7 +38,7 @@ const { getQualityMenuOptions } = useSongMenu();
 import { useStatusStore } from "@/stores";
 import { useI18n } from "vue-i18n";
 import { useOverlayBack } from "@/composables/useOverlayBack";
-import { usePlayer } from "@/utils/player";
+import { usePlayer } from "@/core/playback/player";
 
 const { t } = useI18n();
 const statusStore = useStatusStore();

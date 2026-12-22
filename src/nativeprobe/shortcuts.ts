@@ -1,7 +1,7 @@
 import { nextTick } from "vue";
 import { useShortcutStore } from "@/stores/shortcut";
 import { shortcutSession } from "@/platform/shortcutSession";
-import { usePlayer } from "@/utils/player";
+import { usePlayer } from "@/core/playback/player";
 
 /** Isolated-origin fixture: never reads the normal application's shortcut settings. */
 export async function prepareShortcutProbe() {

@@ -4,9 +4,9 @@ import * as Vue from "vue";
 import { compileScript, parse } from "vue/compiler-sfc";
 import ts from "typescript";
 import { createMygoDownloadResolver } from "../../utils/localDownloadResolver";
-import { defaultGrantIndex } from "@/platform/localDownloadOptions";
+import { defaultGrantIndex } from "@/platform/download/localDownloadOptions";
 import { audioOutputFormat } from "@/platform/audioSource";
-import { DownloadPreparationError } from "@/platform/localDownloadDiagnostics";
+import { DownloadPreparationError } from "@/platform/download/localDownloadDiagnostics";
 const settings = Vue.reactive({ downloadPath: "Music one" });
 const openSettings = vi.fn();
 const success = vi.fn();
@@ -17,8 +17,8 @@ import {
   validDownloadFilename,
   localDownloadSource,
   type LocalDownloadAccess,
-} from "../../platform/localDownloadSession";
-import { validLocalDownloadFormat } from "../../platform/localDownloadPersistence";
+} from "@/platform/download/localDownloadSession";
+import { validLocalDownloadFormat } from "@/platform/download/localDownloadPersistence";
 import type { DownloadState, DirectoryGrant } from "@/platform/mygo.bindings";
 import type { SongInfo } from "@/types/main.hemusic";
 type Element = {
@@ -67,9 +67,9 @@ function mount(props: object) {
   const modules: Record<string, unknown> = {
     "@/utils/modal": { openSetting: openSettings },
     "@/utils/helper": { formatFileSize: (bytes: number) => `${bytes} B` },
-    "@/platform/localDownloadPersistence": { validLocalDownloadFormat },
+    "@/platform/download/localDownloadPersistence": { validLocalDownloadFormat },
     "@/platform/audioSource": { audioOutputFormat },
-    "@/platform/localDownloadDiagnostics": { DownloadPreparationError },
+    "@/platform/download/localDownloadDiagnostics": { DownloadPreparationError },
     vue: Vue,
     "vue-i18n": {
       useI18n: () => ({
@@ -77,12 +77,12 @@ function mount(props: object) {
           data?.version ? `${key}:${data.version}` : data?.status ? `${key}:${data.status}` : key,
       }),
     },
-    "@/platform/localDownloadSession": {
+    "@/platform/download/localDownloadSession": {
       LocalDownloadSession,
       validDownloadFilename,
       localDownloadSource,
     },
-    "@/platform/localDownloadOptions": {
+    "@/platform/download/localDownloadOptions": {
       createLocalDownloadPlan: (song: SongInfo) => ({
         filenameStem: song.name,
         options: {

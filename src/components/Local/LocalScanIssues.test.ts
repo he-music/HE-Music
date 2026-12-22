@@ -15,7 +15,7 @@ it("shows expandable scan details with the current directory, file and reason wi
   const host = mountProductionSfc(
     new URL("./LocalScanIssues.vue", import.meta.url),
     {
-      "@/platform/localFilesSession": { localFilesSession: session },
+      "@/platform/library/localFilesSession": { localFilesSession: session },
       "vue-i18n": { useI18n: () => ({ t: (key: string) => key }) },
     },
     [],

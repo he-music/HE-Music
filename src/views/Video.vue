@@ -225,7 +225,7 @@
 import { useDataStore, usePlatformStore, useStatusStore } from "@/stores";
 import { getMVUrlStr, mvFeeds, videoDetail } from "@/api/video";
 import { useComments } from "@/composables/useComments";
-import { usePlayer } from "@/utils/player";
+import { usePlayer } from "@/core/playback/player";
 import type { MVInfo } from "@/types/main.hemusic";
 import { FeatureSupportFlag } from "@/api/platform";
 import { useI18n } from "vue-i18n";

@@ -60,7 +60,7 @@ import { useThemeVars } from "naive-ui";
 import { computed, onBeforeUnmount, ref, useId, watch, watchEffect } from "vue";
 import { useI18n } from "vue-i18n";
 import { useStatusStore } from "@/stores/status";
-import { usePlayer } from "@/utils/player";
+import { usePlayer } from "@/core/playback/player";
 import { msToTime } from "@/utils/time";
 import SongMapLandscape from "./SongMapLandscape.vue";
 import SongMapPosition from "./SongMapPosition.vue";

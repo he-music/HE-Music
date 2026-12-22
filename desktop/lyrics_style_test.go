@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// 与 src/platform/desktopLyricStyle.test.ts 保持相同的 golden 输入与预期。
+// 与 src/platform/desktopLyrics/desktopLyricStyle.test.ts 保持相同的 golden 输入与预期。
 var lyricsStyleValidColors = []string{
 	"#abc", "#ABCD", "#fe7971", "#AABBCCDD", "rgb(0,255,1)",
 	"RGB( 255 , 0 , 001 )", "rgba(0, 0, 0, 0.5)", "RGBA(255,0,10,.5)",

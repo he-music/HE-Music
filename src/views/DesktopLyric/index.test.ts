@@ -6,8 +6,8 @@ import { useDebounceFn, useThrottleFn } from "@vueuse/core";
 import ts from "typescript";
 import { calculateLyricIndex } from "@/utils/calc";
 import defaultConfig from "@/assets/data/lyricConfig";
-import * as desktopLyricStyle from "@/platform/desktopLyricStyle";
-import * as desktopLyricOptions from "@/platform/desktopLyricOptions";
+import * as desktopLyricStyle from "@/platform/desktopLyrics/desktopLyricStyle";
+import * as desktopLyricOptions from "@/platform/desktopLyrics/desktopLyricOptions";
 import type { LyricConfig, LyricData, RenderLine } from "@/types/desktop-lyric";
 import type {
   LyricsAttachment,
@@ -16,7 +16,7 @@ import type {
   LyricsSnapshot,
   LyricsWindowState,
   PlatformDesktopLyrics,
-} from "@/platform/desktopLyrics";
+} from "@/platform/desktopLyrics/desktopLyrics";
 import { createDesktopLyricsConsumer } from "./desktopLyricsConsumer";
 
 function deferred<T>() {
@@ -293,8 +293,8 @@ function mountView(kind: "mygo" | "web", fixture = providerFixture()) {
     vue: { ...Vue, TransitionGroup: passthrough },
     "@/utils/calc": { calculateLyricIndex },
     "@/assets/data/lyricConfig": { default: defaultConfig },
-    "@/platform/desktopLyricStyle": desktopLyricStyle,
-    "@/platform/desktopLyricOptions": desktopLyricOptions,
+    "@/platform/desktopLyrics/desktopLyricStyle": desktopLyricStyle,
+    "@/platform/desktopLyrics/desktopLyricOptions": desktopLyricOptions,
     "@/platform": {
       platform: { kind, desktopLyrics: kind === "mygo" ? fixture.provider : undefined },
     },

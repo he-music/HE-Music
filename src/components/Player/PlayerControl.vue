@@ -117,7 +117,7 @@ import PlayerTime from "./PlayerComponents/PlayerTime.vue";
 import FullPlayerProgress from "./PlayerComponents/FullPlayerProgress.vue";
 import { openDownloadSong, openPlaylistAdd } from "@/utils/modal";
 import { toLikeSong } from "@/utils/auth";
-import { usePlayer } from "@/utils/player";
+import { usePlayer } from "@/core/playback/player";
 import { FeatureSupportFlag } from "@/api/platform";
 
 const player = usePlayer();

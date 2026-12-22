@@ -20,7 +20,7 @@
   "scripts": {
     "format": "prettier --write .",
     "test": "vitest run",
-    "test:core": "vitest run src/bootstrap src/core/audio-player src/utils/player src/utils/playbackRecovery src/utils/audioManager src/utils/songManager src/platform/downloadedPlayback src/platform/librarySync src/platform/localFilesSession src/stores/localPlaylists src/utils/lyricManager src/platform/localMetadata src/platform/localDownloadSession src/platform/applicationQuit src/composables/shellUpdates src/components/UI/VirtualScroll",
+    "test:core": "vitest run src/bootstrap src/core/audio-player src/core/playback/player src/core/playback/playbackRecovery src/core/playback/audioManager src/core/playback/songManager src/platform/download/downloadedPlayback src/platform/library/librarySync src/platform/library/localFilesSession src/stores/localPlaylists src/core/playback/lyricManager src/platform/metadata/localMetadata src/platform/download/localDownloadSession src/platform/applicationQuit src/composables/desktop/shellUpdates src/components/UI/VirtualScroll",
     "check:runtime": "node scripts/check-runtime.mjs",
     "check:ci": "go mod verify && pnpm check:runtime && pnpm lint:check && pnpm typecheck && pnpm test && pnpm test:desktop:build && pnpm test:desktop:release && pnpm test:desktop:mpv && pnpm lint:go && go test ./... && pnpm build:web",
     "lint": "pnpm exec eslint . --fix",

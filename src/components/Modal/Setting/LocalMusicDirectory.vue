@@ -65,8 +65,8 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { isMygo } from "@/utils/env";
-import { createLocalDirectorySession } from "@/platform/localDirectorySession";
-import { createLibraryDirectoryRecovery } from "@/platform/libraryDirectoryRecovery";
+import { createLocalDirectorySession } from "@/platform/library/localDirectorySession";
+import { createLibraryDirectoryRecovery } from "@/platform/library/libraryDirectoryRecovery";
 import { filesSession } from "@/platform/filesSession";
 import { useSettingStore } from "@/stores";
 import SvgIcon from "@/components/Global/SvgIcon.vue";

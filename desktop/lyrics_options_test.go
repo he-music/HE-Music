@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// 与 src/platform/desktopLyricOptions.test.ts 使用相同 golden，在完整默认值上替换字段。
+// 与 src/platform/desktopLyrics/desktopLyricOptions.test.ts 使用相同 golden，在完整默认值上替换字段。
 var lyricsOptionsValidNames = []string{
 	"system-ui", "Arial", "Noto Sans SC", "思源黑体", "字体_Font-2.0", "Ａ１２", "Ⅳ²",
 	strings.Repeat("A", 256), strings.Repeat("中", 85) + "A", strings.Repeat("𠮷", 64),

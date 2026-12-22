@@ -6,12 +6,12 @@ import { SettingConfig } from "@/types/settings";
 import type { SelectOption } from "naive-ui";
 import { uniqBy } from "lodash-es";
 
-import { readOutputDevices } from "@/utils/audioOutputDevices";
+import { readOutputDevices } from "@/core/audio-player/audioOutputDevices";
 import { computed, getCurrentScope, onScopeDispose, ref } from "vue";
-import { usePlayer } from "@/utils/player";
+import { usePlayer } from "@/core/playback/player";
 import { t } from "@/i18n";
 import { PLAYBACK_ENGINE_ID, type PlaybackEngineId } from "@/core/audio-player/IPlaybackEngine";
-import { defaultOutputDevices } from "@/utils/playbackSettings";
+import { defaultOutputDevices } from "@/core/playback/playbackSettings";
 
 export const usePlaySettings = (): SettingConfig => {
   const settingStore = useSettingStore();

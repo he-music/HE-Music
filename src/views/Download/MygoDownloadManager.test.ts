@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import * as Vue from "vue";
-import type { LocalDownloadTask } from "@/platform/localDownloadSession";
+import type { LocalDownloadTask } from "@/platform/download/localDownloadSession";
 import type { FilesSession } from "@/platform/filesSession";
 import type { ScanEntry } from "@/platform/mygo.bindings";
 import { useMygoDownloadTasks, type MygoDownloadTasksOwner } from "@/composables/mygoDownloadTasks";
@@ -140,14 +140,16 @@ function setup(
       },
       "@/composables/mygoDownloadTasks": { useMygoDownloadTasks },
       "@/composables/mygoDownloadedSongs": { useMygoDownloadedSongs },
-      "@/platform/localFilesSession": {
+      "@/platform/library/localFilesSession": {
         localFilesSession: local,
         nativeLocalEntry: (id: string) =>
           entries.value.find((item) => id === `mygo-local:${item.ref.fileId}`),
       },
       "@/platform/localFileActions": { LocalFileActions },
       "@/stores/music": { useMusicStore: () => music },
-      "@/utils/player": { usePlayer: () => ({ updatePlayList: play, addNextSong: playOne }) },
+      "@/core/playback/player": {
+        usePlayer: () => ({ updatePlayList: play, addNextSong: playOne }),
+      },
       "vue-router": { useRoute: () => route, useRouter: () => ({ push: navigate }) },
       "vue-i18n": { useI18n: () => ({ t: (key: string) => key }) },
       "@/utils/env": { isWin: os === "win32" },

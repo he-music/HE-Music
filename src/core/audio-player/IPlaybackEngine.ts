@@ -1,4 +1,4 @@
-import type { AudioSourceInfo } from "@/utils/audioCapability";
+import type { AudioSourceInfo } from "@/core/audio-player/audioCapability";
 import type { EqualizerCalibration } from "./equalizerCalibration";
 import type { PlaybackAudioInfo } from "./playbackAudioInfo";
 

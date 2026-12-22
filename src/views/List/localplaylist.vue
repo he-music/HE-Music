@@ -171,13 +171,13 @@ import { useSongSearch } from "@/composables/useSongSearch";
 import { useLibrarySync } from "@/composables/useLibrarySync";
 import { useLocalPlaylistStore } from "@/stores/localPlaylists";
 import { useStatusStore } from "@/stores/status";
-import { localFilesSession } from "@/platform/localFilesSession";
-import { createLibrarySongRows } from "@/platform/librarySongRows";
+import { localFilesSession } from "@/platform/library/localFilesSession";
+import { createLibrarySongRows } from "@/platform/library/librarySongRows";
 import { gatewayProxyUrl } from "@/platform/gateway";
 import { renderIcon } from "@/utils/helper";
 import { openBatchList, openDescModal, openUpdateLocalPlaylist } from "@/utils/modal";
 import { formatTimestamp } from "@/utils/time";
-import { usePlayer } from "@/utils/player";
+import { usePlayer } from "@/core/playback/player";
 import type { SongInfo } from "@/types/main.hemusic";
 
 const { t } = useI18n();

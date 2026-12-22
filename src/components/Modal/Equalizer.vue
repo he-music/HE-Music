@@ -159,10 +159,10 @@ import {
 } from "@/core/audio-player/equalizer";
 import { equalizerPresets } from "@/core/audio-player/equalizerPresets";
 import { platform } from "@/platform";
-import audioManager, { audioProcessingAvailable } from "@/utils/audioManager";
+import audioManager, { audioProcessingAvailable } from "@/core/playback/audioManager";
 import { useStatusStore } from "@/stores";
 import type { EqualizerMode } from "@/stores/status";
-import { usePlayer } from "@/utils/player";
+import { usePlayer } from "@/core/playback/player";
 import { useI18n } from "vue-i18n";
 import { computed, onBeforeUnmount, ref, watchPostEffect } from "vue";
 

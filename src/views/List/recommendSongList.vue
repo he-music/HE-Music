@@ -171,7 +171,7 @@ import SvgIcon from "@/components/Global/SvgIcon.vue";
 import type { RecommendSongListInfo } from "@/types/page";
 import { useSongSearch } from "@/composables/useSongSearch";
 import { openBatchList } from "@/utils/modal";
-import { usePlayer } from "@/utils/player";
+import { usePlayer } from "@/core/playback/player";
 import { useI18n } from "vue-i18n";
 
 const route = useRoute();

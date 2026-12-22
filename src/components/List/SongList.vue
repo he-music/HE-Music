@@ -194,7 +194,7 @@ import SongListMenu from "@/components/Menu/SongListMenu.vue";
 import MobileSongMenu from "@/components/Menu/MobileSongMenu.vue";
 import VirtualScroll from "@/components/UI/VirtualScroll.vue";
 import type { SongInfo } from "@/types/main.hemusic";
-import { usePlayer } from "@/utils/player";
+import { usePlayer } from "@/core/playback/player";
 import { useI18n } from "vue-i18n";
 import { songEqual } from "@/utils/song";
 import { sortChapterItems } from "@/utils/chapterSort";

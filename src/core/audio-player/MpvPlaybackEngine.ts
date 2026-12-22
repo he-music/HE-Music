@@ -2,7 +2,7 @@ import type { PlatformMpvPlayback, MpvSnapshot, MpvEvent } from "@/platform/mpvP
 import type { AutoEqFilter } from "./autoEq";
 import type { EqualizerCalibration } from "./equalizerCalibration";
 import { clampEqualizerPreamp, graphicEqualizerFilters } from "./equalizer";
-import { trackReplayGainDb } from "@/utils/replayGain";
+import { trackReplayGainDb } from "@/core/audio-player/replayGain";
 import { MpvPlaybackClock } from "./MpvPlaybackClock";
 import {
   PLAYBACK_ENGINE_ID,

@@ -1,7 +1,7 @@
 import { computed, type Ref } from "vue";
 import type { FilesSession } from "@/platform/filesSession";
-import type { LocalDownloadTask } from "@/platform/localDownloadSession";
-import { createLibrarySongRows } from "@/platform/librarySongRows";
+import type { LocalDownloadTask } from "@/platform/download/localDownloadSession";
+import { createLibrarySongRows } from "@/platform/library/librarySongRows";
 
 export type MygoDownloadedSongsOwner = Pick<
   FilesSession,

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { shallowRef } from "vue";
-import { createLibrarySongRows } from "@/platform/librarySongRows";
+import { createLibrarySongRows } from "@/platform/library/librarySongRows";
 import type { ScanEntry } from "@/platform/mygo.bindings";
 import { groupLibraryFolders } from "./libraryFolders";
 

@@ -22,7 +22,7 @@
 <script setup lang="ts">
 import { artistAllSongs } from "@/api/artist";
 import { debounce } from "lodash-es";
-import { usePlayer } from "@/utils/player";
+import { usePlayer } from "@/core/playback/player";
 import SongList from "@/components/List/SongList.vue";
 import AsyncContent from "@/components/Page/AsyncContent.vue";
 import { usePagedRequest } from "@/composables/usePagedRequest";

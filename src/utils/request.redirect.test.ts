@@ -6,8 +6,7 @@ vi.mock("@/stores", () => ({
   useDataStore: () => ({ token: "", refreshToken: "", userLoginStatus: false }),
   useSettingStore: () => ({ language: "zh-CN", proxyProtocol: "off" }),
 }));
-vi.mock("@/utils/modal", () => ({ openCaptcha: vi.fn(), openUserLogin: vi.fn() }));
-vi.mock("@/api/auth", () => ({ refreshTokenApi: vi.fn() }));
+vi.mock("@/utils/authModals", () => ({ openCaptcha: vi.fn(), openUserLogin: vi.fn() }));
 vi.mock("@/utils/device", () => ({ getDeviceInfo: vi.fn() }));
 vi.mock("@/i18n", () => ({ t: (key: string) => key }));
 

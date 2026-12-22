@@ -40,7 +40,7 @@
 <script setup lang="ts">
 import { useStatusStore } from "@/stores";
 import { msToTime } from "@/utils/time";
-import { usePlayer } from "@/utils/player";
+import { usePlayer } from "@/core/playback/player";
 import { useEventListener } from "@vueuse/core";
 
 type DragDirection = -1 | 0 | 1;

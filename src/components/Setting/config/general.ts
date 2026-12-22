@@ -51,7 +51,7 @@ export const useGeneralSettings = (actions: GeneralSettingsActions): SettingConf
       onPositiveClick: async () => {
         try {
           if (typeof indexedDB !== "undefined") {
-            const { default: lyricManager } = await import("@/utils/lyricManager");
+            const { default: lyricManager } = await import("@/core/playback/lyricManager");
             await lyricManager.clearManualLyrics();
           }
         } catch {

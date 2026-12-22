@@ -41,7 +41,7 @@ async function fixture() {
     new URL("./PlayerSpectrum.vue", import.meta.url),
     {
       "@/stores/status": { useStatusStore: () => status },
-      "@/utils/player": { usePlayer: () => ({ getSpectrumData: sample }) },
+      "@/core/playback/player": { usePlayer: () => ({ getSpectrumData: sample }) },
       "@vueuse/core": {
         useDocumentVisibility: () => visibility,
         useElementSize: () => ({ width }),

@@ -103,22 +103,7 @@ export const exchangeQrLoginResult = (data: ExchangeQrLoginResultParams) => {
   }) as Promise<ExchangeQrLoginResultResponse>;
 };
 
-// ==================== Token 刷新 ====================
-
-export interface RefreshTokenResponse {
-  access_token: string;
-  refresh_token: string;
-  expires_at: number;
-}
-
-/** 刷新 Token，可选携带设备信息更新版本 */
-export const refreshTokenApi = (refresh_token: string, device_info?: DeviceInfo) => {
-  return requestHemusic({
-    url: "/v1/auth/token/refresh",
-    method: "post",
-    data: { refresh_token, device_info },
-  }) as Promise<RefreshTokenResponse>;
-};
+export { refreshTokenApi, type RefreshTokenResponse } from "@/utils/request";
 
 /** 登出当前设备 */
 export const logoutApi = () => {

@@ -92,12 +92,8 @@
 <script setup lang="ts">
 import { gatewayProxyUrl } from "@/platform/gateway";
 import { useDataStore } from "@/stores";
-import {
-  openUpdateUserInfo,
-  openUpdateUserPassword,
-  openUserLogin,
-  openDeviceManager,
-} from "@/utils/modal";
+import { openUserLogin } from "@/utils/authModals";
+import { openUpdateUserInfo, openUpdateUserPassword, openDeviceManager } from "@/utils/modal";
 import { toLogout, isLogin, updateUserData } from "@/utils/auth";
 import { useMobile } from "@/composables/useMobile";
 import { useI18n } from "vue-i18n";

@@ -1,6 +1,6 @@
 import { MessageApi, DialogApi, NotificationApi, LoadingBarApi, ModalApi } from "naive-ui";
 
-type Player = typeof import("@/utils/player").default;
+type Player = typeof import("@/core/playback/player").default;
 declare global {
   interface Navigator {
     userAgentData?: {

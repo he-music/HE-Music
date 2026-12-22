@@ -22,7 +22,7 @@ import {
 } from "./mygo.bindings";
 import { externalHttpURL, type PlatformAdapter } from "./types";
 import { playbackShortcutActions } from "./shortcuts";
-import { desktopLyricsSession } from "./desktopLyricsSession";
+import { desktopLyricsSession } from "./desktopLyrics/desktopLyricsSession";
 import { filesSession } from "./filesSession";
 import { createSystemFontsProvider } from "./systemFonts";
 import { createNetworkProxyProvider } from "./networkProxy";

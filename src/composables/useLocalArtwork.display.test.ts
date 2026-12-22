@@ -17,7 +17,7 @@ vi.mock("@/platform/filesSession", () => ({
     },
   },
 }));
-vi.mock("@/platform/localFilesSession", () => ({
+vi.mock("@/platform/library/localFilesSession", () => ({
   nativeLocalEntry: (id: string) => state.entries.find((entry) => entry.ref.fileId === id),
 }));
 afterEach(() => vi.unstubAllGlobals());

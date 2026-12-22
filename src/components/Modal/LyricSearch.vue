@@ -89,9 +89,9 @@ import type { LyricInfo, SongInfo } from "@/types/main.hemusic";
 import type { SongLyric } from "@/types/lyric";
 import { secondsToTime } from "@/utils/time";
 import { hasLyricText, parseSongLyric } from "@/utils/lyric";
-import lyricManager from "@/utils/lyricManager";
+import lyricManager from "@/core/playback/lyricManager";
 import { manualLyricKey, manualLyricKeys } from "@/utils/manualLyricRecord";
-import { usePlayer } from "@/utils/player";
+import { usePlayer } from "@/core/playback/player";
 import LyricTimingPreview from "./LyricTimingPreview.vue";
 
 const { target, onClose } = defineProps<{ target: SongInfo; onClose: () => void }>();
