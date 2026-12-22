@@ -46,16 +46,7 @@
       </Transition>
       <!-- 视频播放器 -->
       <div ref="gestureSurface" class="player" :class="{ 'gesture-active': gesturesEnabled }">
-        <div ref="playerHost" />
-        <n-select
-          v-if="hlsQualities.length"
-          v-model:value="hlsQuality"
-          class="hls-quality"
-          size="small"
-          :aria-label="t('common.quality')"
-          :options="hlsQualityOptions"
-          @update:value="playback?.setHlsQuality($event)"
-        />
+        <div ref="playerHost" class="player-host" />
         <div v-if="videoLoading || videoFailed" class="player-state">
           <n-spin v-if="videoLoading" />
           <template v-else>
@@ -235,21 +226,18 @@ import { useDataStore, usePlatformStore, useStatusStore } from "@/stores";
 import { getMVUrlStr, mvFeeds, videoDetail } from "@/api/video";
 import { useComments } from "@/composables/useComments";
 import { usePlayer } from "@/utils/player";
-// Plyr
-import type Plyr from "plyr";
-import "plyr/dist/plyr.css";
 import type { MVInfo } from "@/types/main.hemusic";
 import { FeatureSupportFlag } from "@/api/platform";
 import { useI18n } from "vue-i18n";
 import { useVideoFeed } from "@/composables/useVideoFeed";
-import { createVideoPlayback } from "@/utils/videoPlayback";
+import { createVideoPlayback, type VideoSource } from "@/utils/videoPlayback";
 import { createVideoDetailCache } from "@/utils/videoDetailCache";
 import { useVideoGestures } from "@/composables/useVideoGestures";
 import VideoComments from "@/components/Video/VideoComments.vue";
 import { useMediaQuery } from "@vueuse/core";
 import { useOverlayBack } from "@/composables/useOverlayBack";
 
-const { t, n } = useI18n();
+const { t, n, locale } = useI18n();
 
 const player = usePlayer();
 const router = useRouter();
@@ -285,62 +273,11 @@ const selectFeedItem = (item: MVInfo) => {
   router.push({ name: "video", query: { id: item.id, platform: item.platform } });
 };
 
-// 播放器配置
-const playerOptions: Plyr.Options = {
-  fullscreen: {
-    enabled: true,
-    fallback: true,
-    iosNative: true,
-  },
-  controls: [
-    "play-large",
-    "play",
-    "progress",
-    "current-time",
-    "mute",
-    "volume",
-    "captions",
-    "settings",
-    "airplay",
-    "pip",
-    "fullscreen",
-  ],
-  settings: ["captions", "quality", "speed"],
-  ratio: "16:9",
-  invertTime: false,
-  autoplay: true,
-  quality: {
-    default: 1080,
-    options: [4320, 2880, 2160, 1440, 1080, 720, 576, 480, 360, 240],
-  },
-  i18n: {
-    play: t("common.play"),
-    pause: t("common.pause"),
-    speed: t("common.speed"),
-    settings: t("common.setting"),
-    normal: t("common.normal"),
-    quality: t("common.quality"),
-    pip: t("common.pip"),
-    enterFullscreen: t("common.enter_fullscreen"),
-    exitFullscreen: t("common.exit_fullscreen"),
-    mute: t("common.mute"),
-    unmute: t("common.unmute"),
-  },
-  tooltips: {
-    controls: true,
-  },
-};
-
 let playback: ReturnType<typeof createVideoPlayback> | undefined;
 let videoRequest = 0;
 const videoLoading = ref(false);
 const videoFailed = ref(false);
-const hlsQualities = ref<number[]>([]);
-const hlsQuality = ref(-1);
-const hlsQualityOptions = computed(() => [
-  { label: t("common.auto"), value: -1 },
-  ...hlsQualities.value.map((quality) => ({ label: `${quality}p`, value: quality })),
-]);
+watch(locale, (language) => playback?.setLocale(language));
 
 const detailCache = createVideoDetailCache(videoDetail);
 const immersive = ref(false);
@@ -425,7 +362,13 @@ const changeVideo = async (direction: -1 | 1) => {
   }
 };
 const onVideoKeydown = (event: KeyboardEvent) => {
-  if (!immersive.value || commentsOpen.value || document.fullscreenElement) return;
+  if (
+    event.defaultPrevented ||
+    !immersive.value ||
+    commentsOpen.value ||
+    document.fullscreenElement
+  )
+    return;
   if (event.key === "Tab") {
     const targets = Array.from(
       videoRoot.value?.querySelectorAll<HTMLElement>(
@@ -453,8 +396,15 @@ const onVideoKeydown = (event: KeyboardEvent) => {
     return;
   }
   if (
-    event.target instanceof Element &&
-    event.target.closest("input,button,select,textarea,[contenteditable],.plyr__controls")
+    event
+      .composedPath()
+      .some(
+        (target) =>
+          target instanceof Element &&
+          target.matches(
+            "input,button,select,textarea,[contenteditable],[role=slider],[role^=menuitem]",
+          ),
+      )
   )
     return;
   if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -483,7 +433,7 @@ const getVideoData = async (id: string, platform: string) => {
     const result = await detailCache.get(id, platform);
     if (request !== videoRequest) return;
     videoData.value = { ...result, id, platform };
-    const sources = (result.links || []).map((item) => ({
+    const sources = (result.links || []).map<VideoSource>((item) => ({
       src: item.url || getMVUrlStr(platform, id, item.quality, item.format, true, dataStore.token),
       type: item.format === "hls" ? "application/x-mpegURL" : "video/mp4",
       size: item.quality,
@@ -491,15 +441,11 @@ const getVideoData = async (id: string, platform: string) => {
     if (!sources.length) throw new Error("No video sources");
     playback ??= createVideoPlayback(
       playerHost.value,
-      playerOptions,
+      { autoplay: true, locale: locale.value },
       () => player.pause(),
       () => {
         videoFailed.value = true;
         detailCache.clear();
-      },
-      (qualities) => {
-        hlsQualities.value = qualities;
-        hlsQuality.value = -1;
       },
     );
     await playback.setSource(sources, result.name, result.cover);
@@ -551,9 +497,7 @@ onMounted(() => {
   min-width: 0;
   width: 100%;
   container-type: inline-size;
-  --plyr-color-main: var(--primary-hex);
-  --plyr-video-control-color-hover: var(--background-hex);
-  --plyr-control-radius: 8px;
+  --media-accent-color: var(--primary-hex);
   .info {
     display: flex;
     flex-direction: column;
@@ -635,34 +579,19 @@ onMounted(() => {
     .player {
       height: 100%;
       min-height: 0;
+      max-width: none;
       background: #000;
-      :deep(.plyr) {
-        max-height: none;
+      .player-host {
         height: 100%;
-      }
-      :deep(.plyr__video-wrapper) {
-        height: 100%;
-        aspect-ratio: auto !important;
-      }
-      :deep(video) {
-        height: 100%;
-        object-fit: contain;
-      }
-      > div:first-child {
-        height: 100%;
+        min-height: 0;
+        aspect-ratio: auto;
       }
       &.gesture-active {
         touch-action: pan-x;
       }
-      :deep(.plyr__video-wrapper) {
+      :deep(:is(video, hlsjs-video)) {
         transform: translateY(var(--swipe-y, 0px));
       }
-    }
-    .hls-quality {
-      position: absolute;
-      right: 12px;
-      top: 12px;
-      z-index: 2;
     }
     @media (max-width: 760px) {
       padding-left: 8px;
@@ -672,7 +601,7 @@ onMounted(() => {
       }
     }
     @media (prefers-reduced-motion: reduce) {
-      .player :deep(.plyr__video-wrapper) {
+      .player :deep(:is(video, hlsjs-video)) {
         transform: none;
       }
     }
@@ -709,10 +638,6 @@ onMounted(() => {
       min-width: 0;
     }
   }
-  .hls-quality {
-    width: 100px;
-    margin: 8px 0 0 auto;
-  }
   .player-state {
     position: absolute;
     inset: 0;
@@ -727,39 +652,28 @@ onMounted(() => {
     min-width: 0;
     position: relative;
     width: 100%;
+    max-width: calc(580px * 16 / 9);
+    justify-self: center;
     border-radius: 12px;
     overflow: hidden;
     min-height: 200px;
-    :deep(video) {
+    .player-host {
+      width: 100%;
+      min-height: 200px;
+      aspect-ratio: 16 / 9;
+      background: var(--video-player-background, #000);
+    }
+    :deep(:is(media-i18n, video-player, video-neutral-skin, video, hlsjs-video)) {
       display: block;
       width: 100%;
-    }
-    :deep(.plyr) {
       height: 100%;
-      width: 100%;
-      max-height: 520px;
-      border-radius: 12px;
-      .plyr__control {
-        &.plyr__control--overlaid {
-          opacity: 1;
-          background-color: rgba(var(--primary), 0.26);
-          backdrop-filter: blur(10px);
-        }
-        &:hover {
-          background-color: rgba(var(--primary), 0.56);
-        }
-      }
     }
-    // &.hidden {
-    //   :deep(.plyr) {
-    //     position: fixed;
-    //     right: 40px;
-    //     bottom: 40px;
-    //     width: 400px;
-    //     height: auto;
-    //     z-index: 999;
-    //   }
-    // }
+    :deep(:is(video, hlsjs-video)) {
+      background: var(--video-player-background, #000);
+    }
+    :deep(video) {
+      object-fit: contain;
+    }
   }
   .feed-panel {
     grid-area: feed;

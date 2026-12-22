@@ -87,6 +87,7 @@ func openMainWindow(appearance WindowAppearance, gatewayOrigin string) {
 	options.StateKey = "main"
 	options.Hidden = true
 	options.BackgroundColor = "light-dark(#ffffff, #161616)"
+	options.Page.PictureInPicture = true
 	if gatewayOrigin != "" {
 		options.Page.PreloadScript = desktopGatewayPreloadScript(gatewayOrigin)
 	}
