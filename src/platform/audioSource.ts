@@ -13,6 +13,7 @@ export function audioOutputFormat(platform: string, format: string): string {
   const normalized = format.toLowerCase();
   if (platform === "kuwo" && normalized === "mflac") return "flac";
   if (platform === "kuwo" && normalized === "mmp4") return "mp4";
+  if (platform === "kuwo" && normalized === "aac") return "m4a";
   if (platform === "soda" && ["aac", "flac"].includes(normalized)) return "m4a";
   return normalized;
 }
