@@ -231,20 +231,9 @@ func TestMpvBundledAutoMix(t *testing.T) {
 		}
 		t.Fatalf("等待 %s 超时", label)
 	}
-	incomingSpectrum := make(chan float64, 1)
 	for i, s := range []*mpvSession{&p.session, &p.alternate.session} {
 		s.mu.Lock()
 		err := s.initializeLocked(ctx, api, ao)
-		if i == 1 {
-			s.emit = func(event MpvEvent) {
-				if len(event.Spectrum) > 0 && slices.Max(event.Spectrum) > 0 {
-					select {
-					case incomingSpectrum <- s.mixAttenuation:
-					default:
-					}
-				}
-			}
-		}
 		lifecycle := s.snapshot.Lifecycle
 		s.mu.Unlock()
 		requireTestNoError(t, err)
@@ -276,20 +265,10 @@ func TestMpvBundledAutoMix(t *testing.T) {
 		requireTestNoError(t, p.Play(ctx, ref.Lifecycle, ref.Session))
 	}
 	wait("两个输出同时播放", func() bool { return read(0).Position > 0.1 && read(1).Position > 0.1 })
+	incomingSpectrum := captureMpvMixSpectrumAttenuation(&p.alternate.session)
 	requireTestNoError(t, p.StartMixFade(ctx, refs[0], refs[1], 9, true))
 	requireTestNoError(t, p.SetSpectrumDemand(ctx, refs[1].Lifecycle, true))
-	var firstAttenuation float64
-	wait("接续曲首帧频谱", func() bool {
-		select {
-		case firstAttenuation = <-incomingSpectrum:
-			return true
-		default:
-			return false
-		}
-	})
-	if firstAttenuation < 0.5 {
-		t.Fatalf("接续曲首帧频谱来得太晚：淡入增益已达 %.3f", 1-firstAttenuation)
-	}
+	requireMpvEarlyMixSpectrum(t, incomingSpectrum)
 	hasBassSwap := func() bool {
 		s := p.deckSession(refs[0].Lifecycle)
 		s.mu.Lock()
@@ -308,6 +287,33 @@ func TestMpvBundledAutoMix(t *testing.T) {
 		t.Fatalf("接续曲目时钟或音量错误: %+v", read(1))
 	}
 	t.Logf("%s 输出完成 9 秒淡化，接续曲进度 %.2fs", ao, read(1).Position)
+}
+
+func captureMpvMixSpectrumAttenuation(s *mpvSession) <-chan float64 {
+	frames := make(chan float64, 1)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.emit = func(event MpvEvent) {
+		if len(event.Spectrum) > 0 && slices.Max(event.Spectrum) > 0 {
+			select {
+			case frames <- s.mixAttenuation:
+			default:
+			}
+		}
+	}
+	return frames
+}
+
+func requireMpvEarlyMixSpectrum(t *testing.T, frames <-chan float64) {
+	t.Helper()
+	select {
+	case attenuation := <-frames:
+		if attenuation < 0.5 {
+			t.Fatalf("接续曲首帧频谱来得太晚：淡入增益已达 %.3f", 1-attenuation)
+		}
+	case <-time.After(12 * time.Second):
+		t.Fatal("等待接续曲首帧频谱超时")
+	}
 }
 
 func TestMpvBundledProductionGatewayContainers(t *testing.T) {
