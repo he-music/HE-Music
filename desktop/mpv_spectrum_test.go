@@ -12,8 +12,8 @@ func TestMpvSpectrumReturnsNormalizedBands(t *testing.T) {
 		samples[i] = float32(math.Sin(2 * math.Pi * float64(i) / 16))
 	}
 	bands := mpvSpectrum(samples, 1, mpvSpectrumBands)
-	if len(bands) != mpvSpectrumBands {
-		t.Fatalf("bands = %d, want %d", len(bands), mpvSpectrumBands)
+	if len(bands) != 256 {
+		t.Fatalf("bands = %d, want 256 to match Web Audio frequencyBinCount", len(bands))
 	}
 	peak := 0.0
 	for _, value := range bands {

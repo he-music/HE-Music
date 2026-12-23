@@ -11,7 +11,7 @@ const (
 	mpvFormatNode    = 6
 	mpvFormatMap     = 8
 	mpvFormatByteArr = 9
-	mpvSpectrumBands = 32
+	mpvSpectrumBands = 256
 )
 
 type mpvByteArray struct {

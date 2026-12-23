@@ -13,7 +13,6 @@ import { computed, onBeforeUnmount, useTemplateRef, watch } from "vue";
 const props = withDefaults(
   defineProps<{
     show: boolean;
-    nativeBands?: boolean;
     height?: number;
     radius?: number;
     color?: string;
@@ -50,8 +49,8 @@ const drawSpectrum = () => {
   const data = player.getSpectrumData(spectrumBuffer);
   if (data.length) spectrumBuffer = data;
   ctx.clearRect(0, 0, width, height);
-  const firstBin = props.nativeBands ? 0 : 10;
-  const barCount = props.nativeBands ? data.length : Math.ceil((data.length - firstBin) / 2.5);
+  const firstBin = 10;
+  const barCount = Math.ceil((data.length - firstBin) / 2.5);
   if (barCount <= 0) return;
 
   const step = width / barCount / 2;

@@ -98,7 +98,6 @@
           <!-- 音乐频谱 -->
           <PlayerSpectrum
             v-if="settingStore.showSpectrums && playbackCapabilities.supportsSpectrum"
-            :native-bands="activePlaybackEngine === PLAYBACK_ENGINE_ID.MPV"
             :color="statusStore.mainColor ? `rgb(${statusStore.mainColor})` : 'rgb(239 239 239)'"
             :show="!statusStore.playerMetaShow"
             :height="60"
@@ -116,8 +115,6 @@ import { platform } from "@/platform";
 import { useStatusStore, useMusicStore, useSettingStore, usePlatformStore } from "@/stores";
 import { FeatureSupportFlag } from "@/api/platform";
 import { playbackCapabilities } from "@/core/playback/audioManager";
-import { activePlaybackEngine } from "@/core/audio-player/playbackCapabilities";
-import { PLAYBACK_ENGINE_ID } from "@/core/audio-player/IPlaybackEngine";
 import { isPVLyricRenderer } from "@/utils/lyric/renderer";
 import { useOverlayBack } from "@/composables/useOverlayBack";
 
