@@ -808,21 +808,7 @@ func TestMpvBundledAC4Equalizer(t *testing.T) {
 	}
 	wait := func(session uint64, match func(MpvSnapshot) bool) MpvSnapshot {
 		t.Helper()
-		var snapshot MpvSnapshot
-		deadline := time.Now().Add(8 * time.Second)
-		for time.Now().Before(deadline) {
-			snapshot, err = p.Snapshot(ctx, initial.Lifecycle)
-			requireTestNoError(t, err)
-			if snapshot.Session == session && snapshot.Error != nil {
-				t.Fatalf("AC-4 播放失败: %v", snapshot.Error)
-			}
-			if snapshot.Session == session && match(snapshot) {
-				return snapshot
-			}
-			time.Sleep(10 * time.Millisecond)
-		}
-		t.Fatalf("AC-4 播放超时: %+v", snapshot)
-		return MpvSnapshot{}
+		return waitMpvAC4Snapshot(t, p, initial.Lifecycle, session, match)
 	}
 	bands := []MpvEqualizerBand{{Type: "PK", Frequency: 1000, Gain: 6, Q: math.Sqrt2}}
 	requireTestNoError(t, p.SetEqualizer(ctx, initial.Lifecycle, bands, -3))
@@ -837,30 +823,6 @@ func TestMpvBundledAC4Equalizer(t *testing.T) {
 		}
 	}
 	s.mu.Unlock()
-	checkSpectrum := func(after MpvSnapshot, enabled bool) {
-		t.Helper()
-		timer := time.NewTimer(2 * time.Second)
-		defer timer.Stop()
-		for {
-			select {
-			case event := <-spectrumEvents:
-				if event.Snapshot.Session != after.Session || event.Snapshot.Sequence <= after.Sequence {
-					continue
-				}
-				if enabled && len(event.Spectrum) == mpvSpectrumBands && slices.Max(event.Spectrum) > 0 {
-					return
-				}
-				if !enabled {
-					if len(event.Spectrum) != 0 {
-						t.Fatal("关闭频谱后仍发送数据")
-					}
-					return
-				}
-			case <-timer.C:
-				t.Fatalf("AC-4 频谱超时 (enabled=%t)", enabled)
-			}
-		}
-	}
 	var session uint64
 	for index := range tracks {
 		loaded, err := p.Load(ctx, initial.Lifecycle, MpvLoadRequest{
@@ -874,13 +836,13 @@ func TestMpvBundledAC4Equalizer(t *testing.T) {
 		ready := wait(session, func(v MpvSnapshot) bool { return v.State == MpvStatePaused && v.Duration > 1 })
 		requireTestNoError(t, p.Play(ctx, initial.Lifecycle, session))
 		playing := wait(session, func(v MpvSnapshot) bool { return v.State == MpvStatePlaying && v.Position > 0.15 })
-		checkSpectrum(playing, false)
+		requireMpvAC4Spectrum(t, spectrumEvents, playing, false)
 		requireTestNoError(t, p.SetSpectrumDemand(ctx, initial.Lifecycle, true))
-		checkSpectrum(playing, true)
+		requireMpvAC4Spectrum(t, spectrumEvents, playing, true)
 		requireTestNoError(t, p.SetSpectrumDemand(ctx, initial.Lifecycle, false))
 		reset, err := p.Snapshot(ctx, initial.Lifecycle)
 		requireTestNoError(t, err)
-		checkSpectrum(reset, false)
+		requireMpvAC4Spectrum(t, spectrumEvents, reset, false)
 		seek := ready.Duration / 2
 		requireTestNoError(t, p.Seek(ctx, initial.Lifecycle, session, seek))
 		wait(session, func(v MpvSnapshot) bool {
@@ -891,4 +853,49 @@ func TestMpvBundledAC4Equalizer(t *testing.T) {
 	last := wait(session, func(v MpvSnapshot) bool { return v.State == MpvStatePlaying })
 	requireTestNoError(t, p.Seek(ctx, initial.Lifecycle, session, last.Duration-0.5))
 	wait(session, func(v MpvSnapshot) bool { return v.State == MpvStateEnded })
+}
+
+func waitMpvAC4Snapshot(t *testing.T, p *MpvPlayback, lifecycle, session uint64, match func(MpvSnapshot) bool) MpvSnapshot {
+	t.Helper()
+	var snapshot MpvSnapshot
+	deadline := time.Now().Add(8 * time.Second)
+	for time.Now().Before(deadline) {
+		var err error
+		snapshot, err = p.Snapshot(t.Context(), lifecycle)
+		requireTestNoError(t, err)
+		if snapshot.Session == session && snapshot.Error != nil {
+			t.Fatalf("AC-4 播放失败: %v", snapshot.Error)
+		}
+		if snapshot.Session == session && match(snapshot) {
+			return snapshot
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("AC-4 播放超时: %+v", snapshot)
+	return MpvSnapshot{}
+}
+
+func requireMpvAC4Spectrum(t *testing.T, events <-chan MpvEvent, after MpvSnapshot, enabled bool) {
+	t.Helper()
+	timer := time.NewTimer(2 * time.Second)
+	defer timer.Stop()
+	for {
+		select {
+		case event := <-events:
+			if event.Snapshot.Session != after.Session || event.Snapshot.Sequence <= after.Sequence {
+				continue
+			}
+			if enabled && len(event.Spectrum) == mpvSpectrumBands && slices.Max(event.Spectrum) > 0 {
+				return
+			}
+			if !enabled {
+				if len(event.Spectrum) != 0 {
+					t.Fatal("关闭频谱后仍发送数据")
+				}
+				return
+			}
+		case <-timer.C:
+			t.Fatalf("AC-4 频谱超时 (enabled=%t)", enabled)
+		}
+	}
 }

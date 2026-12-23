@@ -36,7 +36,7 @@ func copyMpvPcmTapFrame(node *mpvNode) (mpvPcmTapFrame, bool) {
 		return mpvPcmTapFrame{}, false
 	}
 	var frame mpvPcmTapFrame
-	var haveRate, haveChannels, havePTS, haveSamples bool
+	var havePTS bool
 	values, keys := unsafe.Slice(fields.values, fields.count), unsafe.Slice(fields.keys, fields.count)
 	for i, keyPtr := range keys {
 		key := mpvString(keyPtr)
@@ -49,34 +49,44 @@ func copyMpvPcmTapFrame(node *mpvNode) (mpvPcmTapFrame, bool) {
 			switch key {
 			case "sample_rate":
 				frame.SampleRate = int(value)
-				haveRate = true
 			case "channels":
 				frame.Channels = int(value)
-				haveChannels = true
 			case "pts_ns":
 				frame.PTS = value
 				havePTS = true
 			}
 		case "samples":
-			if values[i].format != mpvFormatByteArr || values[i].data == nil {
+			frame.Samples = copyMpvPcmTapSamples(values[i])
+			if frame.Samples == nil {
 				return mpvPcmTapFrame{}, false
 			}
-			bytes := *(*mpvByteArray)(values[i].data)
-			if bytes.size == 0 || bytes.size%4 != 0 || bytes.size > 4096*64*4 || bytes.data == nil {
-				return mpvPcmTapFrame{}, false
-			}
-			raw := unsafe.Slice((*byte)(bytes.data), bytes.size)
-			frame.Samples = make([]float32, len(raw)/4)
-			for j := range frame.Samples {
-				frame.Samples[j] = math.Float32frombits(binary.LittleEndian.Uint32(raw[j*4:]))
-			}
-			haveSamples = true
 		}
 	}
-	if !haveRate || !haveChannels || !havePTS || !haveSamples || frame.SampleRate <= 0 || frame.Channels <= 0 || len(frame.Samples) < frame.Channels || len(frame.Samples)%frame.Channels != 0 || len(frame.Samples)/frame.Channels > 4096 {
+	if !havePTS || !frame.valid() {
 		return mpvPcmTapFrame{}, false
 	}
 	return frame, true
+}
+
+func copyMpvPcmTapSamples(node mpvNode) []float32 {
+	if node.format != mpvFormatByteArr || node.data == nil {
+		return nil
+	}
+	bytes := *(*mpvByteArray)(node.data)
+	if bytes.size == 0 || bytes.size%4 != 0 || bytes.size > 4096*64*4 || bytes.data == nil {
+		return nil
+	}
+	raw := unsafe.Slice((*byte)(bytes.data), bytes.size)
+	samples := make([]float32, len(raw)/4)
+	for i := range samples {
+		samples[i] = math.Float32frombits(binary.LittleEndian.Uint32(raw[i*4:]))
+	}
+	return samples
+}
+
+func (frame mpvPcmTapFrame) valid() bool {
+	return frame.SampleRate > 0 && frame.Channels > 0 && len(frame.Samples) >= frame.Channels &&
+		len(frame.Samples)%frame.Channels == 0 && len(frame.Samples)/frame.Channels <= 4096
 }
 
 func mpvSpectrum(samples []float32, channels, bands int) []float64 {
@@ -101,6 +111,12 @@ func mpvSpectrum(samples []float32, channels, bands int) []float64 {
 		}
 		re[i] *= 0.5 - 0.5*math.Cos(2*math.Pi*float64(i)/float64(n))
 	}
+	mpvFFT(re, im)
+	return mpvSpectrumBandsFromFFT(re, im, bands)
+}
+
+func mpvFFT(re, im []float64) {
+	n := len(re)
 	for i, j := 1, 0; i < n; i++ {
 		bit := n >> 1
 		for j&bit != 0 {
@@ -127,6 +143,10 @@ func mpvSpectrum(samples []float32, channels, bands int) []float64 {
 			}
 		}
 	}
+}
+
+func mpvSpectrumBandsFromFFT(re, im []float64, bands int) []float64 {
+	n := len(re)
 	out := make([]float64, bands)
 	for k := 0; k < n/2; k++ {
 		magnitude := math.Hypot(re[k], im[k]) / float64(n)
