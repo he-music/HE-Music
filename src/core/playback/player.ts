@@ -1014,6 +1014,10 @@ class Player {
       return;
     await this.loadTrackLyrics();
   }
+  setSpectrumDemand(enabled: boolean): void {
+    audioManager.setSpectrumDemand(enabled);
+  }
+
   /**
    * 获取频谱数据
    */

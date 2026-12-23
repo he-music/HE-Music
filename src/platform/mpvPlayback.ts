@@ -21,6 +21,7 @@ export interface MpvPlaybackCommands {
   initialize(): Promise<MpvSnapshot>;
   initializeAlternate?(): Promise<MpvSnapshot>;
   setMixMuted?(deck: MpvDeckRef, muted: boolean): Promise<void>;
+  setSpectrumDemand?(lifecycle: number, enabled: boolean): Promise<void>;
   startMixFade?(
     outgoing: MpvDeckRef,
     incoming: MpvDeckRef,
@@ -47,7 +48,7 @@ export interface PlatformMpvPlayback extends MpvPlaybackCommands {
   readonly capabilities: {
     readonly supportsRate: true;
     readonly supportsSinkId: true;
-    readonly supportsSpectrum: false;
+    readonly supportsSpectrum: true;
     readonly supportsFade: false;
   };
   onEvent(listener: (event: MpvEvent) => void): () => void;
@@ -93,7 +94,7 @@ export function createMpvPlaybackProvider(
     capabilities: {
       supportsRate: true,
       supportsSinkId: true,
-      supportsSpectrum: false,
+      supportsSpectrum: true,
       supportsFade: false,
     },
     onEvent,

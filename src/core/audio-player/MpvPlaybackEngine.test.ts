@@ -28,7 +28,7 @@ function setup(lifecycle = 1, duration = 90) {
     capabilities: {
       supportsRate: true,
       supportsSinkId: true,
-      supportsSpectrum: false,
+      supportsSpectrum: true,
       supportsFade: false,
     },
     initialize: vi.fn(async () => snapshot),
@@ -65,6 +65,7 @@ function setup(lifecycle = 1, duration = 90) {
     setVolume: vi.fn(async () => {}),
     setReplayGainDb: vi.fn(async () => {}),
     setEqualizer: vi.fn(async () => {}),
+    setSpectrumDemand: vi.fn(async () => {}),
     setRate: vi.fn(async () => {}),
     getOutputDevices: vi.fn(async () => [{ id: "auto", label: "Default", available: true }]),
     setOutputDevice: vi.fn(async () => {}),
@@ -105,6 +106,9 @@ describe("mpv AutoMix", () => {
       snapshot: (lifecycle) => route(lifecycle).snapshot(lifecycle),
       load: (lifecycle, request) => route(lifecycle).load(lifecycle, request),
       play: (lifecycle, session) => route(lifecycle).play(lifecycle, session),
+      setSpectrumDemand: async (lifecycle, enabled) => {
+        await route(lifecycle).setSpectrumDemand?.(lifecycle, enabled);
+      },
       destroy: (lifecycle) => route(lifecycle).destroy(lifecycle),
       startMixFade: vi.fn(async () => {}),
       setMixMuted: vi.fn(async () => {}),
@@ -119,6 +123,8 @@ describe("mpv AutoMix", () => {
   ])("以实际入场速度检查可用时长，速率 $rate 相位 $phase", async ({ rate, phase, expected }) => {
     const { engine, provider, first, next } = setupMix(rate > 1 ? 4.2 : 3.9);
     await engine.play("current.wav");
+    engine.setSpectrumDemand(true);
+    await vi.waitFor(() => expect(first.provider.setSpectrumDemand).toHaveBeenCalledWith(2, true));
     expect(engine.prepareAutoMix("next.wav", head)).toBe(true);
     await vi.waitFor(() => expect(next.provider.load).toHaveBeenCalledOnce());
     const commit = vi.fn();
@@ -133,6 +139,20 @@ describe("mpv AutoMix", () => {
     );
     expect(provider.startMixFade).toHaveBeenCalledTimes(Number(expected));
     expect(commit).toHaveBeenCalledTimes(Number(expected));
+    if (expected) {
+      await vi.waitFor(() =>
+        expect(first.provider.setSpectrumDemand).toHaveBeenLastCalledWith(2, false),
+      );
+      await vi.waitFor(() => expect(next.provider.setSpectrumDemand).toHaveBeenCalledWith(3, true));
+      next.send({
+        type: "timeupdate",
+        snapshot: { ...(await next.provider.snapshot(3)), state: "playing" },
+        spectrum: [0.5],
+      });
+      expect(Array.from(engine.getFrequencyData())).toEqual([128]);
+    } else {
+      expect(next.provider.setSpectrumDemand).not.toHaveBeenCalled();
+    }
     await engine.destroy();
   });
 
@@ -324,7 +344,7 @@ describe("MpvPlaybackEngine", () => {
     expect(engine.capabilities.supportsEqualizer).toBe(false);
     await engine.init();
     expect(engine.capabilities.supportsEqualizer).toBe(true);
-    expect(engine.capabilities.supportsSpectrum).toBe(false);
+    expect(engine.capabilities.supportsSpectrum).toBe(true);
 
     const gains = Array.from({ length: 10 }, (_, index) => (index === 5 ? 6 : 0));
     engine.setEqualizerGains(gains, -3);
@@ -505,6 +525,33 @@ describe("MpvPlaybackEngine", () => {
     expect(provider.pause).toHaveBeenCalled();
     expect(provider.setOutputDevice).toHaveBeenCalledTimes(1);
   });
+  it("接收原生频谱并在需求关闭时清空缓存", async () => {
+    const { engine, provider, send } = setup();
+    await engine.init();
+    await engine.play("track");
+    engine.setSpectrumDemand(true);
+    await vi.waitFor(() => expect(provider.setSpectrumDemand).toHaveBeenCalledWith(1, true));
+    send({
+      type: "timeupdate",
+      snapshot: { ...((await provider.snapshot(1)) as MpvSnapshot), state: "playing" },
+      spectrum: [0, 0.5, 1],
+    });
+    expect(Array.from(engine.getFrequencyData?.() ?? [])).toEqual([0, 128, 255]);
+    send({
+      type: "seeking",
+      snapshot: { ...(await provider.snapshot(1)), state: "playing" },
+    });
+    expect(Array.from(engine.getFrequencyData())).toEqual([]);
+    engine.setSpectrumDemand(false);
+    await vi.waitFor(() => expect(provider.setSpectrumDemand).toHaveBeenLastCalledWith(1, false));
+    send({
+      type: "timeupdate",
+      snapshot: { ...(await provider.snapshot(1)), state: "playing" },
+      spectrum: [1],
+    });
+    expect(Array.from(engine.getFrequencyData?.() ?? [])).toEqual([]);
+  });
+
   it("枚举错误原样报告，销毁等候真实释放", async () => {
     const { engine, provider } = setup();
     await engine.init();

@@ -8,11 +8,12 @@
 import { useStatusStore } from "@/stores/status";
 import { usePlayer } from "@/core/playback/player";
 import { useDocumentVisibility, useElementSize, useRafFn } from "@vueuse/core";
-import { computed, useTemplateRef, watch } from "vue";
+import { computed, onBeforeUnmount, useTemplateRef, watch } from "vue";
 
 const props = withDefaults(
   defineProps<{
     show: boolean;
+    nativeBands?: boolean;
     height?: number;
     radius?: number;
     color?: string;
@@ -38,7 +39,6 @@ const canDraw = computed(
     !!context.value,
 );
 
-const firstBin = 10;
 let spectrumBuffer: Uint8Array<ArrayBuffer> | undefined;
 
 const drawSpectrum = () => {
@@ -50,7 +50,8 @@ const drawSpectrum = () => {
   const data = player.getSpectrumData(spectrumBuffer);
   if (data.length) spectrumBuffer = data;
   ctx.clearRect(0, 0, width, height);
-  const barCount = Math.ceil((data.length - firstBin) / 2.5);
+  const firstBin = props.nativeBands ? 0 : 10;
+  const barCount = props.nativeBands ? data.length : Math.ceil((data.length - firstBin) / 2.5);
   if (barCount <= 0) return;
 
   const step = width / barCount / 2;
@@ -73,6 +74,7 @@ const { pause, resume } = useRafFn(drawSpectrum, { immediate: false, fpsLimit: 3
 watch(
   canDraw,
   (enabled, wasDrawing) => {
+    player.setSpectrumDemand?.(enabled);
     if (enabled) {
       resume();
     } else {
@@ -83,6 +85,7 @@ watch(
   },
   { immediate: true, flush: "post" },
 );
+onBeforeUnmount(() => player.setSpectrumDemand?.(false));
 </script>
 
 <style lang="scss" scoped>

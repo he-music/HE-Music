@@ -72,7 +72,7 @@ describe("mpvPlayback 平台 provider", () => {
     expect(provider.capabilities).toEqual({
       supportsRate: true,
       supportsSinkId: true,
-      supportsSpectrum: false,
+      supportsSpectrum: true,
       supportsFade: false,
     });
   });
