@@ -399,7 +399,7 @@ function mpvProvider() {
     capabilities: {
       supportsRate: true,
       supportsSinkId: true,
-      supportsSpectrum: false,
+      supportsSpectrum: true,
       supportsFade: false,
     },
     initialize: vi.fn(async () => snapshot),
@@ -692,7 +692,7 @@ describe("real Player + MpvPlaybackEngine errors", () => {
         capabilities: {
           supportsRate: true,
           supportsSinkId: true,
-          supportsSpectrum: false,
+          supportsSpectrum: true,
           supportsFade: false,
         },
         initialize: vi.fn(async () => snapshot),

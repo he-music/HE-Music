@@ -455,6 +455,7 @@ export interface MpvEqualizerBand {
 export interface MpvEvent {
   type: MpvEventType;
   snapshot: MpvSnapshot;
+  spectrum?: number[];
 }
 
 export type MpvEventType = "loadstart" | "loadedmetadata" | "audioinfochange" | "durationchange" | "loadeddata" | "canplay" | "play" | "playing" | "pause" | "waiting" | "statechange" | "seeking" | "seeked" | "ended" | "emptied" | "error" | "volumechange" | "ratechange" | "timeupdate" | "deviceschange";
@@ -982,6 +983,7 @@ export const MpvPlayback = {
   /** 均衡器属于播放器实例，切歌不需要重新挂载滤镜。 */
   setEqualizer: bind<[number, MpvEqualizerBand[], number], void>("MpvPlayback.SetEqualizer", (lifecycle: number, bands: MpvEqualizerBand[], preampDb: number) => [lifecycle, bands, preampDb]),
   setMixMuted: bind<[MpvDeckRef, boolean], void>("MpvPlayback.SetMixMuted", (deck: MpvDeckRef, muted: boolean) => [deck, muted]),
+  setSpectrumDemand: bind<[number, boolean], void>("MpvPlayback.SetSpectrumDemand", (lifecycle: number, enabled: boolean) => [lifecycle, enabled]),
   setOutputDevice: bind<[number, string], void>("MpvPlayback.SetOutputDevice", (lifecycle: number, device: string) => [lifecycle, device]),
   setRate: bind<[number, number, number], void>("MpvPlayback.SetRate", (lifecycle: number, session: number, value: number) => [lifecycle, session, value]),
   setReplayGainDb: bind<[number, number, number], void>("MpvPlayback.SetReplayGainDb", (lifecycle: number, session: number, db: number) => [lifecycle, session, db]),

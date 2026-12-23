@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -825,6 +826,41 @@ func TestMpvBundledAC4Equalizer(t *testing.T) {
 	}
 	bands := []MpvEqualizerBand{{Type: "PK", Frequency: 1000, Gain: 6, Q: math.Sqrt2}}
 	requireTestNoError(t, p.SetEqualizer(ctx, initial.Lifecycle, bands, -3))
+	spectrumEvents := make(chan MpvEvent, 32)
+	s.mu.Lock()
+	s.emit = func(event MpvEvent) {
+		if event.Type == "timeupdate" && event.Snapshot.State == MpvStatePlaying {
+			select {
+			case spectrumEvents <- event:
+			default:
+			}
+		}
+	}
+	s.mu.Unlock()
+	checkSpectrum := func(after MpvSnapshot, enabled bool) {
+		t.Helper()
+		timer := time.NewTimer(2 * time.Second)
+		defer timer.Stop()
+		for {
+			select {
+			case event := <-spectrumEvents:
+				if event.Snapshot.Session != after.Session || event.Snapshot.Sequence <= after.Sequence {
+					continue
+				}
+				if enabled && len(event.Spectrum) == mpvSpectrumBands && slices.Max(event.Spectrum) > 0 {
+					return
+				}
+				if !enabled {
+					if len(event.Spectrum) != 0 {
+						t.Fatal("关闭频谱后仍发送数据")
+					}
+					return
+				}
+			case <-timer.C:
+				t.Fatalf("AC-4 频谱超时 (enabled=%t)", enabled)
+			}
+		}
+	}
 	var session uint64
 	for index := range tracks {
 		loaded, err := p.Load(ctx, initial.Lifecycle, MpvLoadRequest{
@@ -837,7 +873,14 @@ func TestMpvBundledAC4Equalizer(t *testing.T) {
 		session = loaded.Session
 		ready := wait(session, func(v MpvSnapshot) bool { return v.State == MpvStatePaused && v.Duration > 1 })
 		requireTestNoError(t, p.Play(ctx, initial.Lifecycle, session))
-		wait(session, func(v MpvSnapshot) bool { return v.State == MpvStatePlaying && v.Position > 0.15 })
+		playing := wait(session, func(v MpvSnapshot) bool { return v.State == MpvStatePlaying && v.Position > 0.15 })
+		checkSpectrum(playing, false)
+		requireTestNoError(t, p.SetSpectrumDemand(ctx, initial.Lifecycle, true))
+		checkSpectrum(playing, true)
+		requireTestNoError(t, p.SetSpectrumDemand(ctx, initial.Lifecycle, false))
+		reset, err := p.Snapshot(ctx, initial.Lifecycle)
+		requireTestNoError(t, err)
+		checkSpectrum(reset, false)
 		seek := ready.Duration / 2
 		requireTestNoError(t, p.Seek(ctx, initial.Lifecycle, session, seek))
 		wait(session, func(v MpvSnapshot) bool {

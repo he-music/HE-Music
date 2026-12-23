@@ -60,6 +60,7 @@ export class AudioManager {
   private eventRevision = 0;
   private audioInfoSource?: { local?: PlaybackAudioInfo };
   private replayGainEnabled = false;
+  private spectrumDemand = false;
   private equalizerSettings?:
     { gains: readonly number[]; preampDb?: number } | EqualizerCalibration;
 
@@ -96,6 +97,7 @@ export class AudioManager {
       });
       this.syncCapabilities();
       await engine.init();
+      engine.setSpectrumDemand?.(this.spectrumDemand);
       this.applyEqualizer();
       this.syncCapabilities();
       await engine.setReplayGainEnabled(this.replayGainEnabled);
@@ -259,6 +261,10 @@ export class AudioManager {
     return this.engine.getGainReduction?.();
   }
 
+  public setSpectrumDemand(enabled: boolean): void {
+    this.spectrumDemand = enabled;
+    this.engine.setSpectrumDemand?.(enabled);
+  }
   public getFrequencyData(buffer?: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
     return this.engine.getFrequencyData?.(buffer) ?? new Uint8Array(0);
   }

@@ -57,6 +57,7 @@ function engine(id: PlaybackEngineId) {
     seek: vi.fn(async () => {}),
     setVolume: vi.fn(async () => {}),
     setReplayGainEnabled: vi.fn(async () => {}),
+    setSpectrumDemand: vi.fn(),
     getVolume: () => 0.5,
     setRate: vi.fn(async () => {}),
     getRate: () => 1.5,

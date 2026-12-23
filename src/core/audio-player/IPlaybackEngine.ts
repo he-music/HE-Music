@@ -122,5 +122,6 @@ export interface IPlaybackEngine {
   getEqualizerResponse?(): import("./equalizer").EqualizerResponse | undefined;
   getGainReduction?(): import("./peakLimiter").GainReductionStats | undefined;
   getFilterGains?(): readonly number[];
+  setSpectrumDemand?(enabled: boolean): void;
   getFrequencyData?(buffer?: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer>;
 }

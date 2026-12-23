@@ -13,6 +13,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unsafe"
 
 	"github.com/egoist/mygo"
 )
@@ -60,6 +61,7 @@ type MpvSnapshot struct {
 type MpvEvent struct {
 	Type     MpvEventType `json:"type"`
 	Snapshot MpvSnapshot  `json:"snapshot"`
+	Spectrum []float64    `json:"spectrum,omitempty"`
 }
 
 var (
@@ -100,6 +102,8 @@ type mpvSession struct {
 	equalizer      *mpvEqualizer
 	mixAttenuation float64
 	mixFade        *mpvMixFade
+	spectrum       []float64
+	spectrumDemand bool
 }
 
 type MpvPlayback struct {
@@ -253,6 +257,16 @@ func (s *mpvSession) initializeLocked(ctx context.Context, api *mpvAPI, testAO s
 	})
 	go s.poll(runContext)
 	return nil
+}
+
+func (p *MpvPlayback) SetSpectrumDemand(ctx context.Context, lifecycle uint64, enabled bool) error {
+	return p.withLifecycle(ctx, lifecycle, func(s *mpvSession) error {
+		s.spectrumDemand = enabled
+		if !enabled {
+			s.spectrum = nil
+		}
+		return nil
+	})
 }
 
 func (p *MpvPlayback) Load(ctx context.Context, lifecycle uint64, request MpvLoadRequest) (MpvSnapshot, error) {
@@ -622,6 +636,8 @@ func (p *MpvPlayback) Destroy(ctx context.Context, lifecycle uint64) error {
 
 func (s *mpvSession) destroyLocked() {
 	s.mixAttenuation, s.mixFade = 0, nil
+	s.spectrum = nil
+	s.spectrumDemand = false
 	s.clearEqualizerLocked()
 	if s.pendingCancel != nil {
 		s.pendingCancel()
@@ -656,7 +672,7 @@ func (s *mpvSession) destroyLocked() {
 }
 
 func (s *mpvSession) poll(ctx context.Context) {
-	ticker := time.NewTicker(100 * time.Millisecond)
+	ticker := time.NewTicker(50 * time.Millisecond)
 	defer ticker.Stop()
 	for {
 		select {
@@ -698,11 +714,32 @@ func (s *mpvSession) poll(ctx context.Context) {
 			if s.snapshot.State != "error" && s.snapshot.State != "ended" {
 				s.syncPlaybackStateLocked()
 				s.pollAudioInfoLocked()
+				if s.snapshot.State == MpvStatePlaying && s.mixAttenuation < 0.5 && s.spectrumDemand {
+					s.spectrum = nil
+					s.pollSpectrumLocked()
+				}
 				s.emitLocked("timeupdate")
 			}
 		}
 		s.mu.Unlock()
 	}
+}
+
+func (s *mpvSession) pollSpectrumLocked() {
+	var node mpvNode
+	if s.api.getProperty(s.handle, "pcm-tap-frame", mpvFormatNode, unsafe.Pointer(&node)) < 0 {
+		return
+	}
+	defer s.api.freeNodeContents(&node)
+	frame, ok := copyMpvPcmTapFrame(&node)
+	if !ok {
+		return
+	}
+	bands := mpvSpectrum(frame.Samples, frame.Channels, mpvSpectrumBands)
+	if bands == nil {
+		return
+	}
+	s.spectrum = bands
 }
 
 func (s *mpvSession) syncPlaybackStateLocked() {
@@ -856,7 +893,11 @@ func (s *mpvSession) emitLocked(kind MpvEventType) {
 	}
 	s.snapshot.Sequence++
 	if s.emit != nil {
-		s.emit(MpvEvent{Type: kind, Snapshot: s.snapshot})
+		event := MpvEvent{Type: kind, Snapshot: s.snapshot}
+		if kind == "timeupdate" && s.snapshot.State == MpvStatePlaying && s.spectrumDemand && s.mixAttenuation < 0.5 {
+			event.Spectrum = s.spectrum
+		}
+		s.emit(event)
 	}
 }
 

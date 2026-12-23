@@ -46,6 +46,8 @@ export class MpvPlaybackEngine implements IPlaybackEngine {
   private rate = 1;
   private failure?: PlaybackError;
   private destroyed = false;
+  private spectrum = new Uint8Array(0);
+  private spectrumDemand = false;
 
   constructor(
     private readonly provider: PlatformMpvPlayback,
@@ -81,6 +83,29 @@ export class MpvPlaybackEngine implements IPlaybackEngine {
   get equalizerSampleRate() {
     return this.snapshot?.sampleRate || undefined;
   }
+  getFrequencyData(buffer?: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
+    if (!this.spectrum.length) return this.spectrum;
+    if (buffer?.length !== this.spectrum.length) return this.spectrum;
+    buffer.set(this.spectrum);
+    return buffer;
+  }
+  setSpectrumDemand(enabled: boolean): void {
+    if (this.spectrumDemand === enabled) return;
+    this.spectrumDemand = enabled;
+    if (!enabled) this.spectrum = new Uint8Array(0);
+    this.syncSpectrumDemand();
+  }
+
+  private syncSpectrumDemand(): void {
+    const lifecycle = this.snapshot?.lifecycle;
+    const enabled = this.spectrumDemand;
+    if (lifecycle === undefined || !this.provider.setSpectrumDemand) return;
+    void this.enqueue(async () => {
+      if (this.snapshot?.lifecycle !== lifecycle || this.spectrumDemand !== enabled) return;
+      await this.provider.setSpectrumDemand?.(lifecycle, enabled);
+    }).catch(() => undefined);
+  }
+
   get audioInfo() {
     return this.snapshot?.audioInfo;
   }
@@ -107,6 +132,7 @@ export class MpvPlaybackEngine implements IPlaybackEngine {
           : await this.provider.initialize();
         if (!snapshot) throw new Error("mpv mix deck unavailable");
         this.accept(snapshot);
+        if (this.spectrumDemand) this.syncSpectrumDemand();
       } catch (error) {
         this.unsubscribe?.();
         this.unsubscribe = undefined;
@@ -125,6 +151,8 @@ export class MpvPlaybackEngine implements IPlaybackEngine {
 
   async destroy(): Promise<void> {
     this.destroyed = true;
+    this.spectrumDemand = false;
+    this.spectrum = new Uint8Array(0);
     ++this.revision;
     this.intent = false;
     this.unsubscribe?.();
@@ -187,6 +215,7 @@ export class MpvPlaybackEngine implements IPlaybackEngine {
   async pause(): Promise<void> {
     ++this.intentRevision;
     this.intent = false;
+    this.spectrum = new Uint8Array(0);
     this.freeze();
     await this.enqueue(async () => {
       if (this.snapshot) await this.provider.pause(this.snapshot.lifecycle, this.sessionId);
@@ -208,6 +237,7 @@ export class MpvPlaybackEngine implements IPlaybackEngine {
     });
   }
   async seek(seconds: number): Promise<void> {
+    this.spectrum = new Uint8Array(0);
     await this.enqueue(async () => {
       if (!this.snapshot) return;
       await this.provider.seek(this.snapshot.lifecycle, this.sessionId, seconds);
@@ -320,7 +350,10 @@ export class MpvPlaybackEngine implements IPlaybackEngine {
         next.sequence <= previous.sequence)
     )
       return false;
-    if (next.session !== previous?.session) this.eventSequences.clear();
+    if (next.session !== previous?.session) {
+      this.eventSequences.clear();
+      this.spectrum = new Uint8Array(0);
+    }
     this.snapshot = next;
     this.failure = this.playbackError(next);
     this.clock.update({ ...next, state: this.intent ? next.state : "paused" });
@@ -363,6 +396,16 @@ export class MpvPlaybackEngine implements IPlaybackEngine {
       return;
     const previousState = this.state;
     const updated = this.accept(event.snapshot);
+    if (updated && this.spectrumDemand) {
+      if (this.state !== "playing" || event.type === "seeking" || event.type === "seeked") {
+        this.spectrum = new Uint8Array(0);
+      } else if (event.type === "timeupdate") {
+        this.spectrum = Uint8Array.from(event.spectrum ?? [], (value) =>
+          Math.round(Math.max(0, Math.min(1, value)) * 255),
+        );
+      }
+    }
+
     if (event.snapshot.session !== this.sessionId) return;
     const terminal = event.type === "ended" || event.type === "error";
     if (!updated && !terminal) return;

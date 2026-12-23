@@ -1,39 +1,39 @@
 {
-  "bundleVersion": "v0.42.0-4",
+  "bundleVersion": "v0.42.0-5",
   "clientAPI": "2.6",
   "ffmpegVersion": "9.1",
   "materials": {
-    "asset": "libmpv-materials-v0.42.0-4.tar.gz",
-    "manifestSHA256": "2407fc4eea40c59cbce951697f11d2e4aa2f122a389cd4d2f81844769e7a709b",
+    "asset": "libmpv-materials-v0.42.0-5.tar.gz",
+    "manifestSHA256": "460b86cb9be27aaaa3fd4810d694809013c2d6cc144820ee9cd05aac41a550f4",
     "root": "materials",
-    "sha256": "0dad7a4e89e83228662282862150c75bf75b5bcf9d7c681e4212e0dd4f201a48",
-    "size": 74043034,
-    "url": "https://github.com/he-music/mpv-bundles/releases/download/v0.42.0-4/libmpv-materials-v0.42.0-4.tar.gz"
+    "sha256": "50f8c0735abfbe1f544471849f2bbe841bd69691474a256420fa72bfc89e3354",
+    "size": 74215670,
+    "url": "https://github.com/he-music/mpv-bundles/releases/download/v0.42.0-5/libmpv-materials-v0.42.0-5.tar.gz"
   },
   "mpvVersion": "0.42.0",
   "origin": {
-    "bundleVersion": "v0.42.0-4",
-    "manifestSHA256": "1e4ad1712de9305539a4f6b6dcbcdd64d261f48c9aa46172f57700136879d37d"
+    "bundleVersion": "v0.42.0-5",
+    "manifestSHA256": "fc8e0553a75ca2da87bdd4e9110cbec22c921777b95d2de592234990472372b3"
   },
-  "recipeSHA256": "2ac026a46b31c2fc3c2bf0ee9bc4ce780658feaceef4b8ba213171281c0ca56e",
+  "recipeSHA256": "db11a100d3cb6f1273e8af0964176b84dbf65e6e544bc9b73839927f40e44b50",
   "repository": "he-music/mpv-bundles",
   "schemaVersion": 2,
   "targets": {
     "darwin/universal": {
-      "asset": "libmpv-darwin-universal-v0.42.0-4.tar.gz",
+      "asset": "libmpv-darwin-universal-v0.42.0-5.tar.gz",
       "correspondingSourceStatus": "project-fixed-sources",
       "library": "libmpv.2.dylib",
       "licenseFiles": {
         "licenses/NOTICE.txt": {
-          "sha256": "7ddf17669f6a6696e268c5c40c2650a78928a5302ca666e67e3192bb983c6762",
+          "sha256": "37229c7d4533c190b0c153092755d3fb6798f1034e3e14cf76952d8d321ddda5",
           "size": 564
         },
         "licenses/NOTICES.md": {
-          "sha256": "204fab24535149c19c2e5dcfb8ec78ca68081976279e471d4020c1ce723c0077",
-          "size": 3370
+          "sha256": "184a47024fc0007f98827fac5a6103e40161dec2e320a8376146cc738c3bffab",
+          "size": 3891
         },
         "licenses/SOURCE-MATERIALS.json": {
-          "sha256": "eb3fdb7fb2dedd42e9c52052d5a5f98535a0da4509e87a1d7dd947f7083820c8",
+          "sha256": "2bdc5830ba36bb5cd60f80b60722a794a5c63c9115f440b805fefd500582fabd",
           "size": 714
         },
         "licenses/fast_float/LICENSE-APACHE": {
@@ -76,6 +76,10 @@
           "sha256": "f7e30699d02798351e7f839e3d3bfeb29ce65e44efa7735c225464c4fd7dfe9c",
           "size": 755
         },
+        "licenses/libmpv-scripts-BSD-3-Clause.txt": {
+          "sha256": "0c14b42c71665dbf62b5a94ae3392b9a81268572bcc603d98a303a9988cf5e57",
+          "size": 1635
+        },
         "licenses/libplacebo/LICENSE": {
           "sha256": "b3aa400aca6d2ba1f0bd03bd98d03d1fe7489a3bbb26969d72016360af8a5c9d",
           "size": 24478
@@ -109,33 +113,33 @@
           "size": 1084
         }
       },
-      "manifestSHA256": "d8ce178dc2f4ef6d09de7d48fc11137ed12a4fb00084a842bd5b9758e08c3aef",
+      "manifestSHA256": "128508dbd764f1cd467ce580901685e119da989a5d5c5646ade208cbcf57caf2",
       "root": "mpv",
       "runtimeFiles": {
         "libmpv.2.dylib": {
-          "sha256": "fac39859f1e4b1cefa56fbe4e28306a4a343b1070f02fb1fea3ae617149bc96c",
-          "size": 22754080
+          "sha256": "e6b3b9fc09b80b13228b09430b511451db6ae63c8a8d22ca1f7da1a53a19634e",
+          "size": 23069472
         }
       },
-      "sha256": "08163bc01177eddff420762487536ecab614f7f13c16cf484fbd4344575a0fda",
-      "size": 10380462,
-      "url": "https://github.com/he-music/mpv-bundles/releases/download/v0.42.0-4/libmpv-darwin-universal-v0.42.0-4.tar.gz"
+      "sha256": "3c35e4bbeebf42c4515ced434022fd2c18b24aac70bd28847b9a2dbcf0c6d977",
+      "size": 10540275,
+      "url": "https://github.com/he-music/mpv-bundles/releases/download/v0.42.0-5/libmpv-darwin-universal-v0.42.0-5.tar.gz"
     },
     "linux/amd64": {
-      "asset": "libmpv-linux-amd64-v0.42.0-4.tar.gz",
+      "asset": "libmpv-linux-amd64-v0.42.0-5.tar.gz",
       "correspondingSourceStatus": "project-fixed-sources",
       "library": "libmpv.so.2",
       "licenseFiles": {
         "licenses/NOTICE.txt": {
-          "sha256": "7ddf17669f6a6696e268c5c40c2650a78928a5302ca666e67e3192bb983c6762",
+          "sha256": "37229c7d4533c190b0c153092755d3fb6798f1034e3e14cf76952d8d321ddda5",
           "size": 564
         },
         "licenses/NOTICES.md": {
-          "sha256": "204fab24535149c19c2e5dcfb8ec78ca68081976279e471d4020c1ce723c0077",
-          "size": 3370
+          "sha256": "184a47024fc0007f98827fac5a6103e40161dec2e320a8376146cc738c3bffab",
+          "size": 3891
         },
         "licenses/SOURCE-MATERIALS.json": {
-          "sha256": "eb682e2702cb4af34219bc09ecaa9e3542c86766767809765e7c5e8b8503890d",
+          "sha256": "7ef035e9de54175b1e329367920fdea10d2455fa2206ab007987514fef977552",
           "size": 704
         },
         "licenses/fast_float/LICENSE-APACHE": {
@@ -178,6 +182,10 @@
           "sha256": "f7e30699d02798351e7f839e3d3bfeb29ce65e44efa7735c225464c4fd7dfe9c",
           "size": 755
         },
+        "licenses/libmpv-scripts-BSD-3-Clause.txt": {
+          "sha256": "0c14b42c71665dbf62b5a94ae3392b9a81268572bcc603d98a303a9988cf5e57",
+          "size": 1635
+        },
         "licenses/libplacebo/LICENSE": {
           "sha256": "b3aa400aca6d2ba1f0bd03bd98d03d1fe7489a3bbb26969d72016360af8a5c9d",
           "size": 24478
@@ -211,33 +219,33 @@
           "size": 1084
         }
       },
-      "manifestSHA256": "718fc600dfdf1e91bdfc883ac88290231d3a6fff25a3028177c27d4a2bde0c2a",
+      "manifestSHA256": "d37cdff03826f54221191130a9d64e79f59a50543260f9aeef686a383bbda003",
       "root": "mpv",
       "runtimeFiles": {
         "libmpv.so.2": {
-          "sha256": "bad2cbaacd9aea1efbc6640a5781a93591778350e19f41626b046a8d97cbca56",
-          "size": 14822808
+          "sha256": "ab7d3f64779e1844f3637e81abfdaa77e3d24451748267e129c41ad024f79128",
+          "size": 14966232
         }
       },
-      "sha256": "337d073a43023935fefef3808380b3c4c3eac9829d19931000d1412886d03a88",
-      "size": 6683837,
-      "url": "https://github.com/he-music/mpv-bundles/releases/download/v0.42.0-4/libmpv-linux-amd64-v0.42.0-4.tar.gz"
+      "sha256": "d5d55df0bcc207cc707d67eeb0a2ad4cb095f79a35d4f53f94043b9c8963ced6",
+      "size": 6758100,
+      "url": "https://github.com/he-music/mpv-bundles/releases/download/v0.42.0-5/libmpv-linux-amd64-v0.42.0-5.tar.gz"
     },
     "linux/arm64": {
-      "asset": "libmpv-linux-arm64-v0.42.0-4.tar.gz",
+      "asset": "libmpv-linux-arm64-v0.42.0-5.tar.gz",
       "correspondingSourceStatus": "project-fixed-sources",
       "library": "libmpv.so.2",
       "licenseFiles": {
         "licenses/NOTICE.txt": {
-          "sha256": "7ddf17669f6a6696e268c5c40c2650a78928a5302ca666e67e3192bb983c6762",
+          "sha256": "37229c7d4533c190b0c153092755d3fb6798f1034e3e14cf76952d8d321ddda5",
           "size": 564
         },
         "licenses/NOTICES.md": {
-          "sha256": "204fab24535149c19c2e5dcfb8ec78ca68081976279e471d4020c1ce723c0077",
-          "size": 3370
+          "sha256": "184a47024fc0007f98827fac5a6103e40161dec2e320a8376146cc738c3bffab",
+          "size": 3891
         },
         "licenses/SOURCE-MATERIALS.json": {
-          "sha256": "00a0b57a27c7b431014be774e1b3fd1b186bc257191be5003b24f2637ed94814",
+          "sha256": "b7b5b2d43cbe4ee25fbee55434cfd2267c499c8544b4d5f9290a9997fae87107",
           "size": 704
         },
         "licenses/fast_float/LICENSE-APACHE": {
@@ -280,6 +288,10 @@
           "sha256": "f7e30699d02798351e7f839e3d3bfeb29ce65e44efa7735c225464c4fd7dfe9c",
           "size": 755
         },
+        "licenses/libmpv-scripts-BSD-3-Clause.txt": {
+          "sha256": "0c14b42c71665dbf62b5a94ae3392b9a81268572bcc603d98a303a9988cf5e57",
+          "size": 1635
+        },
         "licenses/libplacebo/LICENSE": {
           "sha256": "b3aa400aca6d2ba1f0bd03bd98d03d1fe7489a3bbb26969d72016360af8a5c9d",
           "size": 24478
@@ -313,33 +325,33 @@
           "size": 1084
         }
       },
-      "manifestSHA256": "fdca0650af4f8ef573f2812086ec8e7b5437091cfb32c0136b09c4643b13a1e7",
+      "manifestSHA256": "41f35a6d62a691ec16861bed2fd8feb929139d2a2ae7e6aeeea259de45f67ae3",
       "root": "mpv",
       "runtimeFiles": {
         "libmpv.so.2": {
-          "sha256": "312d1ddd973d203d189b26892653d37042fe794f8b7a54333969c649f6e7cadc",
-          "size": 14349784
+          "sha256": "80e569997a6c8cfee7b73656aab06b8e54374ea1d47766ca8b8a6eacb7ff1d74",
+          "size": 14493168
         }
       },
-      "sha256": "02dde01f644f5248570422b6a88661d8dac9409308769dbeea7e036f7b5efce2",
-      "size": 6786036,
-      "url": "https://github.com/he-music/mpv-bundles/releases/download/v0.42.0-4/libmpv-linux-arm64-v0.42.0-4.tar.gz"
+      "sha256": "6c51af8d6bd5f0f494590af22a3b9a6b12fa9bd2706b74a6a2b4acbb0e0e6a1d",
+      "size": 6859548,
+      "url": "https://github.com/he-music/mpv-bundles/releases/download/v0.42.0-5/libmpv-linux-arm64-v0.42.0-5.tar.gz"
     },
     "windows/amd64": {
-      "asset": "libmpv-windows-amd64-v0.42.0-4.tar.gz",
+      "asset": "libmpv-windows-amd64-v0.42.0-5.tar.gz",
       "correspondingSourceStatus": "project-fixed-sources-and-windows-runtime-materials",
       "library": "libmpv-2.dll",
       "licenseFiles": {
         "licenses/NOTICE.txt": {
-          "sha256": "7ddf17669f6a6696e268c5c40c2650a78928a5302ca666e67e3192bb983c6762",
+          "sha256": "37229c7d4533c190b0c153092755d3fb6798f1034e3e14cf76952d8d321ddda5",
           "size": 564
         },
         "licenses/NOTICES.md": {
-          "sha256": "204fab24535149c19c2e5dcfb8ec78ca68081976279e471d4020c1ce723c0077",
-          "size": 3370
+          "sha256": "184a47024fc0007f98827fac5a6103e40161dec2e320a8376146cc738c3bffab",
+          "size": 3891
         },
         "licenses/SOURCE-MATERIALS.json": {
-          "sha256": "e9010cf537ae9ff6e48e254e2c41e936db829d0216af7dc15e09cdd75660709f",
+          "sha256": "ba813195566bd9cab3b674573819366b9419bde37d8ef07811e4482599d4c9e7",
           "size": 708
         },
         "licenses/fast_float/LICENSE-APACHE": {
@@ -381,6 +393,10 @@
         "licenses/libass/COPYING": {
           "sha256": "f7e30699d02798351e7f839e3d3bfeb29ce65e44efa7735c225464c4fd7dfe9c",
           "size": 755
+        },
+        "licenses/libmpv-scripts-BSD-3-Clause.txt": {
+          "sha256": "0c14b42c71665dbf62b5a94ae3392b9a81268572bcc603d98a303a9988cf5e57",
+          "size": 1635
         },
         "licenses/libplacebo/LICENSE": {
           "sha256": "b3aa400aca6d2ba1f0bd03bd98d03d1fe7489a3bbb26969d72016360af8a5c9d",
@@ -506,6 +522,14 @@
           "sha256": "3200024286eb0a33c22da3a31c470df07c7b8cfbead2b9528195d67d107264ec",
           "size": 1445
         },
+        "licenses/windows-toolchain/libtasn1/COPYING": {
+          "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+          "size": 35149
+        },
+        "licenses/windows-toolchain/libtasn1/COPYING.LESSERv2": {
+          "sha256": "20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95",
+          "size": 26419
+        },
         "licenses/windows-toolchain/libtre/LICENSE": {
           "sha256": "6a50ab50d856b30c965cf2dd899e577ec108c938242fd3a2e7a7a25eed996200",
           "size": 1479
@@ -554,11 +578,7 @@
           "sha256": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a",
           "size": 10175
         },
-        "licenses/windows-toolchain/pcre2/COPYING": {
-          "sha256": "99272c55f3dcfa07a8a7e15a5c1a33096e4727de74241d65fa049fccfdd59507",
-          "size": 97
-        },
-        "licenses/windows-toolchain/pcre2/LICENCE.md": {
+        "licenses/windows-toolchain/pcre2/LICENSE.md": {
           "sha256": "197d8a73ffee0d6b09adba2f9c677b5f5aede24edf89258a68e48248d010d811",
           "size": 4011
         },
@@ -623,7 +643,7 @@
           "size": 1549
         }
       },
-      "manifestSHA256": "167a8fde55e3ac08bdd6bec5940a692730ffa084d0b1b5898be2cb912ec48838",
+      "manifestSHA256": "02a757518a2c04ee1cde5366a0e5cb865c308922f751b6cefdd5dc3f28af2bab",
       "root": "mpv",
       "runtimeFiles": {
         "libiconv-2.dll": {
@@ -631,29 +651,29 @@
           "size": 1120768
         },
         "libmpv-2.dll": {
-          "sha256": "9926333345d82e3c2084ddc561447a6e4592e60a1cea73899e986d937d26f482",
-          "size": 15653888
+          "sha256": "ae84bd193e41ccc5edc3e35181705fa0b749ea01a0465fe3a911940a0c0e1e2b",
+          "size": 15800320
         }
       },
-      "sha256": "e815b430c8131d7ed7764be51a1768f4fce310b838ccddfff874a663189b94d6",
-      "size": 8038083,
-      "url": "https://github.com/he-music/mpv-bundles/releases/download/v0.42.0-4/libmpv-windows-amd64-v0.42.0-4.tar.gz"
+      "sha256": "465b95693f55fee9a1384ae6bd811baf12cf1368d394ee63c15a3ace541b6f2b",
+      "size": 8136750,
+      "url": "https://github.com/he-music/mpv-bundles/releases/download/v0.42.0-5/libmpv-windows-amd64-v0.42.0-5.tar.gz"
     },
     "windows/arm64": {
-      "asset": "libmpv-windows-arm64-v0.42.0-4.tar.gz",
+      "asset": "libmpv-windows-arm64-v0.42.0-5.tar.gz",
       "correspondingSourceStatus": "project-fixed-sources-and-windows-runtime-materials",
       "library": "libmpv-2.dll",
       "licenseFiles": {
         "licenses/NOTICE.txt": {
-          "sha256": "7ddf17669f6a6696e268c5c40c2650a78928a5302ca666e67e3192bb983c6762",
+          "sha256": "37229c7d4533c190b0c153092755d3fb6798f1034e3e14cf76952d8d321ddda5",
           "size": 564
         },
         "licenses/NOTICES.md": {
-          "sha256": "204fab24535149c19c2e5dcfb8ec78ca68081976279e471d4020c1ce723c0077",
-          "size": 3370
+          "sha256": "184a47024fc0007f98827fac5a6103e40161dec2e320a8376146cc738c3bffab",
+          "size": 3891
         },
         "licenses/SOURCE-MATERIALS.json": {
-          "sha256": "caedd3405edcd72cce2244d43129b70f68b2b3515143a5eae0be94a2b449a08b",
+          "sha256": "99f9c59215f7b8f0bfb8939a74ea4b6ef5dd4680e8cd149f4ed760c56ea95e7d",
           "size": 708
         },
         "licenses/fast_float/LICENSE-APACHE": {
@@ -695,6 +715,10 @@
         "licenses/libass/COPYING": {
           "sha256": "f7e30699d02798351e7f839e3d3bfeb29ce65e44efa7735c225464c4fd7dfe9c",
           "size": 755
+        },
+        "licenses/libmpv-scripts-BSD-3-Clause.txt": {
+          "sha256": "0c14b42c71665dbf62b5a94ae3392b9a81268572bcc603d98a303a9988cf5e57",
+          "size": 1635
         },
         "licenses/libplacebo/LICENSE": {
           "sha256": "b3aa400aca6d2ba1f0bd03bd98d03d1fe7489a3bbb26969d72016360af8a5c9d",
@@ -820,6 +844,14 @@
           "sha256": "3200024286eb0a33c22da3a31c470df07c7b8cfbead2b9528195d67d107264ec",
           "size": 1445
         },
+        "licenses/windows-toolchain/libtasn1/COPYING": {
+          "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+          "size": 35149
+        },
+        "licenses/windows-toolchain/libtasn1/COPYING.LESSERv2": {
+          "sha256": "20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95",
+          "size": 26419
+        },
         "licenses/windows-toolchain/libtre/LICENSE": {
           "sha256": "6a50ab50d856b30c965cf2dd899e577ec108c938242fd3a2e7a7a25eed996200",
           "size": 1479
@@ -868,11 +900,7 @@
           "sha256": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a",
           "size": 10175
         },
-        "licenses/windows-toolchain/pcre2/COPYING": {
-          "sha256": "99272c55f3dcfa07a8a7e15a5c1a33096e4727de74241d65fa049fccfdd59507",
-          "size": 97
-        },
-        "licenses/windows-toolchain/pcre2/LICENCE.md": {
+        "licenses/windows-toolchain/pcre2/LICENSE.md": {
           "sha256": "197d8a73ffee0d6b09adba2f9c677b5f5aede24edf89258a68e48248d010d811",
           "size": 4011
         },
@@ -937,7 +965,7 @@
           "size": 1549
         }
       },
-      "manifestSHA256": "95a32d7c052cfa79493c6ec86eff610315bb558373266fbf346ca793f3b8d0de",
+      "manifestSHA256": "097581d2121fe5ea1f2bcc8bb44a1a67133acb10e7a8c08ca89a8877391d698a",
       "root": "mpv",
       "runtimeFiles": {
         "libiconv-2.dll": {
@@ -945,13 +973,13 @@
           "size": 1110528
         },
         "libmpv-2.dll": {
-          "sha256": "0bdc2adac8d7226708ae24c50ce77e5bf4490c95982bf5d8e764651594a7eb3b",
-          "size": 14017536
+          "sha256": "b8997c388b4f48d987c7d051043deb9e79b1507aafc68ecad19fbea08bef7dc6",
+          "size": 14140416
         }
       },
-      "sha256": "aed0cbf3635cb33619db163be6ceb89f6ca4f8b5b44f95df680af2f36224e97e",
-      "size": 7757138,
-      "url": "https://github.com/he-music/mpv-bundles/releases/download/v0.42.0-4/libmpv-windows-arm64-v0.42.0-4.tar.gz"
+      "sha256": "fb3d57002c46606d7cd28311fd4b424a9df8877ddd574b303dca010a26a9e3e8",
+      "size": 7847893,
+      "url": "https://github.com/he-music/mpv-bundles/releases/download/v0.42.0-5/libmpv-windows-arm64-v0.42.0-5.tar.gz"
     }
   }
 }

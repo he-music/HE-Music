@@ -26,6 +26,7 @@ export class MpvAutoMixEngine implements IPlaybackEngine {
   private finishTimer?: ReturnType<typeof setTimeout>;
   private retiring?: Promise<void>;
   private sessionOffset = 0;
+  private spectrumDemand = false;
   private detach: () => void;
   private readonly listeners = new Set<(event: PlaybackEvent) => void>();
 
@@ -133,6 +134,13 @@ export class MpvAutoMixEngine implements IPlaybackEngine {
     this.prepared?.deck.setEqualizerCalibration(calibration);
     this.fading?.setEqualizerCalibration(calibration);
   }
+  getFrequencyData(buffer?: Uint8Array<ArrayBuffer>) {
+    return this.active.getFrequencyData(buffer);
+  }
+  setSpectrumDemand(enabled: boolean): void {
+    this.spectrumDemand = enabled;
+    this.active.setSpectrumDemand(enabled);
+  }
   onEvent(listener: (event: PlaybackEvent) => void) {
     this.listeners.add(listener);
     return () => {
@@ -229,7 +237,9 @@ export class MpvAutoMixEngine implements IPlaybackEngine {
       this.fading = from;
       if (to.getRate() !== rate) this.restoreRate = rate;
       this.detach();
+      from.setSpectrumDemand(false);
       this.active = to;
+      to.setSpectrumDemand(this.spectrumDemand);
       this.sessionOffset = nextSession - to.sessionId;
       this.detach = this.attach(to);
       this.finishTimer = setTimeout(() => this.finishFade(), fadeSeconds * 1000 + 100);

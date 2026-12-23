@@ -5,9 +5,9 @@ import { createSfcHostNode, mountProductionSfc } from "@/test/productionSfc";
 const cleanups: Array<() => void> = [];
 afterEach(() => cleanups.splice(0).forEach((close) => close()));
 
-async function fixture() {
+async function fixture(nativeBands = false) {
   const status = Vue.reactive({ showFullPlayer: true, playStatus: true, lyricIndex: 0 });
-  const props = Vue.reactive({ show: true, height: 60, color: "#aaeeff" });
+  const props = Vue.reactive({ show: true, height: 60, color: "#aaeeff", nativeBands });
   const width = Vue.ref(900);
   const visibility = Vue.ref("visible");
   const context = {
@@ -19,9 +19,10 @@ async function fixture() {
     fill: vi.fn(),
   };
   const getContext = vi.fn(() => context);
+  const demand = vi.fn();
   const sample = vi.fn((buffer?: Uint8Array<ArrayBuffer>) => {
-    const data = buffer ?? new Uint8Array(256);
-    data[10] = 255;
+    const data = buffer ?? new Uint8Array(nativeBands ? 32 : 256);
+    data[nativeBands ? 0 : 10] = 255;
     return data;
   });
   let onFrame: (() => void) | undefined;
@@ -41,7 +42,9 @@ async function fixture() {
     new URL("./PlayerSpectrum.vue", import.meta.url),
     {
       "@/stores/status": { useStatusStore: () => status },
-      "@/core/playback/player": { usePlayer: () => ({ getSpectrumData: sample }) },
+      "@/core/playback/player": {
+        usePlayer: () => ({ getSpectrumData: sample, setSpectrumDemand: demand }),
+      },
       "@vueuse/core": {
         useDocumentVisibility: () => visibility,
         useElementSize: () => ({ width }),
@@ -56,6 +59,7 @@ async function fixture() {
   cleanups.push(host.close);
   await Vue.nextTick();
   return {
+    demand,
     tick: () => onFrame?.(),
     canvas: () => host.all().find((node) => node.tag === "canvas"),
     context,
@@ -84,8 +88,16 @@ it("每帧复用频谱缓冲和绘制上下文，一次填充所有柱形", asyn
   expect(context.fillStyle).toBe("#aaeeff");
 });
 
+it("绘制 mpv 的第一个频带，不跳过 Web Audio 的起始频点", async () => {
+  const { tick, context } = await fixture(true);
+  tick();
+  expect(context.roundRect).toHaveBeenCalledTimes(2);
+  expect(context.roundRect.mock.calls[0]?.slice(1, 4)).toEqual([0, expect.any(Number), 60]);
+});
+
 it("不可见或暂停时停止采样，恢复后继续绘制并在卸载时停止", async () => {
-  const { host, tick, context, sample, status, visibility } = await fixture();
+  const { host, tick, context, sample, demand, status, visibility } = await fixture();
+  expect(demand).toHaveBeenLastCalledWith(true);
   for (const state of [
     { stop: () => (visibility.value = "hidden"), start: () => (visibility.value = "visible") },
     { stop: () => (status.playStatus = false), start: () => (status.playStatus = true) },
@@ -95,6 +107,7 @@ it("不可见或暂停时停止采样，恢复后继续绘制并在卸载时停�
     const clears = context.clearRect.mock.calls.length;
     state.stop();
     await Vue.nextTick();
+    expect(demand).toHaveBeenLastCalledWith(false);
     tick();
     tick();
     expect(sample).toHaveBeenCalledTimes(calls);
@@ -102,10 +115,12 @@ it("不可见或暂停时停止采样，恢复后继续绘制并在卸载时停�
 
     state.start();
     await Vue.nextTick();
+    expect(demand).toHaveBeenLastCalledWith(true);
     tick();
     expect(sample).toHaveBeenCalledTimes(calls + 1);
   }
   host.close();
+  expect(demand).toHaveBeenLastCalledWith(false);
   tick();
   expect(sample).toHaveBeenCalledTimes(3);
 });
