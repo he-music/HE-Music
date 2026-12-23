@@ -983,10 +983,10 @@ export const MpvPlayback = {
   /** 均衡器属于播放器实例，切歌不需要重新挂载滤镜。 */
   setEqualizer: bind<[number, MpvEqualizerBand[], number], void>("MpvPlayback.SetEqualizer", (lifecycle: number, bands: MpvEqualizerBand[], preampDb: number) => [lifecycle, bands, preampDb]),
   setMixMuted: bind<[MpvDeckRef, boolean], void>("MpvPlayback.SetMixMuted", (deck: MpvDeckRef, muted: boolean) => [deck, muted]),
-  setSpectrumDemand: bind<[number, boolean], void>("MpvPlayback.SetSpectrumDemand", (lifecycle: number, enabled: boolean) => [lifecycle, enabled]),
   setOutputDevice: bind<[number, string], void>("MpvPlayback.SetOutputDevice", (lifecycle: number, device: string) => [lifecycle, device]),
   setRate: bind<[number, number, number], void>("MpvPlayback.SetRate", (lifecycle: number, session: number, value: number) => [lifecycle, session, value]),
   setReplayGainDb: bind<[number, number, number], void>("MpvPlayback.SetReplayGainDb", (lifecycle: number, session: number, db: number) => [lifecycle, session, db]),
+  setSpectrumDemand: bind<[number, boolean], void>("MpvPlayback.SetSpectrumDemand", (lifecycle: number, enabled: boolean) => [lifecycle, enabled]),
   setVolume: bind<[number, number, number], void>("MpvPlayback.SetVolume", (lifecycle: number, session: number, value: number) => [lifecycle, session, value]),
   snapshot: bind<[number], MpvSnapshot>("MpvPlayback.Snapshot", (lifecycle: number) => [lifecycle]),
   startMixFade: bind<[MpvDeckRef, MpvDeckRef, number, boolean], void>("MpvPlayback.StartMixFade", (outgoing: MpvDeckRef, incoming: MpvDeckRef, seconds: number, bassSwap: boolean) => [outgoing, incoming, seconds, bassSwap]),
