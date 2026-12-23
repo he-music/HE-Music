@@ -89,9 +89,7 @@ class Context {
     this.sourceElement = element;
     return new GraphNode();
   }
-  createAnalyser() {
-    return new GraphNode();
-  }
+  createAnalyser = vi.fn(() => new GraphNode());
   createGain() {
     return [this.preamp, this.normalization, this.gain, this.output][this.gainCount++];
   }
@@ -165,6 +163,28 @@ const flush = async () => {
 };
 
 describe("production AudioManager Web Audio consumption", () => {
+  it("全屏频谱按需读取输出，不改变歌词动效的分析器", async () => {
+    await manager.play("https://audio.invalid/spectrum.mp3");
+    const context = lastContext();
+    const lyricAnalyser = context.createAnalyser.mock.results[0]?.value;
+    expect(manager.getFrequencyData()).toEqual(Uint8Array.of(12, 34));
+    expect(context.createAnalyser).toHaveBeenCalledTimes(1);
+
+    expect(manager.getSpectrumData()).toEqual(Uint8Array.of(12, 34));
+    const spectrumAnalyser = context.createAnalyser.mock.results[1]?.value;
+    expect(spectrumAnalyser).toMatchObject({
+      fftSize: 512,
+      minDecibels: -90,
+      maxDecibels: -24,
+      smoothingTimeConstant: 0,
+    });
+    expect(context.output.connect).toHaveBeenCalledWith(spectrumAnalyser);
+    expect(lyricAnalyser).not.toHaveProperty("smoothingTimeConstant");
+
+    manager.getSpectrumData();
+    expect(context.createAnalyser).toHaveBeenCalledTimes(2);
+  });
+
   it("publishes capability changes without subscribing settings consumers to media clocks", async () => {
     const { watch } = await import("vue");
     const { playbackCapabilities } = await import("./audioManager");

@@ -59,9 +59,10 @@ type MpvSnapshot struct {
 }
 
 type MpvEvent struct {
-	Type     MpvEventType `json:"type"`
-	Snapshot MpvSnapshot  `json:"snapshot"`
-	Spectrum []float64    `json:"spectrum,omitempty"`
+	Type               MpvEventType `json:"type"`
+	Snapshot           MpvSnapshot  `json:"snapshot"`
+	Spectrum           []float64    `json:"spectrum,omitempty"` // FFT 线性幅度，不按帧归一化。
+	SpectrumSampleRate int          `json:"spectrumSampleRate,omitempty"`
 }
 
 var (
@@ -102,7 +103,7 @@ type mpvSession struct {
 	equalizer      *mpvEqualizer
 	mixAttenuation float64
 	mixFade        *mpvMixFade
-	spectrum       []float64
+	spectrum       mpvSpectrumFrame
 	spectrumDemand bool
 }
 
@@ -263,7 +264,7 @@ func (p *MpvPlayback) SetSpectrumDemand(ctx context.Context, lifecycle uint64, e
 	return p.withLifecycle(ctx, lifecycle, func(s *mpvSession) error {
 		s.spectrumDemand = enabled
 		if !enabled {
-			s.spectrum = nil
+			s.spectrum = mpvSpectrumFrame{}
 		}
 		return nil
 	})
@@ -636,7 +637,7 @@ func (p *MpvPlayback) Destroy(ctx context.Context, lifecycle uint64) error {
 
 func (s *mpvSession) destroyLocked() {
 	s.mixAttenuation, s.mixFade = 0, nil
-	s.spectrum = nil
+	s.spectrum = mpvSpectrumFrame{}
 	s.spectrumDemand = false
 	s.clearEqualizerLocked()
 	if s.pendingCancel != nil {
@@ -715,7 +716,6 @@ func (s *mpvSession) poll(ctx context.Context) {
 				s.syncPlaybackStateLocked()
 				s.pollAudioInfoLocked()
 				if s.snapshot.State == MpvStatePlaying && s.spectrumDemand {
-					s.spectrum = nil
 					s.pollSpectrumLocked()
 				}
 				s.emitLocked("timeupdate")
@@ -726,6 +726,7 @@ func (s *mpvSession) poll(ctx context.Context) {
 }
 
 func (s *mpvSession) pollSpectrumLocked() {
+	s.spectrum = mpvSpectrumFrame{}
 	var node mpvNode
 	if s.api.getProperty(s.handle, "pcm-tap-frame", mpvFormatNode, unsafe.Pointer(&node)) < 0 {
 		return
@@ -735,11 +736,11 @@ func (s *mpvSession) pollSpectrumLocked() {
 	if !ok {
 		return
 	}
-	bands := mpvSpectrum(frame.Samples, frame.Channels, mpvSpectrumBands)
+	bands := mpvSpectrum(frame.Samples, frame.Channels)
 	if bands == nil {
 		return
 	}
-	s.spectrum = bands
+	s.spectrum = mpvSpectrumFrame{bands: bands, sampleRate: frame.SampleRate}
 }
 
 func (s *mpvSession) syncPlaybackStateLocked() {
@@ -895,7 +896,8 @@ func (s *mpvSession) emitLocked(kind MpvEventType) {
 	if s.emit != nil {
 		event := MpvEvent{Type: kind, Snapshot: s.snapshot}
 		if kind == "timeupdate" && s.snapshot.State == MpvStatePlaying && s.spectrumDemand {
-			event.Spectrum = s.spectrum
+			event.Spectrum = s.spectrum.bands
+			event.SpectrumSampleRate = s.spectrum.sampleRate
 		}
 		s.emit(event)
 	}

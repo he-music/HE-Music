@@ -134,6 +134,9 @@ export class MpvAutoMixEngine implements IPlaybackEngine {
     this.prepared?.deck.setEqualizerCalibration(calibration);
     this.fading?.setEqualizerCalibration(calibration);
   }
+  get frequencySampleRate(): number | undefined {
+    return this.active.frequencySampleRate;
+  }
   getFrequencyData(buffer?: Uint8Array<ArrayBuffer>) {
     return this.active.getFrequencyData(buffer);
   }

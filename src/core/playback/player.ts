@@ -1018,11 +1018,15 @@ class Player {
     audioManager.setSpectrumDemand(enabled);
   }
 
+  get spectrumSampleRate(): number | undefined {
+    return audioManager.frequencySampleRate;
+  }
+
   /**
    * 获取频谱数据
    */
   getSpectrumData(buffer?: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
-    return audioManager.getFrequencyData(buffer);
+    return audioManager.getSpectrumData(buffer);
   }
   /**
    * 重置状态

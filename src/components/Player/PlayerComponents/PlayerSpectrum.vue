@@ -9,6 +9,8 @@ import { useStatusStore } from "@/stores/status";
 import { usePlayer } from "@/core/playback/player";
 import { useDocumentVisibility, useElementSize, useRafFn } from "@vueuse/core";
 import { computed, onBeforeUnmount, useTemplateRef, watch } from "vue";
+import { createSpectrumBands, getSpectrumBandPeak } from "./spectrumBands";
+import { followSpectrumLevel } from "./spectrumEnvelope";
 
 const props = withDefaults(
   defineProps<{
@@ -39,18 +41,30 @@ const canDraw = computed(
 );
 
 let spectrumBuffer: Uint8Array<ArrayBuffer> | undefined;
+let bandSampleRate = 0;
+let bands: ReturnType<typeof createSpectrumBands> = [];
+let levels = new Float32Array(0);
 
-const drawSpectrum = () => {
+const drawSpectrum = ({ delta }: { delta: number }) => {
   const ctx = context.value;
   if (!ctx) return;
 
   const width = ctx.canvas.width;
   const height = ctx.canvas.height;
   const data = player.getSpectrumData(spectrumBuffer);
-  if (data.length) spectrumBuffer = data;
   ctx.clearRect(0, 0, width, height);
-  const firstBin = 10;
-  const barCount = Math.ceil((data.length - firstBin) / 2.5);
+  const sampleRate = player.spectrumSampleRate;
+  if (!data.length || !sampleRate) {
+    levels.fill(0);
+    return;
+  }
+  if (bandSampleRate !== sampleRate || spectrumBuffer?.length !== data.length) {
+    bands = createSpectrumBands(data.length, sampleRate);
+    bandSampleRate = sampleRate;
+    levels = new Float32Array(bands.length);
+  }
+  spectrumBuffer = data;
+  const barCount = bands.length;
   if (barCount <= 0) return;
 
   const step = width / barCount / 2;
@@ -60,8 +74,11 @@ const drawSpectrum = () => {
   ctx.fillStyle = props.color;
   ctx.beginPath();
   for (let i = 0; i < barCount; i++) {
-    const barHeight = (data[firstBin + i] / 255) * height;
-    if (barHeight === 0) continue;
+    const target = getSpectrumBandPeak(data, bands[i]) / 255;
+    const level = followSpectrumLevel(levels[i], target, delta);
+    levels[i] = level;
+    const barHeight = level * height;
+    if (barHeight < 1) continue;
     const y = height - barHeight;
     ctx.roundRect(center + i * step, y, barWidth, barHeight, radius);
     ctx.roundRect(center - i * step - barWidth, y, barWidth, barHeight, radius);
@@ -78,6 +95,7 @@ watch(
       resume();
     } else {
       pause();
+      levels.fill(0);
       const ctx = context.value;
       if (wasDrawing && ctx) ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
     }

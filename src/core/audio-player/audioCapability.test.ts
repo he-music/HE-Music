@@ -163,6 +163,7 @@ function asContext(context: FakeAudioContext): AudioContext {
 function graphLease(context: FakeAudioContext): AudioGraphLease {
   const source = new FakeNode();
   const analyser = new FakeNode();
+  const spectrumAnalyser = new FakeNode();
   const gain = new FakeNode() as FakeNode & { gain: FakeAudioParam };
   gain.gain = new FakeAudioParam();
   gain.gain.value = 1;
@@ -170,6 +171,7 @@ function graphLease(context: FakeAudioContext): AudioGraphLease {
     context: asContext(context),
     source: source as unknown as MediaElementAudioSourceNode,
     analyser: analyser as unknown as AnalyserNode,
+    spectrumAnalyser: spectrumAnalyser as unknown as AnalyserNode,
     normalization: context.normalization as unknown as GainNode,
     gain: gain as unknown as GainNode,
     output: gain as unknown as GainNode,

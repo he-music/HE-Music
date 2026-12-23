@@ -147,9 +147,9 @@ describe("mpv AutoMix", () => {
       next.send({
         type: "timeupdate",
         snapshot: { ...(await next.provider.snapshot(3)), state: "playing" },
-        spectrum: [0.5],
+        spectrum: [0.0168],
       });
-      expect(Array.from(engine.getFrequencyData())).toEqual([128]);
+      expect(Array.from(engine.getFrequencyData())).toEqual([210]);
     } else {
       expect(next.provider.setSpectrumDemand).not.toHaveBeenCalled();
     }
@@ -525,7 +525,7 @@ describe("MpvPlaybackEngine", () => {
     expect(provider.pause).toHaveBeenCalled();
     expect(provider.setOutputDevice).toHaveBeenCalledTimes(1);
   });
-  it("接收原生频谱并在需求关闭时清空缓存", async () => {
+  it("接收原生频谱和 PCM 采样率，并在需求关闭时清空缓存", async () => {
     const { engine, provider, send } = setup();
     await engine.init();
     await engine.play("track");
@@ -533,15 +533,18 @@ describe("MpvPlaybackEngine", () => {
     await vi.waitFor(() => expect(provider.setSpectrumDemand).toHaveBeenCalledWith(1, true));
     send({
       type: "timeupdate",
-      snapshot: { ...((await provider.snapshot(1)) as MpvSnapshot), state: "playing" },
-      spectrum: [0, 0.5, 1],
+      snapshot: { ...(await provider.snapshot(1)), state: "playing", sampleRate: 96_000 },
+      spectrum: [0, 0.00168, 0.0168, 1],
+      spectrumSampleRate: 48_000,
     });
-    expect(Array.from(engine.getFrequencyData?.() ?? [])).toEqual([0, 128, 255]);
+    expect(Array.from(engine.getFrequencyData())).toEqual([0, 133, 210, 255]);
+    expect(engine.frequencySampleRate).toBe(48_000);
     send({
       type: "seeking",
       snapshot: { ...(await provider.snapshot(1)), state: "playing" },
     });
     expect(Array.from(engine.getFrequencyData())).toEqual([]);
+    expect(engine.frequencySampleRate).toBeUndefined();
     engine.setSpectrumDemand(false);
     await vi.waitFor(() => expect(provider.setSpectrumDemand).toHaveBeenLastCalledWith(1, false));
     send({

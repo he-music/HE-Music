@@ -1,6 +1,8 @@
 import { afterEach, expect, it, vi } from "vitest";
 import * as Vue from "vue";
 import { createSfcHostNode, mountProductionSfc } from "@/test/productionSfc";
+import * as spectrumBands from "./spectrumBands";
+import * as spectrumEnvelope from "./spectrumEnvelope";
 
 const cleanups: Array<() => void> = [];
 afterEach(() => cleanups.splice(0).forEach((close) => close()));
@@ -25,11 +27,12 @@ async function fixture() {
     data[10] = 255;
     return data;
   });
-  let onFrame: (() => void) | undefined;
+  type Draw = (frame: { delta: number }) => void;
+  let onFrame: Draw | undefined;
   const pause = vi.fn(() => {
     onFrame = undefined;
   });
-  const useRafFn = vi.fn((draw: () => void) => {
+  const useRafFn = vi.fn((draw: Draw) => {
     Vue.onScopeDispose(pause);
     return {
       pause,
@@ -43,8 +46,14 @@ async function fixture() {
     {
       "@/stores/status": { useStatusStore: () => status },
       "@/core/playback/player": {
-        usePlayer: () => ({ getSpectrumData: sample, setSpectrumDemand: demand }),
+        usePlayer: () => ({
+          getSpectrumData: sample,
+          setSpectrumDemand: demand,
+          spectrumSampleRate: 48_000,
+        }),
       },
+      "./spectrumBands": spectrumBands,
+      "./spectrumEnvelope": spectrumEnvelope,
       "@vueuse/core": {
         useDocumentVisibility: () => visibility,
         useElementSize: () => ({ width }),
@@ -60,7 +69,7 @@ async function fixture() {
   await Vue.nextTick();
   return {
     demand,
-    tick: () => onFrame?.(),
+    tick: (delta = 30) => onFrame?.({ delta }),
     canvas: () => host.all().find((node) => node.tag === "canvas"),
     context,
     getContext,
@@ -97,6 +106,37 @@ it("跳过直流频点，避免中心柱固定在最高", async () => {
   });
   tick();
   expect(context.roundRect).not.toHaveBeenCalled();
+});
+
+it("将 12 kHz 画在外侧，同时略过 16 kHz 以上的频点", async () => {
+  const { tick, context, sample } = await fixture();
+  sample.mockImplementation(() => {
+    const data = new Uint8Array(256);
+    data[1] = 255; // 93.75 Hz
+    data[128] = 102; // 12 kHz
+    data[192] = 255; // 18 kHz
+    return data;
+  });
+
+  tick();
+
+  expect(context.roundRect).toHaveBeenCalledTimes(4);
+  const [low, , high] = context.roundRect.mock.calls;
+  expect(low[0]).toBe(450);
+  expect(high[0]).toBeGreaterThan(800);
+  expect(high[3]).toBeCloseTo(15.17);
+});
+
+it("鼓点后即使输入归零，柱形仍按时间平顺回落", async () => {
+  const { tick, context, sample } = await fixture();
+  tick();
+  const peak = context.roundRect.mock.calls[0][3];
+  expect(peak).toBeCloseTo(37.93);
+
+  sample.mockImplementation((buffer) => (buffer ?? new Uint8Array(256)).fill(0));
+  context.roundRect.mockClear();
+  tick(180);
+  expect(context.roundRect.mock.calls[0][3] / peak).toBeCloseTo(0.368);
 });
 
 it("不可见或暂停时停止采样，恢复后继续绘制并在卸载时停止", async () => {

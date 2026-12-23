@@ -12,6 +12,7 @@ import {
   type PlaybackError,
   type PlayOptions,
 } from "./IPlaybackEngine";
+import { spectrumMagnitudeToByte } from "./spectrumLevel";
 
 /** 单一原生实例；源命令串行发送，播放意图独立于异步源所有权。 */
 export class MpvPlaybackEngine implements IPlaybackEngine {
@@ -47,6 +48,7 @@ export class MpvPlaybackEngine implements IPlaybackEngine {
   private failure?: PlaybackError;
   private destroyed = false;
   private spectrum = new Uint8Array(0);
+  private spectrumSampleRate?: number;
   private spectrumDemand = false;
 
   constructor(
@@ -82,6 +84,9 @@ export class MpvPlaybackEngine implements IPlaybackEngine {
   }
   get equalizerSampleRate() {
     return this.snapshot?.sampleRate || undefined;
+  }
+  get frequencySampleRate(): number | undefined {
+    return this.spectrum.length ? this.spectrumSampleRate : undefined;
   }
   getFrequencyData(buffer?: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
     if (!this.spectrum.length) return this.spectrum;
@@ -400,9 +405,8 @@ export class MpvPlaybackEngine implements IPlaybackEngine {
       if (this.state !== "playing" || event.type === "seeking" || event.type === "seeked") {
         this.spectrum = new Uint8Array(0);
       } else if (event.type === "timeupdate") {
-        this.spectrum = Uint8Array.from(event.spectrum ?? [], (value) =>
-          Math.round(Math.max(0, Math.min(1, value)) * 255),
-        );
+        this.spectrumSampleRate = event.spectrumSampleRate;
+        this.spectrum = Uint8Array.from(event.spectrum ?? [], spectrumMagnitudeToByte);
       }
     }
 

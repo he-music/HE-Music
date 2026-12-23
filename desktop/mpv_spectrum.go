@@ -7,12 +7,18 @@ import (
 )
 
 const (
-	mpvFormatInt64   = 4
-	mpvFormatNode    = 6
-	mpvFormatMap     = 8
-	mpvFormatByteArr = 9
-	mpvSpectrumBands = 256
+	mpvFormatInt64     = 4
+	mpvFormatNode      = 6
+	mpvFormatMap       = 8
+	mpvFormatByteArr   = 9
+	mpvSpectrumFFTSize = 512
+	mpvSpectrumBands   = mpvSpectrumFFTSize / 2
 )
+
+type mpvSpectrumFrame struct {
+	bands      []float64
+	sampleRate int
+}
 
 type mpvByteArray struct {
 	data unsafe.Pointer
@@ -89,19 +95,14 @@ func (frame mpvPcmTapFrame) valid() bool {
 		len(frame.Samples)%frame.Channels == 0 && len(frame.Samples)/frame.Channels <= 4096
 }
 
-func mpvSpectrum(samples []float32, channels, bands int) []float64 {
-	if channels <= 0 || bands <= 0 || len(samples) < channels {
+func mpvSpectrum(samples []float32, channels int) []float64 {
+	const n = mpvSpectrumFFTSize
+	if channels <= 0 || len(samples)/channels < n {
 		return nil
 	}
-	frames := len(samples) / channels
-	n := 1
-	for n*2 <= frames && n < 4096 {
-		n *= 2
-	}
-	if n < 2 {
-		return nil
-	}
-	re, im := make([]float64, n), make([]float64, n)
+	// 使用最新的采样帧，与 Web Audio 的 FFT 窗口长度一致。
+	samples = samples[len(samples)-n*channels:]
+	var re, im [n]float64
 	for i := range re {
 		for channel := range channels {
 			sample := float64(samples[i*channels+channel])
@@ -109,10 +110,16 @@ func mpvSpectrum(samples []float32, channels, bands int) []float64 {
 				re[i] += sample / float64(channels)
 			}
 		}
-		re[i] *= 0.5 - 0.5*math.Cos(2*math.Pi*float64(i)/float64(n))
+		// AnalyserNode 同样对 FFT 输入使用周期 Blackman 窗。
+		angle := 2 * math.Pi * float64(i) / n
+		re[i] *= 0.42 - 0.5*math.Cos(angle) + 0.08*math.Cos(2*angle)
 	}
-	mpvFFT(re, im)
-	return mpvSpectrumBandsFromFFT(re, im, bands)
+	mpvFFT(re[:], im[:])
+	out := make([]float64, mpvSpectrumBands)
+	for i := range out {
+		out[i] = math.Hypot(re[i], im[i]) / n
+	}
+	return out
 }
 
 func mpvFFT(re, im []float64) {
@@ -143,32 +150,4 @@ func mpvFFT(re, im []float64) {
 			}
 		}
 	}
-}
-
-func mpvSpectrumBandsFromFFT(re, im []float64, bands int) []float64 {
-	n := len(re)
-	out := make([]float64, bands)
-	for k := 0; k < n/2; k++ {
-		magnitude := math.Hypot(re[k], im[k]) / float64(n)
-		band := int(float64(k) / float64(n/2) * float64(bands))
-		if band >= bands {
-			band = bands - 1
-		}
-		if magnitude > out[band] {
-			out[band] = magnitude
-		}
-	}
-	max := 0.0
-	for _, value := range out {
-		if value > max {
-			max = value
-		}
-	}
-	if max == 0 {
-		return out
-	}
-	for i := range out {
-		out[i] = math.Sqrt(out[i] / max)
-	}
-	return out
 }

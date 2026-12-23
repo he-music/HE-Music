@@ -11,6 +11,7 @@ import { peakLimiterName, type GainReductionStats } from "@/core/audio-player/pe
 import limiterUrl from "@/core/audio-player/peakLimiter.worklet?worker&url";
 import { isMygoGatewayResourceUrl } from "@/platform/gateway";
 import { replayGainScale, trackReplayGainDb, type ReplayGain } from "./replayGain";
+import { SPECTRUM_MAX_DB, SPECTRUM_MIN_DB } from "./spectrumLevel";
 
 export type AudioSourceAccess = "native" | "web-audio";
 
@@ -88,6 +89,7 @@ export interface AudioGraphLease {
   readonly context: AudioContext;
   readonly source: MediaElementAudioSourceNode;
   readonly analyser: AnalyserNode;
+  readonly spectrumAnalyser: AnalyserNode;
   readonly normalization: GainNode;
   readonly gain: GainNode;
   readonly output: GainNode;
@@ -186,6 +188,7 @@ export async function createAudioGraph(
   }
 
   let disposed = false;
+  let spectrumAnalyser: AnalyserNode | undefined;
   let seeking = false;
   let mixBus: GainNode | undefined;
   let primary: (AudioMixDeck & { source: MediaElementAudioSourceNode }) | undefined;
@@ -254,6 +257,18 @@ export async function createAudioGraph(
       return primary?.source ?? source;
     },
     analyser,
+    get spectrumAnalyser() {
+      if (!spectrumAnalyser) {
+        spectrumAnalyser = context.createAnalyser();
+        spectrumAnalyser.fftSize = 512;
+        spectrumAnalyser.minDecibels = SPECTRUM_MIN_DB;
+        spectrumAnalyser.maxDecibels = SPECTRUM_MAX_DB;
+        // 全屏频谱统一处理起落；歌词动效继续使用原分析器。
+        spectrumAnalyser.smoothingTimeConstant = 0;
+        output.connect(spectrumAnalyser);
+      }
+      return spectrumAnalyser;
+    },
     get normalization() {
       return primary?.normalization ?? normalization;
     },
@@ -300,7 +315,7 @@ export async function createAudioGraph(
       limiter?.port.close();
       for (const deck of decks) deck.dispose();
       if (!mixBus) disposeNodes([source, normalization]);
-      disposeNodes([mixBus, analyser, gain, limiter, output]);
+      disposeNodes([mixBus, analyser, spectrumAnalyser, gain, limiter, output]);
       void closeContext(context);
     },
   };
@@ -506,6 +521,9 @@ export class AudioProcessingDriver {
   }
   get analyser(): AnalyserNode | undefined {
     return this.graph?.analyser;
+  }
+  get spectrumAnalyser(): AnalyserNode | undefined {
+    return this.graph?.spectrumAnalyser;
   }
   get filters(): readonly BiquadFilterNode[] {
     return this.graph?.filters ?? [];

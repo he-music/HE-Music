@@ -396,8 +396,22 @@ export class BrowserPlaybackEngine implements IPlaybackEngine {
     return [...this.desiredGains];
   }
 
+  get frequencySampleRate(): number | undefined {
+    return this.driver.analyser?.context.sampleRate;
+  }
+
   getFrequencyData(buffer?: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
-    const analyser = this.driver.analyser;
+    return this.readFrequencyData(this.driver.analyser, buffer);
+  }
+
+  getSpectrumData(buffer?: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
+    return this.readFrequencyData(this.driver.spectrumAnalyser, buffer);
+  }
+
+  private readFrequencyData(
+    analyser: AnalyserNode | undefined,
+    buffer?: Uint8Array<ArrayBuffer>,
+  ): Uint8Array<ArrayBuffer> {
     if (!analyser) return new Uint8Array(0);
     const data =
       buffer?.length === analyser.frequencyBinCount

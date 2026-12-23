@@ -910,10 +910,13 @@ func requireMpvAC4Spectrum(t *testing.T, events <-chan MpvEvent, after MpvSnapsh
 				continue
 			}
 			if enabled && len(event.Spectrum) == mpvSpectrumBands && slices.Max(event.Spectrum) > 0 {
+				if event.SpectrumSampleRate <= 0 {
+					t.Fatalf("频谱缺少 PCM 采样率: %d", event.SpectrumSampleRate)
+				}
 				return
 			}
 			if !enabled {
-				if len(event.Spectrum) != 0 {
+				if len(event.Spectrum) != 0 || event.SpectrumSampleRate != 0 {
 					t.Fatal("关闭频谱后仍发送数据")
 				}
 				return

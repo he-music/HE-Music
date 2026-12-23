@@ -265,8 +265,14 @@ export class AudioManager {
     this.spectrumDemand = enabled;
     this.engine.setSpectrumDemand?.(enabled);
   }
+  public get frequencySampleRate(): number | undefined {
+    return this.engine.frequencySampleRate;
+  }
   public getFrequencyData(buffer?: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
     return this.engine.getFrequencyData?.(buffer) ?? new Uint8Array(0);
+  }
+  public getSpectrumData(buffer?: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
+    return this.engine.getSpectrumData?.(buffer) ?? this.getFrequencyData(buffer);
   }
 
   public on(event: AudioEventType, callback: (event: Event) => void): void {

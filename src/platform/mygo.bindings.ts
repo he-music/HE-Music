@@ -455,7 +455,9 @@ export interface MpvEqualizerBand {
 export interface MpvEvent {
   type: MpvEventType;
   snapshot: MpvSnapshot;
+  /** FFT 线性幅度，不按帧归一化。 */
   spectrum?: number[];
+  spectrumSampleRate?: number;
 }
 
 export type MpvEventType = "loadstart" | "loadedmetadata" | "audioinfochange" | "durationchange" | "loadeddata" | "canplay" | "play" | "playing" | "pause" | "waiting" | "statechange" | "seeking" | "seeked" | "ended" | "emptied" | "error" | "volumechange" | "ratechange" | "timeupdate" | "deviceschange";
