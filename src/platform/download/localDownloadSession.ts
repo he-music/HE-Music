@@ -1,5 +1,6 @@
 import { computed, shallowRef } from "vue";
 import { audioOutputFormat } from "@/platform/audioSource";
+import type { AudioFormatMapping } from "@/platform/audioSource";
 import { copyDownloadIssues, validDownloadIssues } from "./localDownloadDiagnostics";
 import type {
   DownloadIssue,
@@ -28,6 +29,7 @@ export interface LocalDownloadAccess {
 export interface LocalDownloadSource {
   readonly id: string;
   readonly platform: string;
+  readonly audioFormats?: readonly AudioFormatMapping[];
   readonly name: string;
   readonly links: readonly {
     readonly name: string;
@@ -43,15 +45,18 @@ export type LocalDownloadResolver = (
   resolveOptions?: DownloadResolveOptions,
 ) => Promise<{ url: string; format: string; metadata?: DownloadMetadata }>;
 
-/** Copy only resolver inputs; link URLs and song credentials never become retry data. */
-export function localDownloadSource(source: LocalDownloadSource): LocalDownloadSource {
+export function localDownloadSource(
+  source: LocalDownloadSource,
+  audioFormats: readonly AudioFormatMapping[] = source.audioFormats ?? [],
+): LocalDownloadSource {
   return Object.freeze({
     id: source.id,
     platform: source.platform,
+    ...(audioFormats.length ? { audioFormats: Object.freeze([...audioFormats]) } : {}),
     name: source.name,
     links: Object.freeze(
       source.links
-        .filter((link) => validLocalDownloadFormat(audioOutputFormat(source.platform, link.format)))
+        .filter((link) => validLocalDownloadFormat(audioOutputFormat(link.format, audioFormats)))
         .map(({ name, quality, format, size }) => Object.freeze({ name, quality, format, size })),
     ),
   });

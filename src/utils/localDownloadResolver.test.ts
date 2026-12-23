@@ -99,6 +99,7 @@ describe("mygo local download resolver candidate", () => {
     const kuwo = {
       ...source,
       platform: "kuwo",
+      audioFormats: [{ format: "aac", output_format: "m4a" }],
       links: [{ name: "aac", quality: 128, format: "aac", size: "1" }],
     };
     await expect(resolve("aac", kuwo)).resolves.toMatchObject({ format: "m4a" });
@@ -145,6 +146,7 @@ describe("mygo local download resolver candidate", () => {
     const encryptedSource = {
       ...source,
       platform,
+      audioFormats: [{ format: requested, output_format: output }],
       links: [{ name: "encrypted", quality: 2000, format: requested, size: "1" }],
     };
     await expect(resolve("encrypted", encryptedSource)).resolves.toMatchObject({ format: output });

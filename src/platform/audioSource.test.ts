@@ -81,11 +81,11 @@ describe("prepared local audio", () => {
         resolveSongAudioSource({ url: "https://cdn.example/audio", audio_params, format: "wav" }),
       ).toThrow();
     }
-    expect(audioOutputFormat("qq", "flac")).toBe("flac");
-    expect(audioOutputFormat("kuwo", "mflac")).toBe("flac");
-    expect(audioOutputFormat("kuwo", "mmp4")).toBe("mp4");
-    expect(audioOutputFormat("kuwo", "aac")).toBe("m4a");
-    expect(audioOutputFormat("kuwo", "mp4")).toBe("mp4");
-    expect(audioOutputFormat("soda", "aac")).toBe("m4a");
+    expect(audioOutputFormat("flac")).toBe("flac");
+    expect(audioOutputFormat("mflac", [{ format: "mflac", output_format: "flac" }])).toBe("flac");
+    expect(audioOutputFormat("mmp4", [{ format: "mmp4", output_format: "mp4" }])).toBe("mp4");
+    expect(audioOutputFormat("aac", [{ format: "aac", output_format: "m4a" }])).toBe("m4a");
+    expect(audioOutputFormat("mp4")).toBe("mp4");
+    expect(audioOutputFormat("aac", [{ format: "aac", output_format: "m4a" }])).toBe("m4a");
   });
 });

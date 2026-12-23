@@ -1,5 +1,7 @@
-import type { ReplayGain } from "@/core/audio-player/replayGain";
-import type { PlaybackAudioInfo } from "@/core/audio-player/playbackAudioInfo";
+export interface AudioFormatMapping {
+  readonly format: string;
+  readonly output_format: string;
+}
 
 export interface PlatformInfo {
   //平台id
@@ -20,6 +22,8 @@ export interface PlatformInfo {
   image_sizes: number[];
   // 平台音质
   qualities: PlatformQuality[];
+  // 平台音频格式映射
+  audio_formats?: AudioFormatMapping[];
   // 音质映射说明
   quality_map: Map<string, string>;
 }

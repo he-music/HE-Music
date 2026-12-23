@@ -51,7 +51,7 @@
 
 <script setup lang="ts">
 import { computed, onScopeDispose, ref, watch } from "vue";
-import { useSettingStore } from "@/stores";
+import { usePlatformStore, useSettingStore } from "@/stores";
 import { openSetting } from "@/utils/modal";
 import {
   createLocalDownloadPlan,
@@ -81,6 +81,7 @@ const props = defineProps<{
 const emit = defineEmits<{ close: [] }>();
 const { t } = useI18n();
 const settingStore = useSettingStore();
+const platformStore = usePlatformStore();
 const directory = computed(() => defaultGrantIndex(props.grants, settingStore.downloadPath));
 const quality = ref("");
 const busy = ref(false);
@@ -92,18 +93,21 @@ onScopeDispose(() => {
   closed = true;
   revision++;
 });
+const audioFormats = computed(
+  () => platformStore.getPlatformInfo(props.song.platform)?.audio_formats ?? [],
+);
 const supported = computed(() =>
   props.song.links.filter((link) =>
-    validLocalDownloadFormat(audioOutputFormat(props.song.platform, link.format)),
+    validLocalDownloadFormat(audioOutputFormat(link.format, audioFormats.value)),
   ),
 );
-const songSource = computed(() => localDownloadSource(props.song));
+const songSource = computed(() => localDownloadSource(props.song, audioFormats.value));
 const selected = computed(() => supported.value.find((link) => link.name === quality.value));
 const plan = computed(() => createLocalDownloadPlan(props.song, settingStore));
 const filename = computed(() =>
   normalizePortableFilename(
     plan.value.filenameStem,
-    audioOutputFormat(props.song.platform, selected.value?.format ?? "mp3"),
+    audioOutputFormat(selected.value?.format ?? "mp3", audioFormats.value),
   ),
 );
 const canStart = computed(
@@ -111,13 +115,14 @@ const canStart = computed(
     !!props.grants[directory.value] && !!selected.value && validDownloadFilename(filename.value),
 );
 watch(
-  () => props.song,
-  () => {
-    revision++;
-    quality.value =
-      supported.value.find((link) => link.name === "320mp3")?.name ??
-      supported.value.at(-1)?.name ??
-      "";
+  [() => props.song, supported],
+  ([song, links], [previousSong]) => {
+    if (song !== previousSong) {
+      revision++;
+    } else if (links.some((link) => link.name === quality.value)) {
+      return;
+    }
+    quality.value = links.find((link) => link.name === "320mp3")?.name ?? links.at(-1)?.name ?? "";
   },
   { immediate: true },
 );

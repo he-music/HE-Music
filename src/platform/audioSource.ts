@@ -1,6 +1,9 @@
 import { mygoGatewayOrigin } from "./gateway";
 import type { ReplayGain } from "@/core/audio-player/replayGain";
 
+import type { AudioFormatMapping } from "@/types/main.hemusic";
+export type { AudioFormatMapping } from "@/types/main.hemusic";
+
 export interface SongAudioSource {
   readonly url: string;
   readonly audio_params?: string;
@@ -8,14 +11,16 @@ export interface SongAudioSource {
   readonly replay_gain?: ReplayGain;
 }
 
-/** 请求格式保留给音乐平台；下载扩展名与媒体 MIME 使用解密后的容器格式。 */
-export function audioOutputFormat(platform: string, format: string): string {
+export function audioOutputFormat(
+  format: string,
+  mappings: readonly AudioFormatMapping[] = [],
+): string {
   const normalized = format.toLowerCase();
-  if (platform === "kuwo" && normalized === "mflac") return "flac";
-  if (platform === "kuwo" && normalized === "mmp4") return "mp4";
-  if (platform === "kuwo" && normalized === "aac") return "m4a";
-  if (platform === "soda" && ["aac", "flac"].includes(normalized)) return "m4a";
-  return normalized;
+  return (
+    mappings
+      .find((mapping) => mapping.format.toLowerCase() === normalized)
+      ?.output_format.toLowerCase() ?? normalized
+  );
 }
 
 /** 透传主服务准备的执行参数，解密分支不依赖音乐平台。 */

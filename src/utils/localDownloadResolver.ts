@@ -38,7 +38,7 @@ export function createMygoDownloadResolver(
   return async (quality, source, options): Promise<MygoDownloadResolution> => {
     try {
       const link = source.links.find((item) => item.name === quality);
-      const format = link ? audioOutputFormat(source.platform, link.format) : undefined;
+      const format = link ? audioOutputFormat(link.format, source.audioFormats) : undefined;
       if (!link || !format || !validLocalDownloadFormat(format)) throw new Error();
       const response = await request(source.id, source.platform, link.quality, link.format);
       if (!response || typeof response !== "object") throw new Error();

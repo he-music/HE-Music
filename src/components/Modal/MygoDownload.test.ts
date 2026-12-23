@@ -20,7 +20,9 @@ import {
 } from "@/platform/download/localDownloadSession";
 import { validLocalDownloadFormat } from "@/platform/download/localDownloadPersistence";
 import type { DownloadState, DirectoryGrant } from "@/platform/mygo.bindings";
-import type { SongInfo } from "@/types/main.hemusic";
+import type { AudioFormatMapping, SongInfo } from "@/types/main.hemusic";
+
+const catalog = Vue.reactive(new Map<string, { audio_formats: AudioFormatMapping[] }>());
 type Element = {
   tag: string;
   text: string;
@@ -105,6 +107,7 @@ function mount(props: object) {
     },
     "@/stores": {
       usePlatformStore: () => ({
+        getPlatformInfo: (platform: string) => catalog.get(platform),
         getPlatformQualityDescription: (_platform: string, name: string) => name,
       }),
       useSettingStore: () => ({
@@ -239,6 +242,7 @@ const grants: DirectoryGrant[] = [
 let access: LocalDownloadAccess;
 let snapshot: Partial<DownloadState>;
 beforeEach(() => {
+  catalog.clear();
   settings.downloadPath = "Music one";
   openSettings.mockClear();
   success.mockClear();
@@ -451,6 +455,7 @@ it.each([
   ["kuwo", "mflac", "flac"],
   ["qq", "mp3", "flac"],
 ])("实际 SFC 按返回格式下载 %s/%s → %s", async (platform, requested, output) => {
+  catalog.set(platform, { audio_formats: [{ format: requested, output_format: output }] });
   const request = vi.fn(async () => ({
     url: `https://cdn.test/audio.${output}`,
     format: output,
@@ -478,6 +483,25 @@ it.each([
     }),
   );
   expect(success).toHaveBeenCalledOnce();
+});
+
+it("平台目录晚于弹窗加载时，自动选中映射后可下载的音质", async () => {
+  const platform = "catalog-provider";
+  const view = mount({
+    song: {
+      ...song,
+      platform,
+      links: [{ name: "lossless", quality: 999, format: "alias", size: "1", url: "" }],
+    },
+    session,
+    grants,
+    chooseDirectory: async () => {},
+    resolveURL: vi.fn(),
+  });
+  expect(controls(view)[1].props.value).toBe("");
+  catalog.set(platform, { audio_formats: [{ format: "alias", output_format: "flac" }] });
+  await flush();
+  expect(controls(view)[1].props.value).toBe("lossless");
 });
 
 it("显示音源请求失败的 HTTP 状态，并记录可定位的错误原因", async () => {

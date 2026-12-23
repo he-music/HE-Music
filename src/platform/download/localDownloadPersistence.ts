@@ -8,10 +8,11 @@ import { createApplicationDatabase } from "@/platform/applicationStorage";
 import type { DownloadIssue } from "@/platform/mygo.bindings";
 import { copyDownloadIssues, validDownloadIssues } from "./localDownloadDiagnostics";
 
-import { audioOutputFormat } from "@/platform/audioSource";
+import { audioOutputFormat, type AudioFormatMapping } from "@/platform/audioSource";
 export interface LocalDownloadSnapshotSource {
   readonly id: string;
   readonly platform: string;
+  readonly audioFormats?: readonly AudioFormatMapping[];
   readonly name: string;
   readonly links: readonly {
     readonly name: string;
@@ -248,7 +249,13 @@ export function localDownloadSnapshot(value: unknown): LocalDownloadSnapshot {
       !Array.isArray(input.links)
     )
       throw invalid();
-    const sourcePlatform = input.platform;
+    const audioFormats = Array.isArray(input.audioFormats)
+      ? input.audioFormats.map((mapping: unknown) => {
+          if (!object(mapping) || !text(mapping.format) || !text(mapping.output_format))
+            throw invalid();
+          return { format: mapping.format, output_format: mapping.output_format };
+        })
+      : [];
     const links = input.links.map((link: unknown) => {
       if (
         !object(link) ||
@@ -256,12 +263,18 @@ export function localDownloadSnapshot(value: unknown): LocalDownloadSnapshot {
         typeof link.quality !== "number" ||
         !Number.isFinite(link.quality) ||
         !text(link.format) ||
-        !validLocalDownloadFormat(audioOutputFormat(sourcePlatform, link.format))
+        !validLocalDownloadFormat(audioOutputFormat(link.format, audioFormats))
       )
         throw invalid();
       return { name: link.name, quality: link.quality, format: link.format };
     });
-    source = { id: input.id, platform: input.platform, name: input.name, links };
+    source = {
+      id: input.id,
+      platform: input.platform,
+      ...(audioFormats.length ? { audioFormats } : {}),
+      name: input.name,
+      links,
+    };
   }
   // The phase check above narrows at runtime; spell out the union without a cast.
   const phase =
