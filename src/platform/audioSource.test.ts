@@ -83,6 +83,8 @@ describe("prepared local audio", () => {
     }
     expect(audioOutputFormat("qq", "flac")).toBe("flac");
     expect(audioOutputFormat("kuwo", "mflac")).toBe("flac");
+    expect(audioOutputFormat("kuwo", "mmp4")).toBe("mp4");
+    expect(audioOutputFormat("kuwo", "mp4")).toBe("mp4");
     expect(audioOutputFormat("soda", "aac")).toBe("m4a");
   });
 });

@@ -12,7 +12,7 @@ export interface SongAudioSource {
 export function audioOutputFormat(platform: string, format: string): string {
   const normalized = format.toLowerCase();
   if (platform === "kuwo" && normalized === "mflac") return "flac";
-  if (platform === "kuwo" && normalized === "mmp4") return "m4a";
+  if (platform === "kuwo" && normalized === "mmp4") return "mp4";
   if (platform === "soda" && ["aac", "flac"].includes(normalized)) return "m4a";
   return normalized;
 }
