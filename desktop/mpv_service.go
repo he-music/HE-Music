@@ -714,7 +714,7 @@ func (s *mpvSession) poll(ctx context.Context) {
 			if s.snapshot.State != "error" && s.snapshot.State != "ended" {
 				s.syncPlaybackStateLocked()
 				s.pollAudioInfoLocked()
-				if s.snapshot.State == MpvStatePlaying && s.mixAttenuation < 0.5 && s.spectrumDemand {
+				if s.snapshot.State == MpvStatePlaying && s.spectrumDemand {
 					s.spectrum = nil
 					s.pollSpectrumLocked()
 				}
@@ -894,7 +894,7 @@ func (s *mpvSession) emitLocked(kind MpvEventType) {
 	s.snapshot.Sequence++
 	if s.emit != nil {
 		event := MpvEvent{Type: kind, Snapshot: s.snapshot}
-		if kind == "timeupdate" && s.snapshot.State == MpvStatePlaying && s.spectrumDemand && s.mixAttenuation < 0.5 {
+		if kind == "timeupdate" && s.snapshot.State == MpvStatePlaying && s.spectrumDemand {
 			event.Spectrum = s.spectrum
 		}
 		s.emit(event)
