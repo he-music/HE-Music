@@ -429,7 +429,8 @@ def old_darwin_staging(resources, requested, lock):
     return changes
 
 
-def process(lock, requested, cache, resources, offline=False, check=False, fetch_only=False, force=False):
+def process(lock, requested, cache, resources, offline=False, check=False, fetch_only=False,
+            force=False, refresh_staging=False):
     if requested not in REQUEST_TARGETS:
         raise ValueError("目标必须是受支持的 GOOS/GOARCH")
     target = "darwin/universal" if requested.startswith("darwin/") else requested
@@ -450,9 +451,15 @@ def process(lock, requested, cache, resources, offline=False, check=False, fetch
                 verify_tree(prepared, lock, target)
         return
     if not fetch_only and not force and staging.exists():
-        verify_staging(staging, lock, target)
-        replace_transaction(old_darwin_staging(resources, requested, lock))
-        return
+        try:
+            verify_staging(staging, lock, target)
+        except ValueError as error:
+            if not refresh_staging:
+                raise
+            print(f"libmpv 已安装资源与版本锁不符，正在重新准备 {requested}: {error}", file=sys.stderr)
+        else:
+            replace_transaction(old_darwin_staging(resources, requested, lock))
+            return
     if not present and offline:
         raise ValueError(f"离线缓存缺失: {archive}")
     cache.mkdir(parents=True, exist_ok=True)
@@ -497,15 +504,19 @@ def main(argv=None):
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--fetch-only", action="store_true")
     parser.add_argument("--force", action="store_true")
+    parser.add_argument("--refresh-staging", action="store_true", help="已安装资源与锁不符时自动重新安装")
     args = parser.parse_args(argv)
     targets = list(dict.fromkeys(args.target.split(",")))
     if any(target not in REQUEST_TARGETS for target in targets):
         parser.error("目标必须是受支持的 GOOS/GOARCH")
     if args.check and (args.force or args.fetch_only):
         parser.error("--check 不能与 --force 或 --fetch-only 同用")
+    if args.refresh_staging and (args.check or args.fetch_only or args.force):
+        parser.error("--refresh-staging 不能与 --check、--fetch-only 或 --force 同用")
     lock = load_lock()
     for target in targets:
-        process(lock, target, args.cache, ROOT / "resources", args.offline, args.check, args.fetch_only, args.force)
+        process(lock, target, args.cache, ROOT / "resources", offline=args.offline, check=args.check,
+                fetch_only=args.fetch_only, force=args.force, refresh_staging=args.refresh_staging)
         print(f"libmpv 校验通过: {target}")
 
 

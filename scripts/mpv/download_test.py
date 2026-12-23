@@ -465,12 +465,13 @@ class DownloadTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "架构"):
             download.verify_tree(prepared, self.lock, "windows/amd64")
 
-    def test_cli_preserves_mpv_offline_environment(self):
+    def test_cli_preserves_mpv_offline_environment_with_refresh(self):
         with mock.patch.dict(download.os.environ, {"MPV_OFFLINE": "1"}), mock.patch.object(
             download, "load_lock", return_value=self.lock
         ), mock.patch.object(download, "process") as process:
-            download.main(["--target", "linux/amd64", "--cache", str(self.cache)])
-        self.assertEqual(process.call_args.args[4:], (True, False, False, False))
+            download.main(["--target", "linux/amd64", "--cache", str(self.cache), "--refresh-staging"])
+        self.assertEqual(process.call_args.kwargs,
+                         dict(offline=True, check=False, fetch_only=False, force=False, refresh_staging=True))
 
     def test_cli_comma_targets_and_flags(self):
         with mock.patch.object(download, "load_lock", return_value=self.lock), mock.patch.object(download, "process") as process:
@@ -478,7 +479,8 @@ class DownloadTests(unittest.TestCase):
         self.assertEqual(process.call_count, 2)
         self.assertEqual(process.call_args_list[0].args[1], "darwin/arm64")
         self.assertEqual(process.call_args_list[1].args[1], "linux/amd64")
-        self.assertEqual(process.call_args.args[4:], (True, False, True, True))
+        self.assertEqual(process.call_args.kwargs,
+                         dict(offline=True, check=False, fetch_only=True, force=True, refresh_staging=False))
 
     def test_symlink_cache_rejected(self):
         cached = self.seed()

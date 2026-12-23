@@ -45,7 +45,12 @@ export function ensureMpvResources(root, args, env = process.env, spawn = spawnS
   const targets = mpvTargets(args, env);
   runMpvTool(
     root,
-    ["--target", targets.join(","), ...(env.MPV_OFFLINE === "1" ? ["--offline"] : [])],
+    [
+      "--target",
+      targets.join(","),
+      ...(args[0] === "dev" ? ["--refresh-staging"] : []),
+      ...(env.MPV_OFFLINE === "1" ? ["--offline"] : []),
+    ],
     env,
     spawn,
   );

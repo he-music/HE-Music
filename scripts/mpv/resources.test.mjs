@@ -42,6 +42,14 @@ test("正常构建准备库且不将发布私钥传入构建工具，支持离�
   assert.equal(calls[0].options.env.PATH, "existing");
 });
 
+test("桌面开发启动允许刷新旧资源，同时沿用离线设置", () => {
+  const env = { GOOS: "darwin", GOARCH: "arm64", MPV_OFFLINE: "1" };
+  ensureMpvResources("/project", ["dev"], env, (_command, args) => {
+    assert.deepEqual(args.slice(1), ["--target", "darwin/arm64", "--refresh-staging", "--offline"]);
+    return { status: 0 };
+  });
+});
+
 test("准备失败或 Python 缺失时阻止继续打包，不把失败当成缺少可选引擎", () => {
   for (const result of [{ status: 7 }, { status: null, error: new Error("missing python") }]) {
     assert.throws(

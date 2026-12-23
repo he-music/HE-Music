@@ -92,8 +92,58 @@ class SplitDownloadTests(unittest.TestCase):
         with self.no_preparation(), mock.patch.object(download, "copy_split_staging", side_effect=AssertionError("copy")):
             self.run_process(check=True, offline=True)
             self.run_process(offline=True)
+            self.run_process(offline=True, refresh_staging=True)
         self.assertEqual(before, self.snapshot())
         self.assertFalse(self.cache.exists())
+
+    def test_refresh_replaces_old_staging_with_validated_download(self):
+        archive = self.seed()
+        self.run_process(offline=True)
+        archive.unlink()
+        library = self.installed() / "libmpv.so.2"
+        library.write_bytes(b"old bundle library")
+        license_file = download.license_directory(self.installed()) / "LICENSE"
+        license_file.write_bytes(b"old bundle license")
+        unrelated = self.installed().parent / "keep.txt"
+        unrelated.write_text("keep")
+
+        with self.http(self.packages["linux/amd64"]) as opener:
+            self.run_process(refresh_staging=True)
+        opener.return_value.open.assert_called_once()
+        self.run_process(check=True, offline=True)
+        self.assertEqual(unrelated.read_text(), "keep")
+
+    def test_refresh_reuses_valid_cache_offline(self):
+        self.seed()
+        self.run_process(offline=True)
+        (self.installed() / "libmpv.so.2").write_bytes(b"old bundle library")
+        with mock.patch.object(download, "download", side_effect=AssertionError("network")):
+            self.run_process(offline=True, refresh_staging=True)
+        self.run_process(check=True, offline=True)
+
+    def test_refresh_does_not_replace_staging_when_archive_is_missing_or_invalid(self):
+        archive = self.seed()
+        self.run_process(offline=True)
+        (self.installed() / "libmpv.so.2").write_bytes(b"old bundle library")
+        archive.unlink()
+        before = self.snapshot()
+        with self.no_preparation(), self.assertRaisesRegex(ValueError, "离线缓存缺失"):
+            self.run_process(offline=True, refresh_staging=True)
+        self.assertEqual(before, self.snapshot())
+
+        with self.http(b"bad archive"), self.assertRaisesRegex(ValueError, "size/SHA256"):
+            self.run_process(refresh_staging=True)
+        after = self.snapshot()
+        # 下载临时目录会改变缓存目录的 mtime，但不能留下文件或改动已安装资源。
+        cache_directory = archive.parent.relative_to(self.root).as_posix()
+        after[cache_directory] = before[cache_directory]
+        self.assertEqual(before, after)
+
+        self.seed(data=b"bad archive")
+        before = self.snapshot()
+        with self.no_preparation(), self.assertRaisesRegex(ValueError, "size/SHA256"):
+            self.run_process(refresh_staging=True)
+        self.assertEqual(before, self.snapshot())
 
     def test_runtime_and_license_tampering_fail_without_cache(self):
         self.seed()
