@@ -21,7 +21,7 @@ import type { SettingConfig } from "@/types/settings";
 import { useI18n } from "vue-i18n";
 import { computed, type ComputedRef } from "vue";
 import { useScopedSettingConfig, useSettingActivation } from "@/composables/useSettingLifecycle";
-import { isMygo } from "@/utils/env";
+import { platform } from "@/platform";
 import { getSettingCategories, settingCategories } from "@/components/Setting/config/categories";
 import { usePlaySettings } from "@/components/Setting/config/play";
 import { useGeneralSettings } from "@/components/Setting/config/general";
@@ -36,7 +36,7 @@ const { t } = useI18n();
 const router = useRouter();
 
 // 菜单数据
-const categories = getSettingCategories("page", isMygo);
+const categories = getSettingCategories("page", platform);
 const activeKey = computed<SettingType>({
   get: () => {
     const type = router.currentRoute.value.query.type;

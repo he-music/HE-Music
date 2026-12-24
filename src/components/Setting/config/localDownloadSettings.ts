@@ -109,6 +109,7 @@ export function createMygoDownloadSettings(hooks: MygoDownloadSettingsHooks = {}
             key: "downloadReplayGain",
             label: t("setting.local.download_replay_gain"),
             type: "switch" as const,
+            description: t("setting.local.download_replay_gain_tip"),
             value: computed({
               get: () => settings.downloadReplayGain,
               set: (value: boolean) => (settings.downloadReplayGain = value),

@@ -83,7 +83,7 @@ import type { SettingConfig } from "@/types/settings";
 import type { SettingType } from "@/types/main";
 import { useMobile } from "@/composables/useMobile";
 import { renderIcon } from "@/utils/helper";
-import { isMygo } from "@/utils/env";
+import { platform } from "@/platform";
 import packageJson from "@/../package.json";
 import { usePlaySettings } from "./config/play";
 import { useGeneralSettings } from "./config/general";
@@ -120,7 +120,7 @@ const configs: Record<Exclude<SettingType, "about">, ComputedRef<SettingConfig>>
 };
 
 // 聚合所有设置
-const categories = getSettingCategories("modal", isMygo);
+const categories = getSettingCategories("modal", platform);
 
 const { isSmallScreen } = useMobile();
 

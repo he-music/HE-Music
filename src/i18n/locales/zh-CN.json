@@ -819,7 +819,10 @@
       "player_expand_animation": "播放器展开动画",
       "player_expand_animation_tip": "选择播放器展开时的动画效果",
       "player_expand_animation_value_flow": "流动",
-      "player_expand_animation_value_up": "上浮"
+      "player_expand_animation_value_up": "上浮",
+      "player_interface": "播放器界面",
+      "show_song_map": "显示歌曲地图",
+      "show_song_map_tip": "用标有前奏、主歌、副歌等段落的地图替代普通进度条，可拖动跳转。"
     },
     "font_setting": "字体设置",
     "general": {
@@ -866,6 +869,10 @@
       "show_taskbar_progress": "任务栏显示播放进度",
       "show_taskbar_progress_tip": "是否在任务栏显示歌曲播放进度",
       "system_behavior": "系统行为",
+      "preferences": "偏好设置",
+      "system_media": "系统媒体",
+      "smtc": "系统媒体控制",
+      "smtc_tip": "在支持的系统媒体控件中显示当前歌曲，并可播放、暂停或切歌。",
       "system_setting": "系统设置",
       "theme_color": "主题色",
       "theme_color_custom": "自定义主题色",
@@ -940,7 +947,8 @@
       "download_song_lyric_trans": "同时下载歌词翻译",
       "download_song_lyric_trans_tip": "下载歌曲时同时下载歌词翻译",
       "download_song_meta": "下载歌曲元信息",
-      "download_replay_gain": "写入响度均衡标签",
+      "download_replay_gain": "下载时写入 ReplayGain 标签",
+      "download_replay_gain_tip": "为支持的下载格式写入响度数据，不改变音频内容。",
       "download_song_meta_tip": "为当前下载歌曲附加封面及歌词等元信息",
       "keep_audio_on_metadata_failure": "标签或封面处理失败时仍保存音频",
       "file_naming_format": "音乐命名格式",
@@ -1114,8 +1122,7 @@
       "use_am_lyrics_tip": "歌词使用 Apple Music-like Lyrics 进行渲染，需要高性能设备"
     },
     "network": {
-      "network_and_connect": "网络与连接",
-      "third_party_integration": "第三方集成"
+      "network_and_connect": "网络与连接"
     },
     "none_key": "暂无该设置项",
     "other": {
@@ -1153,9 +1160,8 @@
       "list_song_keep_queue_description": "在列表中点歌时，立即播放所点歌曲并保留原有队列。",
       "auto_hide_player_meta": "播放器元素自动隐藏",
       "auto_hide_player_meta_tip": "鼠标静止一段时间或者离开播放器时自动隐藏控制元素",
-      "auto_play": "自动播放",
+      "auto_play": "启动时自动播放",
       "auto_play_not_support_tip": "网页端不支持该功能",
-      "auto_play_tip": "启动时是否自动播放",
       "bar_lyric_show": "底栏歌词显示",
       "bar_lyric_show_tip": "在播放时将歌手信息更改为歌词",
       "count_down_show": "显示前奏倒计时",
@@ -1168,7 +1174,9 @@
       "online_song_quality": "在线歌曲音质",
       "output_device": "音频输出设备",
       "replay_gain": "响度均衡",
+      "replay_gain_tip": "缩小歌曲间的响度差异。仅对含响度数据的音源生效。",
       "auto_mix": "自动混音（AutoMix）",
+      "auto_mix_tip": "列表循环或随机播放时，在符合条件的歌曲之间交叉淡化。",
       "output_device_audio_channel_occupancy": "音频通道占用",
       "output_device_tip": "新增或移除音频设备后请重新打开设置",
       "play_setting": "播放设置",
@@ -1202,10 +1210,8 @@
       "show_spectrum": "音乐频谱",
       "show_spectrum_tip": "开启音乐频谱会影响性能或增加内存占用，如遇问题请关闭",
       "show_spectrum_mpv_unsupported": "mpv 播放引擎暂不支持音乐频谱",
-      "smtc": "SMTC",
       "smtc_output_high_quality_cover": "输出高清封面",
       "smtc_output_high_quality_cover_tip": "开启 SMTC 时是否输出高清封面",
-      "smtc_tip": "与系统集成以显示媒体元数据",
       "song_play": "歌曲播放",
       "song_quality_value_128mp3_tip": "标准音质 128kbps",
       "song_quality_value_192mp3_tip": "较高音质 192kbps",

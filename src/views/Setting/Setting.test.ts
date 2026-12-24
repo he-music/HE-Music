@@ -10,7 +10,7 @@ afterEach(() => {
   close.splice(0).forEach((stop) => stop());
   vi.unstubAllGlobals();
 });
-function mount(kind: "mygo" | "web", initial = "network") {
+function mount(kind: "mygo" | "web", initial = "network", hasNetworkProxy = kind === "mygo") {
   const currentRoute = shallowRef({ query: { type: initial } });
   const push = vi.fn(async (route: { path: string; query: { type: string } }) => {
     currentRoute.value = { query: route.query };
@@ -37,7 +37,7 @@ function mount(kind: "mygo" | "web", initial = "network") {
     new URL("./Setting.vue", import.meta.url),
     {
       "vue-i18n": { useI18n: () => ({ t: (key: string) => key }) },
-      "@/utils/env": { isMygo: kind === "mygo" },
+      "@/platform": { platform: { kind, networkProxy: hasNetworkProxy ? {} : undefined } },
       "@/composables/useSettingLifecycle": lifecycle,
       "@/components/Setting/config/categories": categories,
       "@/components/Setting/config/play": { usePlaySettings: () => config("play") },
@@ -75,8 +75,16 @@ it.each(["mygo", "web"] as const)(
       .map((node) => node.props.name);
     expect(tabs.includes("keyboard")).toBe(kind !== "web");
     expect(tabs.includes("local")).toBe(kind !== "web");
+    expect(tabs.includes("network")).toBe(kind !== "web");
   },
 );
+
+it("falls back to general for a network link when the desktop host has no proxy provider", async () => {
+  const page = mount("mygo", "network", false);
+  await flushSfcHost();
+  expect(page.all().find((node) => node.tag === "NTabs")?.props.value).toBe("general");
+  expect(page.latest("general").enter).toHaveBeenCalledOnce();
+});
 
 it("activates only the selected config, replaces locale effects, and deactivates on close", async () => {
   const page = mount("mygo");
@@ -101,7 +109,7 @@ it("activates only the selected config, replaces locale effects, and deactivates
   expect(current.dispose).toHaveBeenCalledOnce();
 });
 
-it.each(["local", "keyboard", "shortcut"])(
+it.each(["local", "keyboard", "shortcut", "network"])(
   "falls back to general for a web %s link",
   async (type) => {
     const page = mount("web", type);

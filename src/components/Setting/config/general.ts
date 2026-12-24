@@ -75,6 +75,25 @@ export const useGeneralSettings = (actions: GeneralSettingsActions): SettingConf
   return {
     groups: [
       {
+        title: t("setting.general.preferences"),
+        items: [
+          {
+            key: "language",
+            label: t("common.language"),
+            type: "select",
+            description: t("setting.general.language_tip"),
+            options: [
+              { label: "简体中文", value: "zh-CN" },
+              { label: "English", value: "en" },
+            ],
+            value: computed({
+              get: () => settingStore.language,
+              set: (v) => (settingStore.language = v),
+            }),
+          },
+        ],
+      },
+      {
         title: t("recommendation_identity.group"),
         show: computed(() => dataStore.userLoginStatus),
         items: [
@@ -136,6 +155,17 @@ export const useGeneralSettings = (actions: GeneralSettingsActions): SettingConf
             }),
           },
           {
+            key: "miniPlayerMinimizeMain",
+            label: t("miniPlayer.minimize_main"),
+            type: "switch",
+            defaultValue: false,
+            componentProps: { "aria-label": t("miniPlayer.minimize_main") },
+            value: computed({
+              get: () => settingStore.miniPlayerMinimizeMain === true,
+              set: (value) => (settingStore.miniPlayerMinimizeMain = value),
+            }),
+          },
+          {
             key: "registryProtocols",
             show: Boolean(platform.protocols),
             label: t("setting.general.registry_protocols"),
@@ -170,6 +200,22 @@ export const useGeneralSettings = (actions: GeneralSettingsActions): SettingConf
             value: computed({
               get: () => settingStore.checkUpdateOnStart,
               set: (v) => (settingStore.checkUpdateOnStart = v),
+            }),
+          },
+        ],
+      },
+      {
+        title: t("setting.general.system_media"),
+        items: [
+          {
+            key: "smtcOpen",
+            label: t("setting.general.smtc"),
+            type: "switch",
+            description: t("setting.general.smtc_tip"),
+            keywords: ["SMTC"],
+            value: computed({
+              get: () => settingStore.smtcOpen,
+              set: (value) => (settingStore.smtcOpen = value),
             }),
           },
         ],

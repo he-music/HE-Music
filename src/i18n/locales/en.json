@@ -819,7 +819,10 @@
       "player_expand_animation": "Player expand animation",
       "player_expand_animation_tip": "Animation effect when the player is expanded",
       "player_expand_animation_value_flow": "Flow",
-      "player_expand_animation_value_up": "Up"
+      "player_expand_animation_value_up": "Up",
+      "player_interface": "Player interface",
+      "show_song_map": "Show song map",
+      "show_song_map_tip": "Replace the standard progress bar with a map of sections such as the intro, verse, and chorus. Drag to seek."
     },
     "font_setting": "Font Setting",
     "general": {
@@ -866,6 +869,10 @@
       "show_taskbar_progress": "Show Progress in Taskbar",
       "show_taskbar_progress_tip": "Display song progress in taskbar",
       "system_behavior": "System behavior",
+      "preferences": "Preferences",
+      "system_media": "System media",
+      "smtc": "System Media Controls",
+      "smtc_tip": "Show the current track in supported system media controls and use them to play, pause, or skip tracks.",
       "system_setting": "System Settings",
       "theme_color": "Theme Color",
       "theme_color_custom": "Custom Theme Color",
@@ -940,7 +947,8 @@
       "download_song_lyric_trans": "Download Translated Lyrics",
       "download_song_lyric_trans_tip": "Download translated lyrics with songs",
       "download_song_meta": "Download Song Metadata",
-      "download_replay_gain": "Write ReplayGain Tags",
+      "download_replay_gain": "Write ReplayGain Tags on Download",
+      "download_replay_gain_tip": "Write loudness metadata to supported download formats without changing the audio.",
       "download_song_meta_tip": "Attach metadata such as cover art and lyrics to downloaded songs",
       "keep_audio_on_metadata_failure": "Save audio when tag or cover processing fails",
       "file_naming_format": "File Naming Format",
@@ -1114,8 +1122,7 @@
       "use_am_lyrics_tip": "Render lyrics in Apple Music-like style (requires high-performance device)"
     },
     "network": {
-      "network_and_connect": "Network and connections",
-      "third_party_integration": "Third-party integration"
+      "network_and_connect": "Network and connections"
     },
     "none_key": "No such setting",
     "other": {
@@ -1153,9 +1160,8 @@
       "list_song_keep_queue_description": "In any list, play the chosen song immediately and keep the existing queue.",
       "auto_hide_player_meta": "Player meta automatically hidden",
       "auto_hide_player_meta_tip": "Mouse control elements automatically hide when inactive or when the cursor leaves the player.",
-      "auto_play": "Auto Play",
+      "auto_play": "Autoplay on Startup",
       "auto_play_not_support_tip": "Not supported in web version",
-      "auto_play_tip": "Automatically play music on startup",
       "bar_lyric_show": "Show Lyrics in Bottom Bar",
       "bar_lyric_show_tip": "Replace artist info with lyrics during playback",
       "count_down_show": "Show Intro Countdown",
@@ -1168,7 +1174,9 @@
       "online_song_quality": "Online Song Quality",
       "output_device": "Audio Output Device",
       "replay_gain": "Loudness Normalization",
+      "replay_gain_tip": "Reduce loudness differences between tracks with loudness data.",
       "auto_mix": "AutoMix",
+      "auto_mix_tip": "Crossfade between eligible tracks in shuffle or repeat-all mode.",
       "output_device_audio_channel_occupancy": "Audio Channel Occupancy",
       "output_device_tip": "Reopen settings after adding or removing audio devices",
       "play_setting": "Playback Settings",
@@ -1202,10 +1210,8 @@
       "show_spectrum": "Music Spectrum",
       "show_spectrum_tip": "Enabling music spectrum greatly affects performance. Turn off if experiencing issues.",
       "show_spectrum_mpv_unsupported": "Music spectrum is not currently supported by the mpv playback engine.",
-      "smtc": "SMTC",
       "smtc_output_high_quality_cover": "Output High-Quality Cover",
       "smtc_output_high_quality_cover_tip": "Output high-quality cover when SMTC is enabled",
-      "smtc_tip": "System Media Transport Controls integration to display media metadata",
       "song_play": "Song Playback",
       "song_quality_value_128mp3_tip": "Standard Quality 128kbps",
       "song_quality_value_192mp3_tip": "Higher Quality 192kbps",

@@ -125,20 +125,6 @@ export const useAppearanceSettings = (): SettingConfig => {
         title: t("setting.general.theme_setting"),
         items: [
           {
-            key: "language",
-            label: t("common.language"),
-            type: "select",
-            description: t("setting.general.language_tip"),
-            options: [
-              { label: "简体中文", value: "zh-CN" },
-              { label: "English", value: "en" },
-            ],
-            value: computed({
-              get: () => settingStore.language,
-              set: (v) => (settingStore.language = v),
-            }),
-          },
-          {
             key: "themeMode",
             label: t("setting.general.theme_mode"),
             type: "select",
@@ -254,7 +240,7 @@ export const useAppearanceSettings = (): SettingConfig => {
         ],
       },
       {
-        title: t("common.player"),
+        title: t("setting.appearance.player_interface"),
         items: [
           {
             key: "playerType",
@@ -388,6 +374,16 @@ export const useAppearanceSettings = (): SettingConfig => {
             value: computed({
               get: () => settingStore.playerExpandAnimation,
               set: (v) => (settingStore.playerExpandAnimation = v),
+            }),
+          },
+          {
+            key: "songMapEnabled",
+            label: t("setting.appearance.show_song_map"),
+            type: "switch",
+            description: t("setting.appearance.show_song_map_tip"),
+            value: computed({
+              get: () => settingStore.songMapEnabled,
+              set: (value) => (settingStore.songMapEnabled = value),
             }),
           },
           {

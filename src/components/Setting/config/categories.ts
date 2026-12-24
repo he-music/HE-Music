@@ -1,3 +1,4 @@
+import type { PlatformAdapter } from "@/platform/types";
 import type { SettingType } from "@/types/main";
 
 export const settingCategories = {
@@ -32,9 +33,14 @@ const modalOrder: readonly SettingType[] = [
   "about",
 ];
 
-export function getSettingCategories(entry: "page" | "modal", isMygo: boolean) {
+export function getSettingCategories(
+  entry: "page" | "modal",
+  { kind, networkProxy }: Pick<PlatformAdapter, "kind" | "networkProxy">,
+) {
   const order = entry === "page" ? pageOrder : modalOrder;
-  return order.filter(
-    (key) => isMygo || (key !== "local" && (entry === "modal" || key !== "keyboard")),
-  );
+  return order.filter((key) => {
+    if (key === "network") return Boolean(networkProxy);
+    if (key === "local" || (key === "keyboard" && entry === "page")) return kind === "mygo";
+    return true;
+  });
 }

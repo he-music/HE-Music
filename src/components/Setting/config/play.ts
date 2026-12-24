@@ -264,25 +264,12 @@ export const usePlaySettings = (): SettingConfig => {
             key: "autoPlay",
             label: t("setting.play.auto_play"),
             type: "switch",
-            description: t("setting.play.auto_play_tip"),
             show: isDesktop,
             value: computed({
               get: () => settingStore.autoPlay,
               set: (v) => (settingStore.autoPlay = v),
             }),
             disabled: !isDesktop,
-          },
-          {
-            key: "miniPlayerMinimizeMain",
-            label: t("miniPlayer.minimize_main"),
-            type: "switch",
-            show: isDesktop,
-            defaultValue: false,
-            componentProps: { "aria-label": t("miniPlayer.minimize_main") },
-            value: computed({
-              get: () => settingStore.miniPlayerMinimizeMain === true,
-              set: (value) => (settingStore.miniPlayerMinimizeMain = value),
-            }),
           },
           {
             key: "memoryLastSeek",
@@ -363,6 +350,7 @@ export const usePlaySettings = (): SettingConfig => {
             key: "replayGainEnabled",
             label: t("setting.play.replay_gain"),
             type: "switch",
+            description: t("setting.play.replay_gain_tip"),
             value: computed({
               get: () => settingStore.replayGainEnabled,
               set: (value) => (settingStore.replayGainEnabled = value),
@@ -372,18 +360,10 @@ export const usePlaySettings = (): SettingConfig => {
             key: "autoMixEnabled",
             label: t("setting.play.auto_mix"),
             type: "switch",
+            description: t("setting.play.auto_mix_tip"),
             value: computed({
               get: () => settingStore.autoMixEnabled,
               set: (value) => (settingStore.autoMixEnabled = value),
-            }),
-          },
-          {
-            key: "songMapEnabled",
-            label: t("song_map.title"),
-            type: "switch",
-            value: computed({
-              get: () => settingStore.songMapEnabled,
-              set: (value) => (settingStore.songMapEnabled = value),
             }),
           },
           {

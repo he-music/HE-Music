@@ -105,6 +105,7 @@ beforeEach(() => {
   locale.value = "zh-CN";
   platform.kind = "mygo";
   platform.files = undefined;
+  platform.networkProxy = undefined;
   const values = new Map<string, string>();
   vi.stubGlobal("localStorage", {
     getItem: vi.fn((key: string) => values.get(key) ?? null),
@@ -169,7 +170,7 @@ function mountPage(type: "general" | "lyrics" = "lyrics") {
     "vue-i18n": { useI18n: () => ({ t: (key: string) => `${locale.value}:${key}` }) },
     "@/composables/useMobile": { useMobile: () => ({ isSmallScreen: Vue.ref(false) }) },
     "@/utils/helper": { renderIcon: () => undefined },
-    "@/utils/env": { isMygo: true },
+    "@/platform": { platform },
     "@/../package.json": { default: { author: "Synthetic", version: "0" } },
     "./config/generalActions": generalActionsModule,
     "./config/categories": settingCategories,
@@ -193,7 +194,7 @@ function mountPage(type: "general" | "lyrics" = "lyrics") {
     return modules[name];
   }, exports);
   let groups: SettingGroup[] = [];
-  let search: Array<{ value?: unknown; label?: unknown }> = [];
+  let search: Array<{ value?: unknown; label?: unknown; groupLabel?: unknown }> = [];
   let selectMenu: (key: string) => void = () => {
     throw new Error("Menu has not rendered");
   };
@@ -271,13 +272,54 @@ function mountPage(type: "general" | "lyrics" = "lyrics") {
 }
 
 describe("MainSetting production lazy search/config ownership", () => {
-  it("迷你播放器最小化开关归入现有播放分类", async () => {
+  it("lists moved settings only in their new search categories", async () => {
+    const keys = ["language", "smtcOpen", "miniPlayerMinimizeMain", "songMapEnabled"];
     const page = mountPage("general");
     await flush();
-    expect(page.search()).toEqual(
-      expect.arrayContaining([expect.objectContaining({ value: "play::miniPlayerMinimizeMain" })]),
-    );
+    const matches = page
+      .search()
+      .filter(({ value }) => keys.some((key) => String(value).endsWith(`::${key}`)))
+      .map(({ value, groupLabel }) => `${value} / ${groupLabel}`)
+      .sort();
+    expect(matches).toEqual([
+      "appearance::songMapEnabled / zh-CN:setting.appearance.player_interface",
+      "general::language / zh-CN:setting.general.preferences",
+      "general::miniPlayerMinimizeMain / zh-CN:setting.general.system_behavior",
+      "general::smtcOpen / zh-CN:setting.general.system_media",
+    ]);
+
+    const minimize = page.item("miniPlayerMinimizeMain");
+    expect(minimize.defaultValue).toBe(false);
+    expect(minimize.value?.value).toBe(false);
+    if (!minimize.value) throw new Error("missing mini player preference");
+    minimize.value.value = true;
+    expect(useSettingStore().miniPlayerMinimizeMain).toBe(true);
   });
+
+  it.each(["mygo", "web"] as const)(
+    "keeps system media available without activating proxy settings: %s",
+    async (kind) => {
+      platform.kind = kind;
+      const current = vi.fn();
+      if (kind === "mygo") platform.networkProxy = { current, apply: vi.fn(), test: vi.fn() };
+      const store = useSettingStore();
+      store.smtcOpen = true;
+      const page = mountPage("general");
+      await flush();
+      const media = page.item("smtcOpen");
+      expect(media.value?.value).toBe(true);
+      if (!media.value) throw new Error("missing system media preference");
+      media.value.value = false;
+      expect(store.smtcOpen).toBe(false);
+      expect(current).not.toHaveBeenCalled();
+      expect(page.search().find(({ value }) => value === "general::smtcOpen")).toEqual(
+        expect.objectContaining({ searchLabel: expect.stringContaining("SMTC") }),
+      );
+      const searches = page.search().map(({ value }) => String(value));
+      expect(searches.includes("general::miniPlayerMinimizeMain")).toBe(kind === "mygo");
+      expect(searches.some((value) => value.startsWith("network::"))).toBe(kind === "mygo");
+    },
+  );
 
   it("owns style watchers created by lazy search from the general entry and replaces them on locale changes", async () => {
     const store = useSettingStore();
